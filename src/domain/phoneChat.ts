@@ -70,7 +70,7 @@ export function restoreChat(
     const newTargets = isPrivate(row) ? [row.reply.npcId] : 'invitees' in row.action ? row.action.invitees : [];
     if (!pending.has(row.id) && newTargets.some(id => state.npc[id]?.phoneContact?.status !== 'known')) {
       if (choice === 'discard') continue;
-      requireData(false, 'PHONE_TIMELINE', '恢复点没有相关联系人的有效号码，请选择丢弃待结算聊天。');
+      requireData(false, 'PHONE_TIMELINE', '恢复点的相关联系人无法联系，请选择丢弃待结算聊天。');
     }
     let restored = row;
     if (!sameTime) {

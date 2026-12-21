@@ -3,6 +3,7 @@ import { presentPendingDecisions } from './events/interactions';
 import { assertRelationshipCommands } from './pureLove/validation';
 import { effectiveDollDraft } from './systemFlow/dollCommands';
 import { allowedOffscreenCommand, commandsForPhase } from './stageCommands';
+import { isPhoneContactCommand } from './npc/contacts';
 import { hasVisibleNarrative } from './storyContent';
 import { validateStageSettlement } from './events/stages';
 import { isMomentCommand } from './phoneMoments';
@@ -95,7 +96,7 @@ export function settleTurn(state: GameState, input: TurnDraft, now: string): Gam
     ? withoutCurrentDecisionGuides(current, storedDraft.story) : presentPendingDecisions(current, storedDraft.story);
   const draft = settlementDraft(storedDraft, current);
   const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(current.system)));
-  requireData(draft.variables?.result.commands.every(command => allowed.has(command.type)) ?? true,
+  requireData(draft.variables?.result.commands.every(command => allowed.has(command.type) || isPhoneContactCommand(command)) ?? true,
     'STAGE_PERMISSION', '主角与现场阶段命令越权');
   requireData(
     current.saveId === draft.saveId && current.revision === draft.baseSaveRevision,

@@ -110,16 +110,12 @@ it('移除联系方式和私聊记录，保留 NPC、组织、任务、事件以
   }]);
   expect(hasPhoneContact(later, contact.id)).toBe(false);
   const message = { messageId: 'fresh-message', sender: 'npc', medium: 'text', text: '新的约定' } as const;
-  expect(() => recordPhone(later, contact.id, message, 'later', false)).toThrow('须先获得号码');
+  expect(() => recordPhone(later, contact.id, message, 'later', false)).toThrow('须先添加联系人');
   expect(() => schedulePhone(later, { messageId: 'new-letter', npcId: contact.id,
-    dueAt: later.worldClock, text: '旧关系不能恢复' }, 'later')).toThrow('须先获得号码');
-  const registration = { type: 'RegisterContact', commandId: 'register-number', npcId: contact.id,
-    reason: '重新登记联系号码', evidence: '重新交换了号码' } as const;
-  expect(() => commitCommands(later, 'old-number', later.revision, [registration])).toThrow('须先获得号码');
-  const recalled = commitCommands(later, 'number', later.revision, [{
-    type: 'UpdateNpc', commandId: 'know-number', expectedRevision: later.revision,
-    npcId: contact.id, changes: { phoneContact: { status: 'known' } }, evidence: '重新交换了号码',
-  }, registration]);
+    dueAt: later.worldClock, text: '旧关系不能恢复' }, 'later')).toThrow('须先添加联系人');
+  const registration = { type: 'RegisterContact', commandId: 'register-contact', npcId: contact.id,
+    reason: '重新登记联系人', evidence: '玩家重新添加联系人' } as const;
+  const recalled = commitCommands(later, 'number', later.revision, [registration]);
   expect(hasPhoneContact(recalled, contact.id)).toBe(true);
   expect(recalled.contactNpcIds).toContain(contact.id);
   expect(recalled.phone.threads.colleague).toBeUndefined();
@@ -212,7 +208,7 @@ it('旧私聊、迟到回执和新群邀请均被拒绝，且发送前就拒绝'
     reply: { npcId: contact.id, status: 'unread' as const } };
   await expect(repo.appendPhoneExchange(next.state, next.draft, next.instance ?? null, row, new AbortController().signal))
     .rejects.toMatchObject({ code: 'PHONE_TARGET' });
-  expect(() => restoreChat(next.state, [row], 'keep')).toThrow('没有相关联系人的有效号码');
+  expect(() => restoreChat(next.state, [row], 'keep')).toThrow('的相关联系人无法联系');
   expect(restoreChat(next.state, [row], 'discard')).toEqual([]);
   expect(generate).not.toHaveBeenCalled();
   expect(await repo.loadGame(saveId)).toEqual(next);

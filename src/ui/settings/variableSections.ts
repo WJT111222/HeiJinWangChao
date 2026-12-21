@@ -103,6 +103,7 @@ export const labels: Record<string, string> = {
   personality: '性格',
   locationId: '所在地点',
   onScene: '在场',
+  phoneContact: '联系人状态',
   addressing: '双向称呼',
   playerToNpc: '主角称呼此人',
   npcToPlayer: '此人称呼主角',

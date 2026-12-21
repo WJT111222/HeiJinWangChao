@@ -183,7 +183,7 @@ export function recordPhone(
     );
     return;
   }
-  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '建立私聊会话前须先获得号码');
+  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '建立私聊会话前须先添加联系人');
   requireData(
     !s.phone.scheduled.some((m) => m.messageId === value.messageId),
     'PHONE_CONFLICT',
@@ -229,7 +229,7 @@ export function schedulePhone(s: GameState, value: z.infer<typeof ScheduledPhone
     );
     return;
   }
-  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '安排私聊来信前须先获得号码');
+  requireData(hasPhoneRoute(s, npcId), 'PHONE_TARGET', '安排私聊来信前须先添加联系人');
   requireData(Date.parse(dueAt) >= Date.parse(s.worldClock), 'PHONE_TIME', '投递时间不能早于本回合结束');
   s.phone.scheduled.push({ messageId, npcId, dueAt, text, sourceTurnId: turnId });
 }

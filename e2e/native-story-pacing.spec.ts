@@ -139,6 +139,13 @@ for (const { mode, preset, digest } of cases) {
         expect(body.split(current)).toHaveLength(2);
         previousWire = previousWire.replace(current, prior);
       }
+      for (const [current, prior] of [
+        ['联系人状态不是接听保证', '电话状态不是接听保证'],
+        ['玩家明确要求添加联系人时，无需安排交换联系方式的情节。', ''],
+      ]) {
+        expect(body.split(current)).toHaveLength(2);
+        previousWire = previousWire.replace(current, prior);
+      }
       const historical = previousWire.replace(snapshots[0][0], snapshots[0][0].replace(':16', ':15'))
         .replace(economy, oldEconomy)
         .replace(preference, '')

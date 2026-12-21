@@ -247,7 +247,7 @@ for (const appearance of ['night', 'day'] as const) {
     await page.reload();
     const reopened = await openMessages(page);
     await expect(reopened.getByRole('button', { name: '打开与许舟的会话', exact: true })).toBeVisible();
-    await expect(contactRow(reopened, '许舟')).toContainText('有号码');
+    await expect(contactRow(reopened, '许舟')).toContainText('已添加联系人');
     await expect(reopened.getByRole('button', { name: /许舟.*历史消息/ })).toHaveCount(0);
     expect(posts).toEqual([]);
   });

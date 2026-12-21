@@ -228,3 +228,38 @@ test('读档后切档，迟到的写入调用不能改动任一存档', async ({
   expect(await secondSave(page)).toEqual(b);
   expect(wires).toHaveLength(2);
 });
+
+test('浮生按明确委托添加联系人并更新状态，保留其他人物字段的授权边界', async ({ page, isMobile }) => {
+  const path = '/npc/scene/phoneContact';
+  const registered = '现场人物已添加为联系人。';
+  const invalid = '现场人物的联系方式已设为失效。';
+  const wires = await seed(page, isMobile, (_, round) => {
+    if (round === 1) return askTools(
+      { ...edit({ path: '/npc/scene/healthText', op: 'set', value: '无关修改' }), id: 'outside-delegation' },
+      edit({ path, op: 'set', value: { status: 'known' } }),
+    );
+    if (round === 3) return askTools({ ...edit({ path: path + '/status', op: 'set', value: 'invalid' }), id: 'invalidate-contact' });
+    return round === 2 ? registered : invalid;
+  });
+  const original = await data(page);
+
+  await ask(page, '请把现场人物添加到手机通讯录。');
+  await expect(chat(page).locator('.assistant-answer').last()).toHaveText(registered);
+  expect(results(wires[1])).toMatchObject([
+    { operation: { status: 'failed', detail: '操作目标超出本次委托，未执行。' } },
+    { operation: { status: 'applied' } },
+  ]);
+  const added = await data(page);
+  expect(added.state.npc.scene).toEqual({ ...original.state.npc.scene, phoneContact: { status: 'known' } });
+  expect(added.state.contactNpcIds).toEqual([...original.state.contactNpcIds, 'scene']);
+
+  await ask(page, '请把现场人物的联系方式改为失效。');
+  await expect(chat(page).locator('.assistant-answer').last()).toHaveText(invalid);
+  expect(results(wires[3])[0].operation.status).toBe('applied');
+  const updated = await data(page);
+  expect(updated.state.npc.scene).toEqual({ ...original.state.npc.scene, phoneContact: { status: 'invalid' } });
+  expect(updated.state.contactNpcIds).toEqual(added.state.contactNpcIds);
+  expect(updated.state.journal).toEqual(original.state.journal);
+  expect(updated.state.phone).toEqual(original.state.phone);
+  expect(await calls(page)).toEqual([]);
+});

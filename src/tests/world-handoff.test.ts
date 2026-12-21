@@ -40,12 +40,13 @@ describe('M5-P5 成果及生命周期缺口', () => {
     expect(result.taskCommands).toHaveLength(1);
     expect(state.tasks.work.status).toBe('active');
   });
-  it('明确的联系人保护不是人物面板可见性推断', () => {
-    const command = DomainCommandSchema.parse({ type: 'RegisterContact', commandId: 'contact', npcId: 'npc-a', reason: '交换联络方式', evidence: '主角与同事交换了联络方式。' });
+  it('旧联系人登记可以写入联系人状态，而场外阶段仍无登记权限', () => {
+    const command = DomainCommandSchema.parse({ type: 'RegisterContact', commandId: 'contact', npcId: 'npc-a', reason: '玩家主动登记', evidence: '主角添加同事为联系人。' });
     const state = worldState();
-    expect(() => commitCommands(state, 'turn-a', 0, [command])).toThrow('须先获得号码');
-    state.npc['npc-a'].phoneContact = { status: 'known' };
-    expect(commitCommands(state, 'turn-a', 0, [command]).contactNpcIds).toContain('npc-a');
+    const next = commitCommands(state, 'turn-a', 0, [command]);
+    expect(next.contactNpcIds).toContain('npc-a');
+    expect(next.npc['npc-a'].phoneContact).toEqual({ status: 'known' });
+    expect(() => parseWorld(JSON.stringify(worldResult([command])), state, worldDraft())).toThrow();
   });
 });
 

@@ -73,7 +73,7 @@ export function applyMomentCommand(state: GameState, command: MomentCommand, fro
   const moments = state.phone.moments ?? [];
   const target = moments.find(post => post.id === command.momentId);
   if (command.type === 'PublishMoment') {
-    requireData(state.npc[command.npcId].phoneContact?.status === 'known', 'MOMENT_CONTACT', '朋友圈发布者须有有效号码');
+    requireData(state.npc[command.npcId].phoneContact?.status === 'known', 'MOMENT_CONTACT', '朋友圈发布者须是联系方式有效的联系人');
     requireData(!target, 'MOMENT_DUPLICATE', '朋友圈动态 ID 已存在');
     const { momentId: id, npcId, text, imageDescription, related } = command;
     (state.phone.moments ??= []).push({

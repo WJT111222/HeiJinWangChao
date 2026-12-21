@@ -8,6 +8,7 @@ import { checkEntityCommands, effectiveEntityCandidate } from '../../domain/enti
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { CommandDataError, DataError, IdSchema } from '../../domain/common';
 import { commandsForPhase } from '../../domain/stageCommands';
+import { isPhoneContactCommand } from '../../domain/npc/contacts';
 import { hasVisibleNarrative, narrativeCharacterCount, storyActionOptionRange } from '../../domain/storyContent';
 import { storySceneAuthority, validateNarrationClock } from '../../domain/events/narration';
 import { storyEnvelopeDiagnostic, storySchemaError } from './storyDiagnostics';
@@ -140,7 +141,7 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
   if (sceneOnly || draft.requestedStages.includes('variables')) {
     const allowed = new Set(commandsForPhase('scene', draft.turnKind, false, Boolean(state.system)));
     for (const [index, command] of compiled.value.commands.entries())
-      if (!allowed.has(command.type)) {
+      if (!allowed.has(command.type) && !isPhoneContactCommand(command)) {
         const origin = compiled.value.origins[index];
         throw new AiError('permission', undefined, { commandIndex: origin ? origin.commandIndex - 1 : undefined, commandType: command.type });
       }

@@ -17,7 +17,7 @@ test('统一名录搜索筛选、详情、联系与单向关系、来源无技�
   mkdirSync('docs/assets/npc-v2-batch5', { recursive: true });
   await page.screenshot({ path: `docs/assets/npc-v2-batch5/${info.project.name}-roster.png` });
   let detail = await selectNpc(page, '林澄');
-  for (const text of ['设计师', '阿澄', '身体良好', '尚未掌握', '当前位置', '测试住宅', '测试工作室', '世界记录／主角未知', '主角已知']) await expect(detail).toContainText(text);
+  for (const text of ['设计师', '阿澄', '身体良好', '未添加联系人', '当前位置', '测试住宅', '测试工作室', '世界记录／主角未知', '主角已知']) await expect(detail).toContainText(text);
   await expect(detail).not.toContainText('联系人'); await expect(detail).not.toContainText('香闺秘档');
   detail = await selectNpc(page, '周闻'); await expect(detail).toContainText('已失效');
   detail = await selectNpc(page, '许岸');

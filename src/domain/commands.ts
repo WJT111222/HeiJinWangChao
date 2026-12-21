@@ -3,6 +3,7 @@ import { worldCalendarClock } from './localTime';
 import { keepRecordedTimes } from './events/recordedTimes';
 import { appendHistory } from './history/recording';
 import { isInitialCompanion } from './npc/initialCompanions';
+import { setNpcPhoneContact } from './npc/contacts';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
@@ -449,14 +450,14 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       requireData(worldStart !== undefined, 'MOMENT_PERMISSION', '朋友圈命令仅可由场外与网络执行');
       applyMomentCommand(s, c, worldStart); break;
     case 'SchedulePhoneMessage': schedulePhone(s, c, turnId); break;
-    case 'RegisterContact':
-      requireData(s.npc[c.npcId], 'NOT_FOUND', '联系人不存在');
-      requireData(!isProtagonistOnly(s.npc[c.npcId]), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
-      if (!s.contactNpcIds.includes(c.npcId)) {
-        requireData(s.npc[c.npcId].phoneContact?.status === 'known', 'PHONE_TARGET', '登记联系人前须先获得号码');
-        s.contactNpcIds.push(c.npcId);
-      }
+    case 'RegisterContact': {
+      const person = s.npc[c.npcId];
+      requireData(Object.hasOwn(s.npc, c.npcId) && person, 'NOT_FOUND', '联系人不存在');
+      requireData(!isProtagonistOnly(person), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
+      const status = person.phoneContact?.status === 'invalid' ? 'invalid' : 'known';
+      setNpcPhoneContact(s, person, { ...person.phoneContact, status });
       break;
+    }
     case 'SetEquipment': s.protagonist.currentWear = c.equipment; break;
     case 'TransferItem': {
       const item = s.items[c.itemId];

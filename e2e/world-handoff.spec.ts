@@ -153,7 +153,7 @@ test('旧联系人登记保留但不冒充已知电话，刷新后档案仍保�
   await seed(page, 'legacy-contact');
   await openWorldArchive(page); await page.getByRole('complementary', { name: '世界资料' }).getByRole('button', { name: /NPC/ }).click();
   const panel = page.getByRole('dialog', { name: 'NPC', exact: true }); await panel.getByRole('button', { name: '查看人物：现场人物', exact: true }).click();
-  await expect(panel).toContainText('尚未掌握'); await expect(panel).not.toContainText('联系人 · 永久保留档案');
+  await expect(panel).toContainText('未添加联系人'); await expect(panel).not.toContainText('联系人 · 永久保留档案');
   await page.keyboard.press('Escape'); await page.reload(); await openGameTools(page);
   expect((await stored(page)).state.contactNpcIds).toContain('scene');
 });

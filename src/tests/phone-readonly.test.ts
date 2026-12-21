@@ -13,16 +13,19 @@ import { talentPromptInput } from './fixtures/talentPrompt';
 import { phoneGame } from './fixtures/phone';
 
 describe('只读手机', () => {
-  it('新档开局同伴默认有号码，人物阶段提供旧识建档和陌生人交换号码的规则', async () => {
+  it('新档开局同伴默认已添加，人物与现场阶段均说明独立登记', async () => {
     const state = worldState(),
       companion = state.npc['npc-a'];
     if (companion.kind !== 'special') throw Error('开局同伴须为特殊人物');
     const created = createGameState({ ...state, companion });
     expect(created.npc[companion.id].phoneContact).toEqual({ status: 'known' });
-    const request = await composePrompt(talentPromptInput('entities', 'regular'));
-    const content = request.messages.map((message) => message.content).join('\n');
-    expect(content).toContain('同学、同事、亲戚或旧识');
-    expect(content).toContain('新认识的陌生人须在正文实际交换可用电话');
+    for (const stage of ['entities', 'variables'] as const) {
+      const request = await composePrompt(talentPromptInput(stage, 'regular'));
+      const content = request.messages.map(message => message.content).join('\n');
+      expect(content).toContain('set npc[id].phoneContact={"status":"known"}');
+      expect(content).toContain('玩家明确要求');
+      expect(content).toContain('无需具体联系方式');
+    }
   });
   it('公开亲子、现役家庭与公开势力分组；号码缺失、未知、失效和暗中成员分别处理', () => {
     const state = phoneGame();

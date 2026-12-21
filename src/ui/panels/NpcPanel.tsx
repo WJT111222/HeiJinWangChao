@@ -10,6 +10,7 @@ import type { ObservedMemory, PlayerView } from './playerView';
 import { organizationNpcIds } from './organizationView';
 import { RecordList } from './WorldRecord';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
+import { phoneContactLabels } from '../../domain/npc/contacts';
 import { formatBirthDate } from '../../domain/birthdays';
 
 export type NpcManagement = { change: (id: string) => void; pendingId?: string; message: string };
@@ -17,7 +18,6 @@ type Person = PlayerView['npc'][number];
 const dollVisibility = '灵偶 · 仅你可见';
 const nature = { observed: '亲历 / 观察', reported: '转述（未核实）', suspected: '推测（未确认）', unknown: '认知来源未分类' };
 const gender = { female: '女', male: '男', unknown: '未记录' };
-const phone = { known: '已掌握联系途径', unknown: '尚未掌握', invalid: '已失效' };
 const placeRole = { home: '住处', work: '工作地点', frequent: '经常活动' };
 
 function Star({ person, management }: { person: Person; management?: NpcManagement }) {
@@ -188,7 +188,7 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
             <Detail label="个人背景">{selected.background || '未记录'}</Detail>
           </dl></section>
           <section className="npc-section" data-npc-section="contact" id={`${anchorId}-contact`}><h4>联系与常驻地点</h4>
-            <p>电话：<span className={desktop ? `pill ${selected.phoneContact?.status === 'known' ? 'on' : selected.phoneContact?.status === 'invalid' ? 'warn' : ''}` : undefined}>{phone[selected.phoneContact?.status ?? 'unknown']}</span></p>{selected.phoneContact?.note && <p className="prose">{selected.phoneContact.note}</p>}
+            <p>联系人：<span className={desktop ? `pill ${selected.phoneContact?.status === 'known' ? 'on' : selected.phoneContact?.status === 'invalid' ? 'warn' : ''}` : undefined}>{phoneContactLabels[selected.phoneContact?.status ?? 'unknown']}</span></p>{selected.phoneContact?.note && <p className="prose">{selected.phoneContact.note}</p>}
             {selected.usualLocations?.length ? <ul>{selected.usualLocations.map((place, i) => <li key={i}>{placeRole[place.role]}：{location(place.locationId)} <span className="tag">{place.knownToProtagonist ? '主角已知' : '世界记录／主角未知'}</span></li>)}</ul> : <Empty>常驻地点未记录</Empty>}
           </section>
           {selected.kind === 'special' && <section className="npc-section" data-npc-section="special" id={`${anchorId}-special`}><h4>特殊人物资料</h4>

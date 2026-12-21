@@ -123,11 +123,11 @@ for (const mode of ['day', 'night'] as const) {
     const rows = phone.locator('.ph-chat-row');
     await expect(rows.locator('.ph-chat-body > b')).toHaveText(['方宁', '顾远', '程望', '林安', '许舟']);
     await expect(rows.filter({ has: page.locator('time') })).toHaveCount(2);
-    await expect(rows.filter({ hasNot: page.locator('time') }).locator('.ph-preview')).toHaveText(['有号码', '有号码', '有号码']);
+    await expect(rows.filter({ hasNot: page.locator('time') }).locator('.ph-preview')).toHaveText(['已添加联系人', '已添加联系人', '已添加联系人']);
     await expect(phone.locator('.ph-invalid .ph-dot')).toHaveCount(1);
     await capture('chats');
     await phone.locator('.ph-invalid').click();
-    await expect(phone.locator('.ph-thread')).toContainText('号码已失效');
+    await expect(phone.locator('.ph-thread')).toContainText('联系方式失效');
     await phone.getByRole('button', { name: '回到行动框' }).click();
     await expect(page.locator('#player-input')).toBeFocused();
     await expect(entry.locator('.ph-badge')).toHaveText('1');
