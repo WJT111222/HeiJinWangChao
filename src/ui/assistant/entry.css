@@ -25,10 +25,10 @@
 
 .assistant-entry-portrait {
   position: absolute;
-  top: -22%;
-  left: -36%;
+  top: -37%;
+  left: -50%;
   display: block;
-  width: 172%;
+  width: 200%;
   max-width: none;
   height: auto;
 }
@@ -147,6 +147,7 @@
   }
 
   .assistant-mobile-dock .assistant-entry-art { width: 1.75rem; }
+  .assistant-mobile-dock .assistant-entry-portrait { top: -48%; left: -64%; width: 228%; }
   .assistant-mobile-dock .assistant-entry-labels { width: 100%; }
   .assistant-mobile-dock .assistant-entry-name { font: inherit; letter-spacing: .03em; }
   .assistant-mobile-dock .assistant-entry-role { display: none; }
