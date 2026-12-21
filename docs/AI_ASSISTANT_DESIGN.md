@@ -1,6 +1,8 @@
 # 《黑金王朝》内置 AI 助手专项设计报告
 
-**自定义助手 · [集成基线 #449 · 6d088b59](https://github.com/WJT111222/HeiJinWangChao/commit/6d088b59003cd6ab62f04a41d93909a83ae63685) · [V1.4.5](../package.json) · [架构与双端实拍](#109-自定义助手)**
+> V1.5.0 已合流全球化与自定义助手。首页和局内统一使用正式立绘或当前角色头像，早期 Q 版入口仅作历史记录。参见[联合验收](releases/v1.5.0-integration.md)与[现行双端截图](releases/v1.5.0/README.md)。
+
+**自定义助手阶段 · [集成基线 #449 · 6d088b59](https://github.com/WJT111222/HeiJinWangChao/commit/6d088b59003cd6ab62f04a41d93909a83ae63685) · 当时应用版本 V1.4.5 · [架构与双端实拍](#109-自定义助手)**
 
 ## 1. 结论与决策
 

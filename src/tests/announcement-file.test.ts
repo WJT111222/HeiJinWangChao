@@ -6,6 +6,7 @@ import release130 from '../../announcements/history/1.3.0.json?raw';
 import release140 from '../../announcements/history/1.4.0.json?raw';
 import release141 from '../../announcements/history/1.4.1.json?raw';
 import release142 from '../../announcements/history/1.4.2.json?raw';
+import release145 from '../../announcements/history/1.4.5.json?raw';
 import { version } from '../../package.json';
 import { PRODUCT_VERSION } from '../app/product';
 import { announcement as builtin } from '../ui/notices/announcement';
@@ -25,6 +26,31 @@ describe('announcements/current.json', () => {
     expect(announcement?.updates[0]).toMatch(/^【更新须知】/u);
     expect(announcement?.updates.slice(1, -1).every(update => /^· (新增|优化)：/u.test(update))).toBe(true);
     expect(announcement?.updates.at(-1)).toMatch(/^【API 消耗说明】/u);
+  });
+  it('publishes the V1.5.0 assistant, international start and backup instructions', () => {
+    const current = parseAnnouncement(raw);
+    expect(current?.version).toBe('1.5.0');
+    expect(current?.title).toBe('【更新公告】2026-12-21 · 《黑金王朝》V1.5.0 正式更新');
+    expect(current?.theme).toBe('浮生相伴，万界启程');
+    expect(current?.updates[0]).toContain('【更新须知】V1.4.5 的有效存档可以继续游玩。');
+    expect(current?.updates[0]).toContain('到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
+    const update = (needle: string) => current?.updates.find(item => item.includes(needle));
+    expect(update('「API 设置」')).toContain('助手配置和会话仅保存在本机当前浏览器，游戏存档导出不包含这些内容。');
+    expect(update('国际开局默认采用 V3.0 全球篇')).toContain('官方世界书版本随存档绑定');
+    expect(update('存档内容由 V16 升至 V17，主存档库由 18 升至 22')).toContain('V1.4.5 无法再打开升级后的库');
+    expect(update('另一个空白浏览器配置')).toContain('导入升级前的备份');
+    expect(current?.message).toMatch(/窗外，去往另一座城的车也快开了。\n\n王朝未央，来日方长。$/u);
+  });
+  it('archives the V1.4.5 companion and rollback instructions separately', () => {
+    const previous = parseAnnouncement(release145);
+    expect(previous?.version).toBe('1.4.5');
+    expect(previous?.title).toBe('【更新公告】2026-12-17 · 《黑金王朝》V1.4.5 正式更新');
+    expect(previous?.theme).toBe('同一段日子，两个人的故事');
+    expect(previous?.updates[0]).toContain('【更新须知】旧存档仍按后宫模式继续，无需重新开局。想体验纯爱模式，请另开新档。');
+    expect(previous?.updates[0]).toContain('到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
+    expect(previous?.updates.find(item => item.includes('V1.4.2 无法再打开升级后的库'))).toContain('另一个空白浏览器配置');
+    expect(previous?.message).toMatch(/平静。\n\n王朝未央，来日方长。$/u);
+    expect(previous?.message).not.toEqual(builtin.message);
   });
   it('archives the V1.4.2 upgrade instructions and keeps the closing message separate', () => {
     const previous = parseAnnouncement(release142);

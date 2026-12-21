@@ -2,6 +2,47 @@
 
 > 这里按**已合并 PR 和项目负责人确认的产品里程碑**记录。1.0 Beta 以 GitHub 预发布（pre-release）`v1.0.0-beta` 标记；1.0 正式版对应版本号 `v1.0.0`。下面较早的“V1.0 可玩里程碑”是 2026-10-24 的历史口径，不代表当时打过 Tag 或重新部署。
 
+## 1.5.0
+
+**浮生相伴，万界启程**　2026-12-21
+
+从 [v1.4.5 正式标签](https://github.com/WJT111222/HeiJinWangChao/tree/v1.4.5) 起算。主线截至 `a4ab99fa`，全球化线 `ebcee14b` 和助手线 `0cd1b80a` 依次合流至 [#455](https://github.com/WJT111222/HeiJinWangChao/pull/455)。[联合验收记录](docs/releases/v1.5.0-integration.md)保留了合流顺序、冲突处理及早期失败。
+
+### 智能助手 · 浮生
+
+- 设计与六阶段实现见 [#430](https://github.com/WJT111222/HeiJinWangChao/pull/430)、[#442](https://github.com/WJT111222/HeiJinWangChao/pull/442)、[#443](https://github.com/WJT111222/HeiJinWangChao/pull/443)、[#444](https://github.com/WJT111222/HeiJinWangChao/pull/444)、[#445](https://github.com/WJT111222/HeiJinWangChao/pull/445)、[#447](https://github.com/WJT111222/HeiJinWangChao/pull/447)、[#448](https://github.com/WJT111222/HeiJinWangChao/pull/448)。浮生拥有独立的身份认知、人格与语言习惯。首页可以问玩法，打开存档后能查人物、关系、物品、资金、手机、伴侣资料、世界事件、世界书、实际配置和历史正文。官方知识从程序定义生成，按需搜索、读取和引用。
+- 可以查阅短中长期记忆和人物记忆，讨论假设分支。正式存档、未结算候选、历史和临时资料区分来源。归档日记与请求原文须明确提出。诊断依据保留的阶段、错误和请求信息，无法还原丢失的临时记录。
+- 玩家明确委托后，助手可组合使用变量增删改、游戏与模型设置、写作、文学预设、提示词及工作流恢复等操作。沿用游戏事务和执行校验，核对委托范围、金额单位、先后依赖和状态变化，展示操作回执。停止不会撤销已执行步骤。讨论不写入正式剧情、记忆或人物认知。
+- 支持流式回复、中止、重新生成与会话管理。默认沿用游戏模型分配，也能在「API 设置」单设助手渠道、测试连接。兼容 OpenAI、Anthropic、Gemini、Google Vertex AI 和 DeepSeek 五种协议及文本工具调用。不使用助手时，正常回合不增加助手请求。
+- [#449](https://github.com/WJT111222/HeiJinWangChao/pull/449) 与联合收尾统一双端视觉。电脑首页为正式立绘与铭牌，局内用圆形头像。手机首页独立排版，局内底部第六项和菜单均可进入。首次见面、会话、来源、工具回执和 API 设置分别适配宽屏、窄屏及软键盘。
+
+### 自定义助手
+
+- [#452](https://github.com/WJT111222/HeiJinWangChao/pull/452) 支持一位自定义助手，可配置名称、头像、身份认知、人格、语言习惯和初始问候语。可编辑、恢复默认或确认删除。首页与局内随当前角色切换，保留浮生定稿和官方形象。
+- 两位助手复用同一套知识库、工具、授权规则、执行机制和 API 配置。会话按角色和存档实例隔离，首页单独保存。改名换头像保留历史，切换不继承任务授权或待执行操作。
+
+### 在世界各地开局
+
+- [#450](https://github.com/WJT111222/HeiJinWangChao/pull/450)、[#451](https://github.com/WJT111222/HeiJinWangChao/pull/451)、[#453](https://github.com/WJT111222/HeiJinWangChao/pull/453)、[#454](https://github.com/WJT111222/HeiJinWangChao/pull/454) 引入离线地理目录、两版官方世界书、当地时间与国际创角。选城覆盖 242 个国家和地区、218,438 条城市与聚落记录，支持本地地名、别名搜索及手动填写。国际创角在电脑和手机各有布局，选城草稿、开局包、确认页和存档车票保留地域资料。
+- 中国和国际开局分别默认 V2.0「现代中国」与 V3.0「全球篇」。两套官方原文与修改分开，按存档绑定版本，本机书库仍共用。保存的阶段资料用于恢复，跨国旅行不会自动切换世界书。
+- 开局地域、当前位置和历史地点分别处理。跨时区旅行在正式抵达时更新地点与当地时钟，按时区和日期处理夏令时。助手可查询开局档案、当地时间、原币账户和当时采用的世界书来源。
+- [#432](https://github.com/WJT111222/HeiJinWangChao/pull/432)、[#433](https://github.com/WJT111222/HeiJinWangChao/pull/433)、[#434](https://github.com/WJT111222/HeiJinWangChao/pull/434)、[#435](https://github.com/WJT111222/HeiJinWangChao/pull/435)、[#436](https://github.com/WJT111222/HeiJinWangChao/pull/436) 支持多币种现金和线上账户、原币收支、债务与资产、换汇及费用、手动或历史汇率折合估值。估值不改变余额，无实时汇率。加入香港、澳门和台湾地区 22 县市自选开局及相应币种。国际开局根据地区和日期提供有依据的币种建议，保留玩家明确设定。
+
+### 其他修复与体验
+
+- [#431](https://github.com/WJT111222/HeiJinWangChao/pull/431) 恢复女性后宫成员妊娠记录，并接入纯爱模式的女性伴侣档案。[#437](https://github.com/WJT111222/HeiJinWangChao/pull/437) 增加上一回合开头、最新回合开头、回到底部三个正文快捷入口。
+- [#429](https://github.com/WJT111222/HeiJinWangChao/pull/429) 补充酒馆预设正文失败时的脱敏响应诊断。[#438](https://github.com/WJT111222/HeiJinWangChao/pull/438)、[#439](https://github.com/WJT111222/HeiJinWangChao/pull/439)、[#446](https://github.com/WJT111222/HeiJinWangChao/pull/446) 修复正文开头标签、首套 Story 区块与思考中同名示例的识别，改善有效正文断流恢复，保留真正未完成内容的失败处理。[#440](https://github.com/WJT111222/HeiJinWangChao/pull/440) 兼容 OpenAI 流式工具分片空类型。
+- [#441](https://github.com/WJT111222/HeiJinWangChao/pull/441) 统一九类创角补全的渠道输出预算，移除额外固定裁剪，保持原有篇幅。请求与响应记录跟随现有开关，区分思考耗尽预算、截断、空内容、结构与传输异常。
+- 联合验收修复文学预设键盘切换时的焦点回跳、窄屏助手标题重叠及入口取景问题。完成国际长地名、六项手机导航、恢复阶段来源与操作回执的联合检查。
+
+### 升级与备份
+
+- 相比 V1.4.5，存档内容 V16 → V17，主 IndexedDB 18 → 22。世界书库保持 5，天赋库保持 1，新增独立助手库 1。备份按内容选择格式，最高 v10。本次版本标识更新没有再修改存储结构。
+- 有效旧档可续玩。未绑定的中国旧档沿用 V2.0，原人民币按分保留，无时区资料仍按东八区计时。助手角色、会话和渠道配置只在本机浏览器保存，不随游戏备份转移。
+- 先导出存档，另存手动历史收藏和本机资料，再关闭旧标签页。V1.4.5 不能打开升级后的主库。回退需另一个空白浏览器配置、旧程序和升级前兼容备份。详见[存档与备份](README.md#存档与备份)。
+
+[GitHub Release 文案](docs/releases/v1.5.0.md) ｜ [游戏内公告](announcements/current.json) ｜ [社区公告](docs/releases/v1.5.0-community.md) ｜ [双端截图](docs/releases/v1.5.0/README.md)
+
 ## 1.4.5
 
 **同一段日子，两个人的故事**
@@ -44,7 +85,7 @@
 - **文学预设词条自由编辑**　七套预设都可编辑、增删、启停、排序词条。自定义词条可选系统、用户或助手角色。按版本保存，保留历史深度插入和动态资料的处理。恢复默认词条时保留采样和脚本偏好。浪潮的本版方案可保存词条和顺序，载入旧版或跨版本方案时保留当前自定义词条。 [#418](https://github.com/WJT111222/HeiJinWangChao/pull/418)
 - **Google Vertex AI 原生渠道**　「设置 → 渠道与密钥」支持标准 OAuth 和 Express API 密钥两种认证，手动填写模型 ID，可独立分配各阶段模型。标准模式填写项目、区域和短期令牌，令牌只在当前标签页保留。Express 可选择记住密钥。请求由浏览器直连 Google 官方服务，使用前请确认权限与费用。详见[配置与自测](README.md#google-vertex-ai)。 [#419](https://github.com/WJT111222/HeiJinWangChao/pull/419)
 
-另见 [V1.4.5 发布说明](docs/releases/v1.4.5.md)和[游戏内公告](announcements/current.json)。
+另见 [V1.4.5 发布说明](docs/releases/v1.4.5.md)和[游戏内公告](announcements/history/1.4.5.json)。
 
 ## 1.4.2
 

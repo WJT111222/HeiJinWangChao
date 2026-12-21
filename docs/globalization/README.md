@@ -1,5 +1,7 @@
 # 全球化第一阶段 · 地理基础
 
+> 本文保留第一阶段基线。V1.5.0 的国际创角、世界书、时区和助手联动见[游玩指南](../../README.md#选择开局和世界书)和[联合验收](../releases/v1.5.0-integration.md)。
+
 从干净工作树核实远端 main 为 `a4ab99fa33a904587c5493ea39c051164453a56e`，以同一提交建立 integration/globalization 和 feat/globalization-phase-1-geography。版本 1.4.5。阶段一只提供内部选择、持久化与显示能力。正式国际创角、版本化世界书、时区结算分别保留到对应阶段。智能助手在独立 integration/ai-assistant，组合验收时须重建知识检索清单并复核城市、货币、世界书、时区和故障说明。
 
 ## 基线与接线
