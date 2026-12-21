@@ -42,6 +42,91 @@ const fxLine = (value: object = {}) => {
 const commit = (state: ReturnType<typeof game>, round: string, commands: readonly DomainCommand[], world: DomainCommand[] = []) =>
   commitCommands(state, round, state.revision, [...commands], state.updatedAt, undefined, new Set(), world);
 
+describe('多币种余额路径兼容', () => {
+  const submit = (state: ReturnType<typeof game>, lines: string[]) =>
+    parsePartialVariables(command(lines.join('\n')), state,
+      rerollStory(createTurnDraft(state.saveId, state.revision, 'balance-path', 'opening', '结算账目', true, false, false),
+        { ...story, turnKind: 'opening' }));
+
+  it.each([
+    { label: '单币种', balances: {}, extra: [], expected: {} },
+    { label: '双币种', balances: { USD: { cash: 8000, onlineBalance: 6000 } }, extra: [
+      { currency: 'USD', kind: 'cash', op: 'add', input: -1000 },
+    ], expected: { USD: { cash: 7000, onlineBalance: 6000 } } },
+    { label: '多币种', balances: { USD: { cash: 8000, onlineBalance: 6000 }, JPY: { cash: 150 },
+      HKD: { cash: null, onlineBalance: 65 }, TAEL_3: { cash: 4096 } }, extra: [
+      { currency: 'USD', kind: 'cash', op: 'add', input: -1000 },
+      { currency: 'USD', kind: 'onlineBalance', op: 'add', input: -125 },
+      { currency: 'JPY', kind: 'onlineBalance', op: 'set', input: 33 },
+      { currency: 'HKD', kind: 'cash', op: 'set', input: 91 },
+      { currency: 'TAEL_3', kind: 'cash', op: 'add', input: -19 },
+    ], expected: { USD: { cash: 7000, onlineBalance: 5875 }, JPY: { cash: 150, onlineBalance: 33 },
+      HKD: { cash: 91, onlineBalance: 65 }, TAEL_3: { cash: 4077 } } },
+  ])('$label 账户的命令、余额、回执及重放行为一致', async ({ balances, extra, expected }) => {
+    const state = game();
+    state.economy.currencies[custom.id] = custom;
+    Object.assign(state.economy.balances, balances);
+    const rows = [{ currency: 'CNY', kind: 'cash', op: 'add', input: -125 }, ...extra];
+    const compile = (dot: boolean) => submit(state, rows.map(({ currency, kind, op, input }) =>
+      line(op, `economy.balances${dot ? '.' + currency : '[' + currency + ']'}.${kind}`, input)));
+    const bracket = await compile(false), dotted = await compile(true);
+    expect(bracket.settlement?.skipped ?? []).toEqual([]);
+    expect(bracket.commands).toMatchObject(rows.map(({ currency, kind, op, input }) => ({
+      type: op === 'add' ? 'SpendFunds' : 'EstablishBalance',
+      account: { currencyId: currency, kind },
+      amount: op === 'add' ? -input : input,
+    })));
+    expect(dotted.settlement?.skipped ?? []).toEqual([]);
+    expect(dotted.commands).toEqual(bracket.commands);
+    const paid = commit(state, 'balance-path', dotted.commands);
+    expect(paid).toEqual(commit(state, 'balance-path', bracket.commands));
+    expect(paid.economy).toEqual({ ...state.economy,
+      balances: { CNY: { cash: 9875, onlineBalance: 20000 }, ...expected } });
+    expect(commitCommands(paid, 'balance-path', state.revision, bracket.commands, paid.updatedAt)).toEqual(paid);
+  });
+
+  it.each([
+    { currency: 'USD', balance: null, input: -1, rule: 'unknown_balance' },
+    { currency: 'USD', balance: 1, input: -2, rule: 'insufficient_funds' },
+    { currency: 'UNREGISTERED', balance: 1, input: -1, rule: 'unknown_currency' },
+  ])('两种写法沿用 $rule 及同批余额隔离', async ({ currency, balance, input, rule }) => {
+    const state = game();
+    state.economy.balances.USD = { cash: balance, onlineBalance: 50_000 };
+    const unchanged = structuredClone(state.economy);
+    const compile = (dot: boolean) => submit(state, [
+      line('add', `economy.balances${dot ? '.' + currency : '[' + currency + ']'}.cash`, input),
+      line('add', dot ? 'economy.balances.CNY.cash' : 'economy.balances[CNY].cash', -100),
+      'set protagonist.emotionText = "结束核对账目"',
+    ]);
+    const bracket = await compile(false), dotted = await compile(true);
+    for (const result of [bracket, dotted]) {
+      expect(result.settlement?.skipped).toHaveLength(2);
+      expect(result.settlement?.skipped[0].detail).toMatchObject({ rule });
+      expect(result.commands.map(entry => entry.type)).toEqual(['UpdateProtagonist']);
+      expect(commit(state, 'rejected-balance', result.commands).economy).toEqual(unchanged);
+    }
+  });
+
+  it('方括号可继续使用带连字符的币种，其他路径和金额保持原语义', async () => {
+    const state = game();
+    const id = 'TAEL-3';
+    state.economy.currencies[id] = { ...custom, id };
+    state.economy.balances[id] = { cash: 100 };
+    const bracket = await submit(state, ['add economy.balances[TAEL-3].cash = -1']);
+    expect(commit(state, 'balance-path', bracket.commands).economy.balances[id]).toEqual({ cash: 99 });
+    for (const [text, code] of [
+      ['add economy.balances.TAEL-3.cash = -1', 'variable_text_syntax'],
+      ['add economy.balances.usd.cash = -1', 'unsupported_path'],
+      ['set economy.currencies.TAEL_3 = {"name":"本地银两","symbol":"两","precision":3}', 'unsupported_path'],
+      ['add economy.balances.USD.cash = 1', 'invalid_amount'],
+    ]) {
+      const result = await submit(state, [text]);
+      expect(result.commands, text).toEqual([]);
+      expect(result.settlement?.skipped[0].detail?.code, text).toBe(code);
+    }
+  });
+});
+
 describe('多币种正式命令', () => {
   it('多轮收支、同币划转、港币借贷与不同币种付款/估值分别结算', () => {
     const initial = game();

@@ -3,7 +3,7 @@ import { DomainCommandSchema } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { IdSchema } from '../../domain/common';
 import { AccountSchema, CurrencyIdSchema, type AccountRef } from '../../domain/economy/money';
-import type { ParsedVariableCommand } from '../../parsers/variableText';
+import type { ParsedVariableCommand, PathNode } from '../../parsers/variableText';
 import { failed } from './model';
 import { diagnosticForObject, diagnosticForRule, safeVariablePath } from './diagnostics';
 import type { ExecutionResult } from './model';
@@ -18,6 +18,17 @@ type AssetTable = keyof typeof assetTables;
 const isAssetTable = (name: string): name is AssetTable => Object.hasOwn(assetTables, name);
 interface Target { type: TransactionType; operation: 'set' | 'push' | 'add'; id?: string; table?: AssetTable; account?: AccountRef | z.infer<typeof AccountSchema> }
 const object = z.record(z.string(), z.unknown());
+
+/** 余额的点路径与方括号路径引用同一个账户。 */
+export function balancePathAccount(nodes: readonly PathNode[]): AccountRef | undefined {
+  const [root, table, currency, field] = nodes;
+  if (nodes.length !== 4 || (root?.kind !== 'root' && root?.kind !== 'field') || root.name !== 'economy'
+      || table?.kind !== 'field' || table.name !== 'balances' || field?.kind !== 'field') return;
+  const currencyId = currency?.kind === 'id' ? currency.id : currency?.kind === 'field' ? currency.name : undefined;
+  const id = CurrencyIdSchema.safeParse(currencyId), kind = AccountSchema.safeParse(field.name);
+  if (id.success && kind.success) return { currencyId: id.data, kind: kind.data };
+}
+
 function target(command: ParsedVariableCommand): Target | undefined {
   const [root, second, third, fourth] = command.path.nodes, length = command.path.nodes.length;
   if (length === 2 && root.name === 'protagonist' && second?.kind === 'field' && second.name === 'currentWear')
@@ -34,16 +45,12 @@ function target(command: ParsedVariableCommand): Target | undefined {
   if (length === 2 && command.operation === 'set' && (second.name === 'cash' || second.name === 'onlineBalance'))
     return {type:'EstablishBalance',operation:'set',account:second.name};
   if (length === 2 && second.name === 'exchanges') return {type:'ExchangeFunds',operation:'push'};
-  if (third?.kind === 'id' && CurrencyIdSchema.safeParse(third.id).success) {
-    if (length === 3 && second.name === 'currencies') return {type:'RegisterCurrency',operation:'set',id:third.id};
-    if (length === 4 && second.name === 'balances' && fourth?.kind === 'field') {
-      const kind = AccountSchema.safeParse(fourth.name);
-      if (kind.success) {
-        const spending = command.operation === 'add';
-        return {type:spending?'SpendFunds':'EstablishBalance',operation:spending?'add':'set',
-          account:{currencyId:third.id,kind:kind.data}};
-      }
-    }
+  if (length === 3 && second.name === 'currencies' && third?.kind === 'id' && CurrencyIdSchema.safeParse(third.id).success)
+    return {type:'RegisterCurrency',operation:'set',id:third.id};
+  const account = balancePathAccount(command.path.nodes);
+  if (account) {
+    const spending = command.operation === 'add';
+    return {type:spending?'SpendFunds':'EstablishBalance',operation:spending?'add':'set',account};
   }
   if (length === 2 && second.name === 'transfers') return {type:'TransferFunds',operation:'push'};
   if (third?.kind !== 'id' || !IdSchema.safeParse(third.id).success) return;
