@@ -25,7 +25,7 @@ export const stageCommands = {
     'UpdateProtagonist', 'UpdateNpcProfile', 'UpdateLocation', 'SetEquipment', 'RegisterCurrency', 'ExchangeFunds', 'EstablishBalance', 'SpendFunds', 'TransferFunds', 'ReceiveIncome',
     'Borrow', 'RepayDebt', 'IncreaseDebt', 'UpdateDebtTerms', 'SetExpectedIncome', 'PurchaseItem', 'PurchaseVehicle', 'PurchaseProperty', 'PurchaseOtherAsset', 'AcquireAsset', 'UpdateAssetValuation', 'UpdateAssetDetails', 'DisposeAsset', 'ReacquireAsset', 'AcquireItem', 'UpdateItem',
     'LoseItem', 'TransferItem', 'SetWorldClock', 'SetSceneDescription', 'InitializeOpeningState',
-    'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask', ...systemFlowCommandTypes,
+    'UpdateOrganization', 'RecordOrgRelation', 'RecordOrgKnowledge', 'SaveEvent', 'SaveTask', 'ApplyHaremChanges', ...systemFlowCommandTypes,
   ],
   offscreen: Object.values(offscreenGroups).flat(),
 } as const satisfies Record<string, readonly CommandType[]>;

@@ -84,6 +84,10 @@ function commandKnowledge(): Knowledge[] {
     const sources = ['src/domain/stageCommands.ts#stageCommands'];
     const paths = new Set<string>();
     const descriptions: string[] = [];
+    if (type === 'ApplyHaremChanges') {
+      conditions.push('主角与现场可登记、退出及调整地位，妊娠和子女沿用人物阶段职责');
+      descriptions.push('set harem.changes 为正式入口。兼容 push harem.members 登记；set npc[id].statusValue 只更新现役成员');
+    }
     for (const { entries, relationship, mode } of text) {
       const selected = entries.filter(entry => entry.commandType === type);
       if (selected.length) conditions.push(`${relationship} / ${mode}`);

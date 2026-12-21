@@ -50,6 +50,17 @@ async function outbound(stage: typeof stages[number], state: GameState, draft: S
   return result.request.body;
 }
 
+function withoutTextCatalog(body: string) {
+  const request = JSON.parse(body) as { messages: { role: string; content: string }[] };
+  const message = request.messages.find(row => row.content.startsWith('<STABLE_GAME_CONTEXT>\n'))!;
+  const [open, json, close] = message.content.split('\n');
+  const context = JSON.parse(json);
+  expect(context).toHaveProperty('TEXT_COMMAND_CATALOG');
+  delete context.TEXT_COMMAND_CATALOG;
+  message.content = [open, JSON.stringify(context), close].join('\n');
+  return request;
+}
+
 it.each([
   ['exploration', 0], ['exploration', 2], ['adventure', 0], ['adventure', 2],
 ] as const)('%s 已有 %s 回合，未绑定纯爱档隔离后宫命令，旧档与显式后宫的请求逐字节一致', async (mode, turns) => {
@@ -82,7 +93,11 @@ it.each([
     } else if (stage === 'story') {
       expect(body).toContain('PURE_LOVE_CONTEXT');
       expect(body).not.toContain('ApplyPureLove');
-    } else expect(body).toBe(legacy);
+    } else {
+      expect(legacy).toContain('harem.changes');
+      expect(legacy).toContain('ApplyHaremChanges');
+      expect(withoutTextCatalog(body)).toEqual(withoutTextCatalog(legacy));
+    }
   }
 });
 

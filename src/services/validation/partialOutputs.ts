@@ -18,7 +18,9 @@ import type { GameState } from '../../domain/state';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
 import { clockDestination } from '../../executors/variableText/compile';
 import { balancePathAccount } from '../../executors/variableText/transactions';
-import { parseVariablePath } from '../../parsers/variableText';
+import { haremPath } from '../../executors/variableText/harem';
+import { isHaremMembershipEdit } from '../../domain/harem/schema';
+import { parseVariablePath, variableTextLimits } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
 import { AiError, manualRetryOnly } from '../ai/errors';
@@ -222,14 +224,13 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
       if (currencyId) refs.push('\0currency:' + currencyId);
     }
   }
-  if (name === 'harem') {
-    atomicKeys.push('harem-transaction');
-    // Link a new person's creation to their registration even if a different field is invalid.
+  if (haremPath(nodes)?.kind === 'changes') {
+    // A newborn declaration and its actual parentage record settle together.
     for (const edit of Array.isArray(value) ? value : []) {
       if (!edit || typeof edit !== 'object' || Array.isArray(edit)) continue;
       const raw = edit.value;
       const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : undefined;
-      for (const personId of [edit.npcId, edit.childNpcId, value?.childNpcId, value?.parentNpcId, value?.leftNpcId, value?.rightNpcId])
+      for (const personId of edit.op === 'child' ? [value?.childNpcId] : [])
         if (typeof personId === 'string') atomicRefs.push(personId);
     }
   }
@@ -341,11 +342,20 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     const nodes = variablePath(unit);
     return nodes[2]?.kind === 'field' && balancePathAccount(nodes) !== undefined;
   });
-  const units = statements.value.map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
+  // Independent roster edits may settle separately. Keep mixed household
+  // transactions intact so a birth and its other family writes stay atomic.
+  const roster = statements.value.flatMap(statement => {
+    const ast = statement.ast;
+    if (ast?.operation !== 'set' || haremPath(variablePath(statement))?.kind !== 'changes' ||
+        !Array.isArray(ast.value) || ast.value.length < 2 || !ast.value.every(isHaremMembershipEdit)) return [statement];
+    return ast.value.map(edit => ({ ...statement, ast: { ...ast, value: [edit] } }));
+  });
+  const units = (roster.length <= variableTextLimits.commandCount ? roster : statements.value)
+    .map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
-  const unknownFamilySource = units.some(unit => {
-    if (!unit.atomicKeys?.includes('harem-transaction')) return false;
+  const unknownFamilySources = units.filter(unit => {
+    if (haremPath(variablePath(unit.input))?.kind !== 'changes') return false;
     const edits = unit.input.ast?.value;
     return !Array.isArray(edits) || edits.some(edit => {
       if (!edit || typeof edit !== 'object' || Array.isArray(edit) || typeof edit.op !== 'string') return true;
@@ -354,7 +364,8 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       return !value || typeof value !== 'object' || Array.isArray(value) || typeof value.childNpcId !== 'string';
     });
   });
-  if (unknownFamilySource) {
+  if (unknownFamilySources.length) {
+    for (const unit of unknownFamilySources) unit.atomicKeys = [...(unit.atomicKeys ?? []), 'harem-transaction'];
     for (const unit of units) {
       const [root, target] = variablePath(unit.input);
       if ((root?.kind === 'root' || root?.kind === 'field') && root.name === 'npc' && target?.kind === 'id' && !Object.hasOwn(state.npc,target.id) && unit.writes.length)

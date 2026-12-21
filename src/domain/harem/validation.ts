@@ -6,8 +6,6 @@ import type { Harem } from './schema';
 export function householdIssue(h: Harem, people: Record<string, NPC>, clock: string, pendingClockTurn?: string): string | undefined {
   const now = Date.parse(clock),
     members = Object.values(h.members);
-  let active = 0,
-    primary = 0;
   for (const m of members) {
     const person = Object.hasOwn(people, m.id) && people[m.id];
     if (!person || person.identityKey !== m.identityKey) return '成员的稳定人物身份不符';
@@ -21,8 +19,6 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
       last = at;
     }
     if (currentStanding(m) !== null) {
-      active++;
-      if (previous === 100) primary++;
       // Allow adult male or female; preference only gates future joins, not existing members.
       if (person.gender !== 'female' && person.gender !== 'male' || person.age === undefined || person.age < 18)
         return '现役成员须为已确认成年的男性或女性人物';
@@ -33,7 +29,6 @@ export function householdIssue(h: Harem, people: Record<string, NPC>, clock: str
     const issue = pregnancyIssue(p, now, pendingClockTurn);
     if (issue) return issue;
   }
-  if (primary !== (active ? 1 : 0)) return '非空现役后宫必须恰有一位地位为100的正宫';
   if (h.overview && Date.parse(h.overview.at) > now) return '总览记录晚于存档时间';
   const pairs = new Set<string>();
   for (const p of h.pairs) {

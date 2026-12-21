@@ -80,6 +80,10 @@ export function haremJoinGenderAllowed(pref: HaremGenderPreference, gender: 'fem
   return pref === gender;
 }
 
+const membershipOps = new Set(['join', 'score', 'leave']);
+export const isHaremMembershipEdit = (edit: unknown): edit is { op: 'join' | 'score' | 'leave' } =>
+  Boolean(edit && typeof edit === 'object' && 'op' in edit && typeof edit.op === 'string' && membershipOps.has(edit.op));
+
 const subject = { npcId: IdSchema, reason: TextSchema };
 export const HaremChangesSchema = z
   .array(
@@ -105,7 +109,7 @@ export const HaremCommandSchema = z.strictObject({
   changes: HaremChangesSchema,
 });
 
-/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出、妊娠与子女只属于人物与实体。 */
+/** World 只推进场外的成员计划、成员间关系和家庭总体局势；地位、加入退出属于人物与实体和主角与现场，妊娠与子女仍属人物与实体。 */
 export const HaremBackgroundChangesSchema = z
   .array(
     z.discriminatedUnion('op', [

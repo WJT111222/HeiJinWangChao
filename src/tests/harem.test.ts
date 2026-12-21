@@ -37,16 +37,15 @@ function apply(state: ReturnType<typeof base>, changes: unknown[]) {
 }
 
 describe('后宫正式事务', () => {
-  it('旧 V10 不自动建档；成年女性首次加入必须形成唯一正宫', () => {
+  it('旧 V10 不自动建档；首位成年成员可使用任意合法地位', () => {
     const state = base();
     expect(state).not.toHaveProperty('harem');
-    expect(() => apply(state, [join('a', 99)])).toThrow();
-    expect(apply(state, [join('a', 100)])).toHaveProperty('harem');
+    expect(apply(state, [join('a', 99)]).harem?.members.a.changes).toMatchObject([{ from: null, to: 99 }]);
   });
-  it('更替正宫只看整批结果；错误前值或半笔无法改变基线', () => {
+  it('允许无 100 分或并列 100 分，错误前值仍拒绝', () => {
     const state = apply(base(), [join('a', 100), join('b', 92)]);
-    expect(() => apply(state, [score('a', 100, 84)])).toThrow();
-    expect(() => apply(state, [score('b', 92, 100)])).toThrow();
+    expect(activeMembers(apply(state, [score('a', 100, 84)]).harem!).map(m => m.changes.at(-1)?.to)).toEqual([92, 84]);
+    expect(activeMembers(apply(state, [score('b', 92, 100)]).harem!).map(m => m.changes.at(-1)?.to)).toEqual([100, 100]);
     expect(() => apply(state, [score('b', 91, 100), score('a', 100, 84)])).toThrow();
     expect(apply(state, [score('b', 92, 100), score('a', 100, 84)]).revision).toBe(2);
   });

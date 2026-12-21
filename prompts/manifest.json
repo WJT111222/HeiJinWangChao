@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2269,
+      "characters": 2036,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "34e80e279d99c5449c2f96b755441d34e4acbb0774bf12f5a61ebc040af91d30",
+      "contentSha256": "b3718334d5f52e8d82e7ce9aec7c897fb16e2a147e5d59f0919c502113a1b997",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2260,
+      "characters": 2027,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "bf89f8f1e88b503f0761232179805dffe3a75d26febfb3b42cd06df4e411a848",
+      "contentSha256": "230b42925d4f93b6567039190b97140c6841b0ebc2b217807efe874d6a293d3a",
       "placeholders": []
     },
     {
@@ -1924,7 +1924,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 20831,
+      "characters": 20930,
       "version": "1.2.0-variable-source-port",
       "messageRole": null,
       "activation": "never",
@@ -1934,7 +1934,7 @@
       "orderGroup": "reference",
       "reorderable": false,
       "category": "documentation",
-      "contentSha256": "5f56a86f8836c47c351213fd9db2df7a02a50b1e39a68d672ffe137c73c0edc3",
+      "contentSha256": "738f1ba79a745baf6a7bb90a7d748210f6a3fc89819d7a830fa8086b09da9fc5",
       "placeholders": [
         "immediateMemoryTurns",
         "maxNarrativeChars",
