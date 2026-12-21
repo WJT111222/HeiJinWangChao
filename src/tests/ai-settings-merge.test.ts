@@ -75,6 +75,16 @@ describe('AI 设置三方合并', () => {
     expect(result.draft.config.routes.story.modelId).toBe('new');
     expect(result.write).toEqual([]);
   });
+  it('助手独立选模与另一标签的正文改动分别保留，不重写渠道或凭据', () => {
+    const { mine, latest, merge } = fixture();
+    mine.config.routes.assistant = { mode: 'independent', channelId: 'one', modelId: 'help' };
+    latest.config.routes.story.modelId = 'story';
+    const result = merge();
+    expect(result.draft.config.routes.assistant).toEqual(mine.config.routes.assistant);
+    expect(result.draft.config.routes.story).toEqual(latest.config.routes.story);
+    expect(result.draft.config.channels).toEqual(latest.config.channels);
+    expect(result.write).toEqual([]);
+  });
   it('保留来自两侧的不同新渠道', () => {
     const { mine, latest, merge } = fixture();
     mine.config.channels.push({ ...newChannel(), id: 'two' });

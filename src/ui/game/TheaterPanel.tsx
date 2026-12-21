@@ -226,6 +226,7 @@ export function TheaterPanel({ repository, owner, settings, leaveGuard, latest }
       if (create) {
         const target = tier === 'custom' ? Number(custom) : theaterLengths.find(value => value.id === tier)!.target;
         const project = await prepareTheater({ title, theme, target, perspective, stream, preset: literary,
+          officialEdition: await repository.readOfficialEdition(owner),
           choice: independent ? { channelId, model } : undefined }, settings, config, vault);
         if (session.signal.aborted || current.signal.aborted) return;
         item = await repository.create(owner.saveId, project, owner, session.signal);

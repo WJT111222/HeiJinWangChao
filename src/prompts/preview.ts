@@ -85,7 +85,8 @@ export async function previewStoryMessages(input: ComposeInput, prompt: Awaited<
 }
 
 export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, config: AiConfig,
-  readOriginal?: () => Promise<NonNullable<ComposeInput['worldview']>>) {
+  readOriginal?: () => Promise<NonNullable<ComposeInput['worldview']>>,
+  readCurrent: () => ReturnType<typeof loadMainWorldview> = loadMainWorldview) {
   let original: ReturnType<typeof loadMainWorldview> | undefined;
   const entries = await Promise.all(
     inspectionStages.map(async (stage): Promise<[AiStage, StagePreview]> => {
@@ -99,7 +100,7 @@ export async function buildStagePreviews(input: Omit<ComposeInput, 'stage'>, con
           ? selectVariableDomains(input.state, draft, stage).domains
           : draft && stage === 'world' ? selectWorldDomains(projectTurn(input.state, draft), draft).domains : undefined);
         const captured = { ...selected, domains, draft, worldview: selected.worldview ??
-          (stage !== 'story' && readOriginal ? await (original ??= readOriginal()) : await loadMainWorldview()), cotAllowed: route.cotAllowed };
+          (stage !== 'story' && readOriginal ? await (original ??= readOriginal()) : await readCurrent()), cotAllowed: route.cotAllowed };
         const preset = stage === 'story' ? captureAssistantSelection() : null;
         const prompt = await composePrompt(captured, preset);
         const type = draft?.story || draft?.storyPartial || draft?.failures.some(f => f.stage === 'story') ? 'regenerate' : 'normal';

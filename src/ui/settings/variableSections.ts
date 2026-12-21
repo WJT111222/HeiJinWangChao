@@ -6,6 +6,7 @@ export const sectionRoots = {
   人物: ['npc', 'initialCompanionId', 'dormantNpcProfiles', 'contactNpcIds'],
   世界: [
     'worldClock',
+    'timeZone',
     'weatherText',
     'environmentText',
     'openingCityId',
@@ -89,6 +90,7 @@ export const labels: Record<string, string> = {
   retiredEvents: '已归档事件',
   title: '存档标题',
   worldClock: '世界时间',
+  timeZone: '所在地时区（IANA）',
   weatherText: '天气',
   environmentText: '环境',
   dormantNpcProfiles: '休眠人物档案',

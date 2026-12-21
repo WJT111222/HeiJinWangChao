@@ -35,6 +35,10 @@ export const domainRuleNames = {
   illegal_transition: '任务或事件状态变更不合法',
   invalid_time: '游戏时间或事实发生时间不合法',
   system_task_deadline: '系统任务截止时间必须晚于实际发布时间',
+  clock_time_zone: '时区不可用，请核对 IANA 地区、故事年代或更新浏览器后重试',
+  clock_offset: '当地时间或偏移与所在地不符，请核对夏令时与日期后重试主角与现场',
+  travel_location: '抵达须同时确认最终地点、时区和时钟，请核对地点引用后重试主角与现场',
+  travel_duration: '抵达时刻与本回合实际经过的秒数不一致',
   clock_reversed: '时钟早于该命令执行时的游戏时间',
   npc_interaction_time: 'NPC 互动时间晚于执行时的游戏时钟，或早于该人物上次互动',
   income_received_future: '实际到账时间晚于该命令执行时的游戏时钟',
@@ -109,6 +113,10 @@ const dataErrors: Record<string, DomainRule> = {
   SAME_ACCOUNT: 'invalid_balance',
   FUTURE_INCOME: 'income_received_future',
   SYSTEM_TASK_DEADLINE: 'system_task_deadline',
+  TIME_ZONE: 'clock_time_zone',
+  TIME_OFFSET: 'clock_offset',
+  TRAVEL_LOCATION: 'travel_location',
+  TRAVEL_DURATION: 'travel_duration',
   TIME_REVERSED: 'clock_reversed',
   NPC_TIME: 'npc_interaction_time',
   OPENING_TIME: 'opening_time_unavailable',
@@ -164,7 +172,7 @@ const stateIssues: Record<string, DomainRule> = {
   '交接缺少已成立的前序成果': 'premature_result',
 };
 
-const timeRules = new Set<DomainRule>(['invalid_time', 'clock_reversed', 'system_task_deadline', 'npc_interaction_time',
+const timeRules = new Set<DomainRule>(['invalid_time', 'clock_reversed', 'clock_time_zone', 'clock_offset', 'travel_location', 'travel_duration', 'system_task_deadline', 'npc_interaction_time',
   'income_received_future', 'opening_income_past', 'opening_clock_conflict', 'opening_time_unavailable',
   'event_time_order', 'event_result_before_end', 'event_predecessor_time', 'task_result_future',
   'event_result_future', 'state_time_range', 'task_handoff_time']);

@@ -1,3 +1,5 @@
+import { AssistantEntry } from '../ui/assistant/AssistantEntry';
+import { ActiveAssistant, useAssistantProfile } from '../ui/assistant/useAssistantProfile';
 import { MusicProvider } from '../ui/music/MusicProvider';
 import { MusicHeaderActions, MusicToggle } from '../ui/music/MusicToggle';
 import { authorizeHistoryStart } from '../ui/history/authorize';
@@ -7,11 +9,14 @@ import type { HaremGenderPreference } from '../domain/harem/schema';
 import type { TheaterLeaveGuard } from '../ui/game/TheaterPanel';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { WorkflowView } from '../assistant/readContext';
+import type { AssistantScope } from '../assistant/threads';
 import { DataError, IdSchema } from '../domain/common';
 import type { GameState } from '../domain/state';
 import type { TurnDraft } from '../domain/drafts';
 import { maxBackupEntries } from '../services/storage/backup';
-import { SaveRepository } from '../services/storage/saveRepository';
+import { flushSync } from 'react-dom';
+import { SaveRepository, type VariableSnapshot } from '../services/storage/saveRepository';
 import { openSaveDatabase, saveDatabaseOpenMessage } from '../services/storage/saveDatabaseOpen';
 import type { SaveDatabaseOpenDiagnostic, SaveDatabaseUpgradeDiagnostic } from '../services/storage/saveDatabaseOpen';
 import type { StoragePersistence } from '../services/storage/storagePersistence';
@@ -21,6 +26,7 @@ import { readDocument, writeDocument } from '../services/local/documents';
 import { loadCompanionProfile, companionProfileKey } from '../services/local/companionProfile';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { CreationWizard } from '../ui/creation/CreationWizard';
+import { creationEdition } from '../ui/creation/useCreationCompletion';
 import { clearCreationDraft, copyLegacyDraft, readCreationDraft } from '../ui/creation/draftStorage';
 import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
@@ -54,6 +60,31 @@ import { authorizeOpening } from '../ui/game/openingStart';
 import type { OpeningStart } from '../ui/game/openingStart';
 import { NoticeDialog, NoticeLinks } from '../ui/notices/Notices';
 import { useNotices } from '../ui/notices/useNotices';
+
+// Start both reads at the click, before rendering the game underneath the dialog.
+// A failed chunk is local to this launch. An unavailable local database still allows chat.
+async function loadAssistant(refresh: ReturnType<typeof useAssistantProfile>['refresh']) {
+  try {
+    const [ui] = await Promise.all([import('../ui/assistant/AssistantDialog'), refresh()]);
+    return ui.AssistantDialog;
+  } catch { return null; }
+}
+
+type AssistantLaunch = ReturnType<typeof loadAssistant>;
+function AssistantHost({ launch, ...props }: Parameters<typeof import('../ui/assistant/AssistantDialog').AssistantDialog>[0] & {
+  launch: AssistantLaunch;
+}) {
+  const [Panel, setPanel] = useState<Awaited<AssistantLaunch>>();
+  useEffect(() => {
+    let active = true;
+    void launch.then(result => { if (active) setPanel(() => result); });
+    return () => { active = false; };
+  }, [launch]);
+  if (Panel) return <Panel {...props} />;
+  return <Dialog title="智能助手" closeLabel="关闭智能助手" small mobileVariant="sheet" onClose={props.onClose}>
+    <p role="status">{Panel === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
+  </Dialog>;
+}
 
 const HistorySaves = lazy(() => import('../ui/history/HistorySaves').then(module => ({ default: module.HistorySaves })));
 const GameScreen = lazy(() =>
@@ -179,6 +210,26 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   const navigationRevision = useRef(0);
   const theaterLeave = useRef<TheaterLeaveGuard | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Capture only the owner at launch. A route or instance change unmounts the old
+  // dialog immediately, even if its code is still loading or a reply is streaming.
+  const workflowView = useRef<WorkflowView | undefined>(undefined);
+  const assistantProfile = useAssistantProfile();
+  const [panel, setAssistant] = useState<{ scope: AssistantScope; launch: AssistantLaunch }>();
+  const assistant = panel?.scope;
+  const assistantVisible = assistant === null
+    ? !gameRoute && route !== '#create'
+    : assistant && loaded && gameRoute && assistant.saveId === loaded.state.saveId &&
+      assistant.createdAt === loaded.state.createdAt && assistant.instance === loaded.instance;
+  useEffect(() => {
+    if (assistant !== undefined && !assistantVisible) setAssistant(undefined);
+  }, [assistant, assistantVisible]);
+  function openAssistant() {
+    setMenuOpen(false);
+    const scope = gameRoute && loaded
+      ? { saveId: loaded.state.saveId, createdAt: loaded.state.createdAt, instance: loaded.instance }
+      : null;
+    setAssistant({ scope, launch: loadAssistant(assistantProfile.refresh) });
+  }
   const [immersive, setImmersive] = useState(false);
   useEffect(() => {
     setImmersive(false);
@@ -420,6 +471,11 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setError('');
     return true;
   }
+  function variablesSaved(result: VariableSnapshot) {
+    openingStart.current?.revoke();
+    setLoaded(current => current && current.instance === result.instance && current.state.createdAt === result.state.createdAt
+      && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft } : current);
+  }
   function saveSettings(next: Settings, base = settings) {
     const latest = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
     const merged = mergeSettingsChanges(base, next, latest);
@@ -448,6 +504,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setError('');
     try {
       const state = await createProfileSave(repository, form, settings);
+      // 如果首次建档成功、写开局草稿失败，重试会沿用已建档的独立版本。
+      const boundEdition = await repository.readOfficialEdition(state.saveId);
       try {
         clearCreationDraft(localStorage);
       } catch {
@@ -456,8 +514,14 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       setHasDraft(false);
       setForm(newCreation());
       // 创角保存期间离开过页面，不再持有自动开局授权；存档仍可从首页主动读取。
-      if (window.location.hash === '#create' && navigationRevision.current === creationNavigation)
-        openSave(state.saveId, authorizeOpening(state));
+      if (window.location.hash === '#create' && navigationRevision.current === creationNavigation) {
+        const matched = boundEdition === creationEdition(form);
+        openSave(state.saveId, matched ? authorizeOpening(state) : undefined);
+        if (!matched) {
+          const version = boundEdition === 'v3' ? 'V3.0' : 'V2.0';
+          setError(`当前存档已绑定 ${version}，与创角选择不同，未自动生成。请在设置中确认世界书版本后手动生成开局。`);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : '保存失败，请重试。');
     } finally {
@@ -579,14 +643,13 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics} persistence={persistence}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
         variableSaveId={gameRoute ? loaded?.state.saveId : undefined}
+        creationWorldbook={route === '#create' ? {
+          edition: creationEdition(form), change: officialEdition => changeForm({ ...form, officialEdition }),
+        } : undefined}
         currentPromptRevision={gameRoute && loaded ? JSON.stringify([loaded.instance, loaded.state.revision, loaded.draft?.draftRevision, loaded.state.npcManagementRevision]) : undefined}
         onVariablesDirtyChange={setVariablesDirty}
         onWorldbookDirtyChange={setWorldbookDirty}
-        onVariablesSaved={result=>{
-          openingStart.current?.revoke();
-          setLoaded(current=>current && current.instance === result.instance && canAcceptNpcView(current,result)
-            ? {...current,state:result.state,draft:result.draft} : current);
-        }}
+        onVariablesSaved={variablesSaved}
         activeSaveId={loaded?.state.saveId ?? active?.saveId} memoryMaintenance={memoryMaintenance}
         haremPreference={gameRoute && loaded && repository ? {
           value: loaded.state.haremGenderPreference ?? 'female', pureLove: loaded.state.relationshipMode === 'pureLove',
@@ -603,6 +666,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     </ArchivePanel>
   );
   return (
+    <ActiveAssistant value={assistantProfile.profile.active ? assistantProfile.profile.custom : undefined}>
     <MusicProvider save={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined}>
     <div ref={shell} data-immersive={gameRoute && immersive || undefined} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
       {(gameRoute || route === '#create') && <header className="app-header">
@@ -633,6 +697,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             setMenuOpen(false);
             setImmersive(true);
           }} />}
+          {loaded && <AssistantEntry onOpen={openAssistant} />}
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">首</span>}游戏首页</button>
           <button onClick={() => { setMenuOpen(false); navigate(); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">票</span>}切换存档</button>
           <button onClick={() => { setMenuOpen(false); openSettings(true); }}>{!desktopUi&&<span className="mobile-seal" aria-hidden="true">设</span>}设置</button>
@@ -675,6 +740,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               immersive={immersive}
               onExitReading={leaveReading}
               openingStart={openingStart.current}
+              assistantRuntime={assistantVisible ? workflowView : undefined}
+              onOpenAssistant={openAssistant}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}
               onCloseSettings={requestSettingsClose}
@@ -683,13 +750,15 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               repository={repository!}
               onDraftSaved={(draft) =>
                 setLoaded((current) =>
-                  current?.state.saveId === draft.saveId && current.state.revision === draft.baseSaveRevision && (!current.draft || current.draft.turnId !== draft.turnId || current.draft.baseSaveRevision !== draft.baseSaveRevision || current.draft.draftRevision <= draft.draftRevision)
+                  current?.state.saveId === draft.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision === draft.baseSaveRevision && (!current.draft || current.draft.turnId !== draft.turnId || current.draft.baseSaveRevision !== draft.baseSaveRevision || current.draft.draftRevision <= draft.draftRevision)
                     ? { ...current, draft } : current,
                 )
               }
               onCommitted={({ state, draft }) =>
                 setLoaded((current) =>
-                  current?.state.saveId === state.saveId && current.state.revision <= state.revision
+                  current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision <= state.revision
                     ? { ...current, state, draft }
                     : current,
                 )
@@ -697,10 +766,12 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               instance={loaded.instance}
               onNpcManaged={result => setLoaded(current => current && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft, instance: result.instance } : current)}
               onMemorySaved={(state) => setLoaded((current) =>
-                current?.state.saveId === state.saveId && current.state.revision === state.revision && (current.state.npcManagementRevision ?? 0) === (state.npcManagementRevision ?? 0)
+                current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision === state.revision && (current.state.npcManagementRevision ?? 0) === (state.npcManagementRevision ?? 0)
                   ? { ...current, state } : current)}
               onUndone={({ state, draft }) => setLoaded(current =>
-                current?.state.saveId === state.saveId && current.state.revision < state.revision
+                current?.state.saveId === state.saveId && current.instance === loaded.instance && current.state.createdAt === loaded.state.createdAt
+                  && current.state.revision < state.revision
                   ? { ...current, state, draft, undoGeneration: (current.undoGeneration ?? 0) + 1 } : current)}
               renderSettings={settingsOpen ? renderSettings : undefined}
               onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)}
@@ -724,15 +795,15 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </main>
         )
       ) : (
-        !desktopUi ? <MobileHomeScreen saves={saves} active={active?.saveId} repository={repository}
-          loading={homeLoading} busy={busy || backupExport.exporting} blocked={settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
+        !desktopUi ? <MobileHomeScreen onOpenAssistant={openAssistant} saves={saves} active={active?.saveId} repository={repository}
+          loading={homeLoading} busy={busy || backupExport.exporting} blocked={assistant === null || settingsOpen || Boolean(deleting) || Boolean(notices.kind) || Boolean(importing) || saveReportOpen}
           onHistory={setHistorySaveId} onImport={openImport} onExport={save => save.status === 'readable' && void exportBackups([save.saveId])} backupExporting={backupExport.exporting}
           backupOf={backupOf} noticeAction={shareAction} backupReminder={loading ? undefined : backupReminder}
           hasDraft={hasDraft} notice={saveNotice} listError={databaseOpenError ?? listWarning} deleteDisabled={!listReady || !repository} storageOpenNotice={storageOpenNotice} notices={<NoticeLinks onOpen={notices.open}/>}
           deletion={deletedTicket} onVoidShown={()=>setDeletedTicket(undefined)}
           onCreate={()=>{changeForm(form);navigate('create');}} onOpen={openSave} onSelect={selectSave}
           onDelete={requestDelete} onReport={() => setSaveReportOpen(true)} onSettings={()=>setSettingsOpen(true)} music={<MusicToggle/>} onRefresh={refreshSaves}/> :
-        <HomeScreen appearance={appearance} count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
+        <HomeScreen onOpenAssistant={openAssistant} appearance={appearance} count={saves.length} loading={homeLoading} canCreate={!!repository} storageOpenNotice={storageOpenNotice}
           active={active ? `${active.title} · 保存于 ${dateTime(active.updatedAt)}` : undefined}
           hasDraft={hasDraft} notice={saveNotice} notices={<NoticeLinks onOpen={notices.open} />}
           onCreate={() => { changeForm(form); navigate('create'); }} onContinue={() => active && openSave(active.saveId)}
@@ -754,6 +825,13 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
+      {panel && assistantVisible && <AssistantHost launch={panel.launch} controller={assistantProfile}
+        key={JSON.stringify(assistant)} scope={panel.scope} repository={repository}
+        actions={{
+          onVariablesSaved: result => flushSync(() => variablesSaved(result)),
+          saveSettings: (next, base) => flushSync(() => saveSettings(next, base)),
+        }}
+        workflow={workflowView} settings={settings} onClose={() => setAssistant(undefined)} />}
       {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
         <SuggestionFeedback initialCategory="problem" />
@@ -823,5 +901,6 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       )}
     </div>
     </MusicProvider>
+    </ActiveAssistant>
   );
 }

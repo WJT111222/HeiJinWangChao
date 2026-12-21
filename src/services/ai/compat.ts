@@ -115,16 +115,17 @@ export type PresetSamplingInspection = { field: SamplingField; desired: number }
 );
 type SamplingRule = { kind: 'unsupported' } | { kind: 'default_only'; rejectedValue: number };
 const adjusted = new Map<string, Set<AdjustedParameter>>();
+const assistantAdjustments = new Map<string, Set<AdjustedParameter>>();
 const presetAdjustments = new Map<string, Map<string, SamplingRule>>();
 const keyFor = (route: Route, model: string) => JSON.stringify([route.id, route.protocol, route.baseUrl, model]);
 function officialOpenAi(route: Route) {
   try { return route.protocol === 'openai' && new URL(route.baseUrl).hostname === 'api.openai.com'; } catch { return false; }
 }
-export function usesCompletionTokens(route: Route, model: string) {
-  return officialOpenAi(route) || adjusted.get(keyFor(route, model))?.has('max_tokens') === true;
+export function usesCompletionTokens(route: Route, model: string, assistant = false) {
+  return officialOpenAi(route) || (assistant ? assistantAdjustments : adjusted).get(keyFor(route, model))?.has('max_tokens') === true;
 }
-export function skipsTemperature(route: Route, model: string) {
-  return adjusted.get(keyFor(route, model))?.has('temperature') === true;
+export function skipsTemperature(route: Route, model: string, assistant = false) {
+  return (assistant ? assistantAdjustments : adjusted).get(keyFor(route, model))?.has('temperature') === true;
 }
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.entries(value)) : {};
@@ -150,12 +151,13 @@ export function unsupportedParameter(raw: unknown, sent: { maxTokens: boolean; t
   }
   return undefined;
 }
-export function rememberUnsupported(route: Route, model: string, parameter: AdjustedParameter) {
+export function rememberUnsupported(route: Route, model: string, parameter: AdjustedParameter, assistant = false) {
+  const learned = assistant ? assistantAdjustments : adjusted;
   const key = keyFor(route, model);
-  if (!adjusted.has(key) && adjusted.size >= 500) adjusted.delete(adjusted.keys().next().value ?? '');
-  const set = adjusted.get(key) ?? new Set<AdjustedParameter>(); set.add(parameter); adjusted.set(key, set);
+  if (!learned.has(key) && learned.size >= 500) learned.delete(learned.keys().next().value ?? '');
+  const set = learned.get(key) ?? new Set<AdjustedParameter>(); set.add(parameter); learned.set(key, set);
 }
-export function clearAdjustedParameters() { adjusted.clear(); presetAdjustments.clear(); }
+export function clearAdjustedParameters() { adjusted.clear(); assistantAdjustments.clear(); presetAdjustments.clear(); }
 
 // OpenAI 官方 Chat Completions，仅使用已核对的模型 ID 和参数限制（见 BATCH1.md）。
 const officialChat = 'https://api.openai.com/v1/chat/completions';

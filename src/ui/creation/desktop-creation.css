@@ -35,7 +35,8 @@
   .desktop-creation .dz-city-seal.on { opacity: .92; }
   .desktop-creation .dz-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; }
   .desktop-creation .dz-fields > div { min-width: 0; }
-  .desktop-creation .dz-fields > .wide { grid-column: 1 / -1; }
+  .desktop-creation .dz-fields > :is(.wide, [data-long-city]) { grid-column: 1 / -1; }
+  .desktop-creation .dz-fields > [data-long-city] dd { white-space: normal; overflow-wrap: anywhere; }
   .desktop-creation .dz-fields dt { font-size: 10px; letter-spacing: .12em; color: var(--dim); }
   .desktop-creation .dz-fields dd { margin: 0; padding: 1px 0 3px; border-bottom: 1px dotted var(--line-2); font: 500 15px var(--font-title); color: var(--text); min-height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .desktop-creation .dz-fields dd.pending { color: var(--dim); font-weight: 400; }
@@ -287,6 +288,7 @@
   .desktop-creation .creation-city-detail .creation-city-note { margin: 0; font-size: 12px; color: var(--cr-dim); }
 }
 /* 自定义城市：选省市、已选城市、确认换城（电脑与手机共用） */
+.desktop-creation .city-card.custom > strong, .creation-city-detail.custom { overflow-wrap: anywhere; }
 .creation-city-chosen { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--c) 9%, transparent); }
 .creation-city-chosen-seal { width: 32px; height: 32px; display: grid; place-items: center; flex: none; border: 1px solid var(--c); color: var(--c); font: 600 16px var(--font-title); }
 .creation-city-chosen > span:nth-child(2) { display: grid; min-width: 0; }

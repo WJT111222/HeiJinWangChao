@@ -66,7 +66,7 @@ function ModeSettings({ mode, dirty, onDirtyChange }: EditorProps & { mode?: str
     const buttons = event.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLButtonElement>(':scope > .story-preset-card > .story-preset-row');
     const next = (index + (event.key === 'ArrowDown' ? 1 : -1) + series.length + 1) % (series.length + 1);
     selectSeries(next ? series[next - 1].id : '');
-    requestAnimationFrame(() => buttons?.[next]?.focus());
+    buttons?.[next]?.focus();
   };
   useEffect(() => { onDirtyChange?.(mode !== undefined && target !== mode); }, [mode, target, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);

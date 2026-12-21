@@ -1,10 +1,11 @@
+import { AssistantEntry } from '../assistant/AssistantEntry';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { PRODUCT_VERSION } from '../../app/product';
 import type { SaveSummary } from '../../services/storage/saveManagement';
 import { rawSaveHistoryNotice, saveKeyText } from '../../services/storage/saveManagement';
 import type { SaveRepository } from '../../services/storage/saveRepository';
-import { cityVisual } from './cityVisual';
+import { cityVisual, compactCityLabel } from './cityVisual';
 import { departure, guilloche, ticketKey, ticketName, ticketOrder, ticketTime } from './ticketView';
 import { useRawSaveExport } from './useRawSaveExport';
 import { useTicketTear } from './useTicketTear';
@@ -19,7 +20,7 @@ type Props = {
   repository?: SaveRepository; hasDraft: boolean; notice: string; listError: string; deleteDisabled: boolean; storageOpenNotice?: ReactNode; notices: ReactNode;
   deletion?: SaveSummary; onVoidShown: () => void;
   onCreate: () => void; onOpen: (id:string) => void; onSelect: (id:string) => void;
-  onDelete: (save:SaveSummary) => void; onReport: () => void; onSettings: () => void; music?: ReactNode; onRefresh: () => void;
+  onDelete: (save:SaveSummary) => void; onReport: () => void; onSettings: () => void; onOpenAssistant: () => void; music?: ReactNode; onRefresh: () => void;
   /** 存档备份：导入、单份导出、票面状态与提醒；状态只存在本机。 */
   onHistory?: (saveId: string) => void; onImport?: () => void; onExport?: (save:SaveSummary) => void; backupExporting?: boolean;
   backupOf?: (save:SaveSummary) => BackupStatus|undefined; noticeAction?: ReactNode; backupReminder?: string;
@@ -36,7 +37,7 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
   const paths=useMemo(()=>guilloche(city?.seed),[city?.seed]);
   const bad=save?.status==='unreadable';
   const label = !save?'空白车票：开启新的人生':`${bad?'无法读取的存档：':''}${save.title}，${time.full}${selected?'，已选择':''}${voided?'，已作废':''}`;
-  return <article className={`mh-ticket ${!save?'blank':''} ${bad?'bad':''} ${voided?'void':''}`} data-tone="paper" data-paper-palette="" data-city={city?.key??'neutral'} aria-label={label} style={{'--tint':city?.tint??'#928478'} as CSSProperties}>
+  return <article className={`mh-ticket ${!save?'blank':''} ${bad?'bad':''} ${voided?'void':''}`} data-tone="paper" data-paper-palette="" data-city={city?.key??'neutral'} data-long-city={save?.status==='readable'?compactCityLabel(save.openingCityProfile, 3):undefined} aria-label={label} style={{'--tint':city?.tint??'#928478'} as CSSProperties}>
     <div className="mh-paper">
       <div className="mh-band"><b>{!save?'空白车票':bad?'未知':city?.name??''}</b><small>{!save?'NEW LIFE':bad?'UNREADABLE':city?.line.split(' · ')[0]??''}</small><span>{save?`ARCHIVE ${String(index+1).padStart(2,'0')}`:'NEW'}</span></div>
       <div className="mh-ticket-content" tabIndex={focused?0:-1}>
@@ -44,7 +45,7 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
         {bad?<><p className="mh-keys">存档记录 ID：{saveKeyText(save.storageKey)}</p>{save.saveId&&save.saveId!==save.storageKey&&<p className="mh-keys">内容中的存档 ID：{save.saveId}</p>}<p className="mh-bad-note">当前版本无法读取这条记录。其他存档不受影响；可先导出主存档原始数据。{rawSaveHistoryNotice}</p></>:
           <dl className="mh-info"><div><dt>{save?'保存日期':'城市'}</dt><dd>{save?time.date:<span className="mh-blank-line"/>}</dd></div><div><dt>{save?'时刻':'职业'}</dt><dd>{save?time.time:<span className="mh-blank-line"/>}</dd></div><div>{selected?<span className="mh-chop" aria-hidden="true">已检票<small>SELECTED</small></span>:<><dt>存档</dt><dd>{save?'本地':'—'}</dd></>}</div></dl>}
         {save&&!bad&&backup&&<p className={`mh-backup ${backup.tone}`}>{backup.text}</p>}
-        {!save?<><p className="mh-pitch">八座城市 · 自定义起点 · 开放人生</p>{hasDraft&&<p className="mh-draft">✎ 有尚未完成的创角资料，可继续填写</p>}</>:
+        {!save?<><p className="mh-pitch">全球城市 · 自定义起点 · 开放人生</p>{hasDraft&&<p className="mh-draft">✎ 有尚未完成的创角资料，可继续填写</p>}</>:
           !bad&&<div className="mh-mid" aria-hidden="true"><svg viewBox="0 0 320 74" preserveAspectRatio="none">{paths.map((d,k)=><path key={k} d={d} className={k%4?'':'deep'}/>)}</svg>{city&&<><span className="mh-co">{city.key==='custom'?city.meta:`${city.line.split(' · ')[1]} · ${city.meta}`}</span><span className="mh-im">{city.keywords}</span><span className="mh-em">{city.seal}</span></>}</div>}
       </div>
       {(bad||voided)&&<span className={`mh-chop mh-status-chop ${voided?'void-chop':''}`} aria-hidden="true">{voided?'作废':<>无法<br/>读取</>}</span>}
@@ -84,6 +85,7 @@ export function MobileHomeScreen(props: Props) {
   const tear=useTicketTear(effectiveKey,disabled||current?.status==='unreadable',()=>current?.status==='readable'?onOpen(current.saveId):!current?onCreate():undefined);
   const board=departure(current,active,loading,listError);
   const city=current?.status==='readable'?cityVisual(current):undefined;
+  const longDestination=current?.status==='readable'&&compactCityLabel(current.openingCityProfile,3);
   function go(i:number,smooth=true) {
     tear.reset();
     const next=Math.max(0,Math.min(keys.length-1,i));setCurrentKey(keys[next]);
@@ -126,8 +128,8 @@ export function MobileHomeScreen(props: Props) {
   },[sequence,loading]);
   return <main className="mobile-home" aria-label="游戏首页与存档馆" data-city={city?.key??'neutral'} style={{'--tint':city?.tint??'#c9a961'} as CSSProperties}>
     <header className="mh-top"><span className="mh-seal" aria-hidden="true">黑</span><span className="mh-brand">黑金王朝<small>HEIJINWANGCHAO</small></span><span className="mh-spacer"/><button data-settings-open onClick={onSettings}>设置</button>{music}<span className="mh-version">{PRODUCT_VERSION}</span></header>
-    <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，只有不断延续的人生。</p></div>
-    <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span><Flaps text={board.dest.padEnd(3,'　')}/><Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
+    <div className="mh-hero"><p>MODERN CITY / OPEN WORLD</p><h1>黑金王朝</h1><p>没有既定的终点，<span>只有不断延续的人生。</span></p><AssistantEntry onOpen={props.onOpenAssistant} /></div>
+    <div className="mh-board" role="status" aria-live="polite" aria-label={`终点 ${board.dest}，时刻 ${board.time}，${board.status}`}><span className="mh-board-label">终点<b>DEST</b></span>{longDestination?<span className="mh-flap mh-destination">{board.dest}</span>:<Flaps text={board.dest.padEnd(3,'　')}/>}<Flaps text={board.time} mono/><span className={`mh-board-status ${board.tone}`}>{board.status}</span></div>
     <div className="mh-meta"><span>车票 <b>{String(saves.length).padStart(2,'0')}</b></span><span>本地保存 · 无需账号</span><span className="mh-spacer"/>{onImport&&<button className="mh-import" disabled={!repository||loading||busy||blocked} onClick={()=>{tear.reset();onImport();}}><span aria-hidden="true">⤓ </span>导入备份</button>}<button disabled={!repository||loading||busy} onClick={()=>{tear.reset();onRefresh();}}>刷新列表</button></div>
     {!loading&&(storageOpenNotice || (listError&&<p className="mh-error">{listError}</p>))}
     {loading?<><div className="mh-rail mh-skeletons" aria-hidden="true"><div className="mh-ticket mh-skeleton"/><div className="mh-ticket mh-skeleton"/></div><p className="mh-printer" role="status">正在读取本地存档…</p></>:showTickets&&<>
@@ -153,6 +155,6 @@ export function MobileHomeScreen(props: Props) {
     {backupReminder&&!loading&&<p className="mh-reminder" role="note">{backupReminder}</p>}
     {notice&&<p className="mh-status" role="status">{notice}{noticeAction}</p>}
     {!loading&&<TicketActions key={showTickets?effectiveKey:BLANK} save={showTickets?current:undefined} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} deleteDisabled={deleteDisabled} onActivate={showTickets?tear.activate:onCreate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting} onReport={onReport}/>}
-    <footer className="mh-foot">{notices}<p>八座城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
+    <footer className="mh-foot">{notices}<p>全球城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
   </main>;
 }

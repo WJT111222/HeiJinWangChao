@@ -1,3 +1,4 @@
+import type { GenerationReceipt } from './generationReceipt';
 import { useEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
 import type { LegacyNotificationSelection } from '../../domain/events/legacyNotification';
@@ -39,7 +40,7 @@ export function useStoryGeneration(
   const activeStage = useRef<StoryStage | undefined>(undefined);
   const currentDraft = useRef(draft);
   const failedRevision = useRef<{ turnId: string; revision: number } | undefined>(undefined);
-  const latestGenerate = useRef<((selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview') => Promise<void>) | undefined>(undefined);
+  const latestGenerate = useRef<typeof generate | undefined>(undefined);
   currentDraft.current = draft;
   useEffect(
     () => () => {
@@ -51,7 +52,7 @@ export function useStoryGeneration(
     [],
   );
   // openingTime：开局时间异常时重新 Roll 开局正文；worldview：按当前世界观重新生成正文。
-  async function generate(selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview') {
+  async function generate(selection?: LegacyNotificationSelection, replace?: 'openingTime' | 'worldview' | 'presetRetry', receipt?: GenerationReceipt) {
     if (!draft || running.current || (!selection && replace !== 'worldview' && !mayStartStory(draft)
       && !(replace === 'openingTime' && draft.turnKind === 'opening'))) return;
     running.current = true;
@@ -102,6 +103,7 @@ export function useStoryGeneration(
               automaticRetry: attempt > 1,
               draft: current, expectedInstance, replacementRetry,
               freshWorldview: (replace === 'worldview' || !!selection) && current === draft,
+              presetRetry: replace === 'presetRetry',
               legacyNotificationSelection: selection,
               settings: frozen.settings,
               companionProfile: frozen.companionProfile,
@@ -110,6 +112,8 @@ export function useStoryGeneration(
               orderPreferences: frozen.orderPreferences,
               onFailureSaved: (savedDraft) => {
                 current = savedDraft;
+                if (receipt) receipt.saved = savedDraft;
+                if (receipt?.signal.aborted) controller.abort();
                 failedRevision.current = { turnId: savedDraft.turnId, revision: savedDraft.draftRevision };
                 if (token.current === id) onSaved(savedDraft);
               },
@@ -138,11 +142,13 @@ export function useStoryGeneration(
           if (activeStage.current === stage) activeStage.current = undefined;
         }
       });
+      if (receipt) receipt.saved = saved;
       if (token.current === id) {
         onSaved(saved);
         onRuntimeEvent?.('story', 'completed');
       }
     } catch (failure) {
+      if (receipt) receipt.failure = storyError(failure);
       if (token.current === id) {
         setError(storyError(failure));
         if (failure !== reported) onRuntimeEvent?.('story', 'failed', failure);
@@ -180,7 +186,8 @@ export function useStoryGeneration(
       if (!running.current && (!failure || failure.turnId !== turnId || now.draftRevision >= failure.revision)) {
         if (!force && now.story && now.stageStatus.story === 'ready') return;
         if (lease && !isPresetRetryLeaseCurrent(lease)) return;
-        await latestGenerate.current?.(undefined, 'worldview');
+        // Only the script's automatic self-heal carries a lease. Explicit rewrites use today's settings.
+        await latestGenerate.current?.(undefined, lease && !force ? 'presetRetry' : 'worldview');
         return;
       }
       await new Promise<void>(resolve => setTimeout(resolve, 50));

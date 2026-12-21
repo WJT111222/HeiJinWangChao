@@ -2,7 +2,7 @@ import { pins, readVersion, retireVersions, releasePins } from './worldbookPins'
 import { worldbookPreferences, type WorldbookPreferences } from '../../domain/worldbook/preferences';
 import { resolveSlots, type SlotState, type MainSlot, type MainSlots } from '../../domain/worldbook/mainWorldbook';
 import { promptOverride, promptOverrides } from '../../prompts/overrides';
-import { officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
+import { activeOfficialIds, officialIds, officialSchema, worldviewSchema, type MainWorldview, type OfficialEdition, type OfficialId, type OfficialSelection } from '../../domain/worldbook/mainWorldbook';
 import { canonicalJson, sha256Hex } from '../../domain/worldbook/canonical';
 import { WORLDBOOK_LIMITS, WorldbookReleaseSchema, type ImportNotice, type WorldbookRelease } from '../../domain/worldbook/schema';
 import { TRIGGER_RESOURCE_LIMITS, type BookRef } from '../../domain/worldbook/triggerRequest';
@@ -278,6 +278,17 @@ export class WorldbookLibrary {
 
   /** 打开（必要时创建）附属书库。从不抛出；失败时返回原因。 */
   static open(options: OpenLibraryOptions = {}): Promise<{ ok: true; library: WorldbookLibrary } | LibraryFailure> {
+    return WorldbookLibrary.connect(options, false);
+  }
+
+  /** 只读查询不能初始化开关、创建书库或升级旧库。 */
+  static openExisting(options: OpenLibraryOptions = {}): Promise<
+    { ok: true; library: Pick<WorldbookLibrary, 'shelf' | 'listVersions' | 'getRelease' | 'readWorldview' | 'close'> } | LibraryFailure
+  > {
+    return WorldbookLibrary.connect(options, true);
+  }
+
+  private static connect(options: OpenLibraryOptions, existingOnly: boolean): Promise<{ ok: true; library: WorldbookLibrary } | LibraryFailure> {
     const factory = 'factory' in options ? options.factory : globalThis.indexedDB;
     if (!factory) return Promise.resolve(fail('unavailable', MESSAGES.unavailable));
     return new Promise((resolve) => {
@@ -295,10 +306,16 @@ export class WorldbookLibrary {
         else settle(fail('unavailable', MESSAGES.unavailable));
       }, options.timeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS);
       let operation: IDBOpenDBRequest;
+      let absent = false;
       pendingOpens.add(pending);
-      try { operation = factory.open(name, WORLDBOOK_LIBRARY_VERSION); }
+      try { operation = existingOnly ? factory.open(name) : factory.open(name, WORLDBOOK_LIBRARY_VERSION); }
       catch (error) { settle(openFailure(error)); return; }
       operation.onupgradeneeded = () => {
+        if (existingOnly) {
+          absent = true;
+          operation.transaction!.abort();
+          return;
+        }
         if (pending.upgradeBlocked) pendingOpens.delete(pending);
         const db = operation.result, tx = operation.transaction!;
         const hasLegacyReleases = db.objectStoreNames.contains(RELEASES);
@@ -333,7 +350,7 @@ export class WorldbookLibrary {
       };
       operation.onerror = () => {
         pendingOpens.delete(pending);
-        settle(openFailure(operation.error));
+        settle(absent ? fail('not_found', '尚未建立世界书库。') : openFailure(operation.error));
       };
       operation.onblocked = () => {
         pending.upgradeBlocked = true;
@@ -341,6 +358,11 @@ export class WorldbookLibrary {
       };
       operation.onsuccess = () => {
         const db = operation.result;
+        if (existingOnly && db.version !== WORLDBOOK_LIBRARY_VERSION) {
+          db.close();
+          settle(fail('unavailable', '书库结构版本不符，无法确认当前配置。'));
+          return;
+        }
         // 超时或被阻塞后才到达的连接：立即关闭，不留下占用。
         if (settled) { db.close(); return; }
         settle({ ok: true, library: new WorldbookLibrary(db, { ...LIBRARY_LIMITS, ...options.limits }) });
@@ -423,12 +445,12 @@ export class WorldbookLibrary {
   }
 
   /** One consistent read of flags and enabled releases. Ordinary books stay on the existing Worker path. */
-  async worldview(): Promise<MainWorldview> {
-    return (await this.captureMainBooks()).view;
+  async worldview(edition?: OfficialEdition): Promise<MainWorldview> {
+    return (await this.captureMainBooks(edition)).view;
   }
 
   /** Reuse this same verified read when a novel also needs the keyword rules. */
-  async captureMainBooks(): Promise<{ view: MainWorldview; releases: WorldbookRelease[] }> {
+  async captureMainBooks(edition?: OfficialEdition): Promise<{ view: MainWorldview; releases: WorldbookRelease[] }> {
     const overrides = promptOverrides();
     const captured = await transaction(this.database, [MAIN_SETTINGS, ENABLED, BOOKS, SUMMARIES, RELEASES], 'readonly', async tx => {
       const official = await readOfficial(tx);
@@ -462,19 +484,19 @@ export class WorldbookLibrary {
       const entries = release.entries.filter(entry => entry.constant && !entry.disabled).map(({entryId, content}) => ({entryId, content}));
       books.push({ bookId: release.bookId, versionId: release.versionId, contentHash: release.contentHash, title: release.metadata.title, entries });
     }
-    const officialOverrides = Object.fromEntries(officialIds.flatMap(id => {
-      const text = captured.official[id] ? promptOverride(id, overrides) : undefined;
+    const officialOverrides = Object.fromEntries(activeOfficialIds({ official: captured.official, edition }).flatMap(id => {
+      const text = promptOverride(id, overrides);
       return text === undefined ? [] : [[id, text]];
     }));
-    const view = { official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}),
+    const view = { ...(edition && edition !== 'v2' ? { edition } : {}), official: captured.official, books, ...(books.length ? { slots: captured.slots } : {}),
       ...(Object.keys(officialOverrides).length ? { officialOverrides } : {}) };
     return { view, releases: captured.releases };
   }
 
   /** The workflow lock serializes captures for this save. Keep the accepted candidate intact
    * until its replacement passes the draft CAS; a cancelled capture can leave one unused row. */
-  async captureWorldview(saveId: string, owner: string, generation: string, retain?: string) {
-    const worldview = await this.worldview();
+  async captureWorldview(saveId: string, owner: string, generation: string, retain?: string, edition?: OfficialEdition) {
+    const worldview = await this.worldview(edition);
     await transaction(this.database,[TURN_WORLDS,MAIN_SETTINGS,RELEASES],'readwrite',async tx => {
       const store = tx.objectStore(TURN_WORLDS);
       const range = IDBKeyRange.bound([saveId],[saveId,[]]);

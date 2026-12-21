@@ -1,6 +1,6 @@
 import { fingerprint } from '../../domain/commands';
 import type { TurnDraft } from '../../domain/drafts';
-import { officialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
+import { activeOfficialIds, type MainWorldview, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { AiError } from '../ai/errors';
 import { WorldbookLibrary } from '../storage/worldbookLibrary';
 
@@ -45,8 +45,8 @@ async function hashSource(value: unknown) {
 // The frozen document already includes the exact player text; bundled defaults retain their original witness.
 export async function worldviewDigest(worldview: MainWorldview) {
   const { promptManifest } = await import('../../prompts/manifest');
-  const officialHashes = officialIds
-    .filter((id) => worldview.official[id] && worldview.officialOverrides?.[id] === undefined)
+  const officialHashes = activeOfficialIds(worldview)
+    .filter((id) => worldview.officialOverrides?.[id] === undefined)
     .map((id) => {
       const resource = promptManifest.modules.find((module) => module.id === id);
       if (!resource) throw new AiError('resource');
@@ -55,8 +55,8 @@ export async function worldviewDigest(worldview: MainWorldview) {
   return hashSource([worldview, officialHashes]);
 }
 
-export async function loadMainWorldview(): Promise<MainWorldview> {
-  return withWorldbookLibrary((lib) => lib.worldview());
+export async function loadMainWorldview(edition?: OfficialEdition): Promise<MainWorldview> {
+  return withWorldbookLibrary((lib) => lib.worldview(edition));
 }
 
 export async function restoreWorldview(saveId: string, owner: string, generation: string, expectedHash: string) {

@@ -1,0 +1,239 @@
+@import './introduction.css';
+@import './composer.css';
+@import './history.css';
+
+/* Gold accents on the game's ink palette. Keep the native dialog's focus and sheet lifecycle. */
+:root .app-shell dialog.modal:is(.assistant-dialog, .assistant-api, .fs-history-dialog, .fs-character-editor, .fs-picker)[data-tone=ink] {
+  --fs-pad: clamp(16px, 3vw, 32px);
+  --fs-line: #dbbb7b40;
+  --fs-ink: #111614;
+  --fs-accent: #edcd89;
+  --fs-wash: #e6bb6712;
+  --panel: var(--fs-ink);
+  --status-bg: #181d1a;
+  --gold: #e2bd75;
+  --muted: #b6b3a7;
+  --head: #f9f0d9;
+  --line: #e4d9b922;
+  --line-2: #c6b38952;
+  background: var(--fs-ink);
+  border-color: #b5945a80;
+  box-shadow: 0 22px 96px #0009, 0 0 0 4px #1418158c;
+}
+.fs-icon { width: 1.18em; height: 1.18em; flex: none; vertical-align: -.2em; }
+.app-shell .modal.assistant-api .modal-heading {
+  padding: 1.05rem var(--fs-pad);
+  gap: .85rem;
+  background-image: linear-gradient(105deg, #c19d5710, transparent 55%);
+}
+.app-shell .modal:is(.assistant-dialog, .assistant-api, .fs-character-editor, .fs-picker) .dialog-heading .dialog-close {
+  align-self: center;
+  margin: 0;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.modal:is(.assistant-dialog, .assistant-api, .fs-character-editor, .fs-picker) .dialog-heading .dialog-close span { display: inline; font: 300 1.55rem/1 sans-serif; }
+.modal.assistant-dialog .fs-writing button.primary, .modal.assistant-api .api-workspace > footer .primary {
+  background: linear-gradient(115deg, #f2d594, #d9b36c);
+  color: #241e13;
+  border: 1px solid #ffdf9f99;
+  padding-inline: 1.28rem;
+  font-weight: 650;
+  letter-spacing: .06em;
+  box-shadow: inset 0 1px 0 #fff2;
+}
+.modal.assistant-api .api-workspace > footer .primary { min-width: 120px; }
+/* The desktop painting and the session rail extend the full height of the window. */
+.app-shell dialog.modal.assistant-dialog {
+  --fs-gutter: clamp(24px, 3.5vw, 56px);
+  --fs-rail: clamp(228px, 19vw, 288px);
+  --fs-header: 74px;
+  width: min(1380px, 95vw);
+  max-width: none;
+  height: min(960px, 93dvh);
+  max-height: none;
+  margin: auto;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  container: assistant / size;
+}
+.app-shell dialog.assistant-dialog.fs-welcome { --fs-rail: 45%; }
+.app-shell dialog.assistant-dialog > .modal-body { height: 100%; max-height: none; min-height: 0; padding: 0; overflow: hidden; }
+.fs-spread {
+  display: grid;
+  grid-template-columns: var(--fs-rail) minmax(0,1fr);
+  grid-template-rows: 100%;
+  height: 100%;
+  background: radial-gradient(ellipse at 40% 0, #37301e47, transparent 64%), var(--fs-ink);
+}
+.fs-desktop .fs-spread.assistant-intro {
+  background: radial-gradient(ellipse at 55% 15%, #614b2b38, transparent 65%), linear-gradient(145deg,#161d1b,#101513);
+}
+.fs-page { display: flex; min-width: 0; flex-direction: column; padding-top: var(--fs-header); }
+.fs-reading { flex: 1; min-height: 0; position: relative; }
+.assistant-transcript {
+  height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  padding: 2rem var(--fs-gutter);
+  color: var(--prose);
+}
+.assistant-intro .assistant-transcript { padding-block: 0; }
+.fs-emblem { color: var(--fs-accent); width: 28px; flex: none; }
+.modal.assistant-dialog :is(select, textarea, button) { font-family: inherit; }
+:is(.assistant-dialog, .fs-history-dialog) :is(button, select, summary, .assistant-transcript):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+:root .app-shell dialog.modal.assistant-dialog > .dialog-heading {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto var(--fs-rail);
+  height: var(--fs-header);
+  padding: 0 var(--fs-gutter);
+  gap: 12px;
+  background: transparent;
+  border: none;
+}
+:root .app-shell .modal.assistant-dialog > .dialog-heading :is(.dialog-seal, .dialog-title) {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
+.fs-desktop .modal-heading::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--fs-gutter) 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--fs-line),var(--line));
+}
+.fs-location {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  font-size: .82rem;
+  letter-spacing: .08em;
+  gap: .75rem;
+  color: var(--muted);
+}
+
+.fs-location i { height: 3px; width: 3px; background: var(--gold); transform: rotate(45deg); }
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > button,
+.modal.assistant-dialog :is(.fs-tools, .fs-writing, .assistant-repeat) button,
+.modal.assistant-dialog .fs-latest, .modal .fs-sessions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  gap: .48rem;
+  margin: 0;
+  padding: .42rem .8rem;
+  height: auto;
+  width: auto;
+  min-height: 42px;
+  line-height: 1.4;
+  font-size: .86rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .dialog-close {
+  width: 42px;
+  padding: 0;
+  font-size: 0;
+  gap: 0;
+}
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .assistant-api-open,
+.modal.assistant-dialog .assistant-repeat button {
+  border-color: var(--fs-line);
+  background: var(--fs-wash);
+  color: var(--fs-accent);
+}
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > button:hover,
+.modal.assistant-dialog .fs-tools button:not(.primary):hover, .modal .fs-sessions button:hover {
+  color: var(--gold-hi);
+  background: var(--fs-wash);
+}
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .fs-latest,
+.modal.assistant-dialog .fs-pocket .fs-tools button.fs-latest {
+  background: var(--fs-wash);
+  border: 1px solid var(--fs-line);
+  color: var(--fs-accent);
+}
+.modal.assistant-dialog .fs-pocket .fs-tools button.fs-latest {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+}
+.fs-page > [role=alert], .assistant-repeat {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-size: .85rem;
+  color: var(--gold);
+}
+.assistant-repeat { margin-bottom: .4rem; max-height: 24cqh; overflow: auto; }
+.assistant-repeat > span { flex: 1; }
+.fs-page > [role=alert] { margin: .4rem var(--fs-gutter); color: var(--warn); }
+
+/* A page on phones, including the portion above the sheet's usual grabber. */
+:root .app-shell dialog.modal.assistant-dialog.fs-phone {
+  --fs-header: calc(64px + env(safe-area-inset-top,0px));
+  --fs-rail: 0px;
+  --fs-gutter: 18px;
+  inset: auto 0 max(0px,calc(100dvh - var(--game-viewport-height,100dvh) - var(--game-viewport-top,0px)));
+  width: 100%;
+  height: var(--game-viewport-height,100dvh);
+  border: none;
+  border-radius: 0;
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+.fs-phone .fs-spread { display: flex; flex-direction: column; }
+.fs-phone .fs-page { height: 100%; }
+.modal.fs-phone .mobile-sheet-grab { display: none; }
+:root .app-shell dialog.modal.fs-phone .dialog-heading {
+  padding: env(safe-area-inset-top,0px) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));
+  gap: 6px;
+  background: #141a17;
+  box-shadow: inset 0 -1px var(--line);
+}
+:root .app-shell dialog.modal.fs-phone .dialog-heading > button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: .83rem;
+}
+:root .app-shell dialog.modal.fs-phone .dialog-heading > .assistant-api-open { width: 96px; }
+@container assistant (max-width: 960px) {
+  .fs-open-history span { display: none; }
+}
+.fs-phone :is(.fs-open-history,.fs-quick-new) svg { width: 22px; height: 22px; color: var(--fs-accent); }
+
+.fs-switch b { color: var(--head); font: 600 1.2rem/1.3 var(--font-title); letter-spacing: .12em; }
+.fs-phone .dialog-heading > .fs-switch > span { font-size: .68rem; color: var(--muted); }
+.fs-phone .assistant-transcript { padding-block: 1.2rem; }
+.fs-phone.fs-welcome .assistant-transcript { padding: 0; }
+@container assistant (max-width: 374px) {
+  :root .app-shell dialog.modal.fs-phone .dialog-heading { padding-inline: 6px; gap: 2px; }
+  :root .app-shell dialog.modal.fs-phone .dialog-heading > .assistant-api-open { width: 78px; }
+  .fs-phone .assistant-api-open svg { display: none; }
+  .fs-phone .dialog-heading > .fs-switch > span { font-size: .62rem; }
+}
+@container assistant (max-height: 700px) {
+  .fs-page, .fs-desktop .dialog-heading { --fs-header: 60px; }
+  .fs-phone .fs-page, .fs-phone .dialog-heading { --fs-header: calc(48px + env(safe-area-inset-top,0px)); }
+  .fs-switch b { font-size: 1rem; }
+}

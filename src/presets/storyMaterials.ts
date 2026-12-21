@@ -1,6 +1,6 @@
 import type { AiMessage } from '../services/ai/protocols';
-import { isCustomCityId, normalizeOpeningCity, openingCities, openingCityIdentity } from '../domain/openingCity';
-import { contextMessage, worldWeekday, type ComposeInput } from '../prompts/context';
+import { isCustomCityId, openingCity } from '../domain/openingCity';
+import { contextMessage, promptTime, type ComposeInput } from '../prompts/context';
 import type { sharedContext } from '../prompts/sharedContext';
 import type { StoryMaterials, MaterialSlot } from './messages';
 
@@ -12,7 +12,8 @@ export function storyMaterials(
   const { state } = input;
   const { SAVE_STATE, MEMORY_CONTEXT, ...facts } = context as ReturnType<typeof sharedContext> &
     Record<string, unknown>;
-  const { protagonist, memories, worldClock, ...world } = SAVE_STATE;
+  const { protagonist, memories, worldClock, timeZone, ...world } = SAVE_STATE;
+  const { worldWeekday: weekday, ...clock } = promptTime({ worldClock, timeZone });
   const { long, ...otherMemories } = memories;
   const { recentTurns, ...recall } = MEMORY_CONTEXT;
   delete facts.PLAYER_ACTION;
@@ -34,13 +35,14 @@ export function storyMaterials(
     history.push({ role: 'assistant', content: turn.narrative });
   }
   history.push({ role: 'user', content: input.userInput });
-  let city: string | undefined = openingCityIdentity(normalizeOpeningCity(state))?.name;
+  // An unfamiliar destination may have only a location name. Never substitute the city of origin.
+  let city: string | undefined;
   const visited = new Set<string>();
   let location = state.locations[protagonist.locationId];
   while (location && !visited.has(location.id)) {
     visited.add(location.id);
-    const currentCity = Object.values(openingCities).find((item) => item.name === location.name) ?? (isCustomCityId(location.id) ? location : undefined);
-    if (currentCity || location.parentId === 'china') {
+    if (openingCity(location.id) || isCustomCityId(location.id) || location.parentId === 'china'
+      || location.parentId?.startsWith('geo-country-')) {
       city = location.name;
       break;
     }
@@ -60,8 +62,8 @@ export function storyMaterials(
       enhanceDefinitions: '',
       personaDescription: contextMessage({ protagonist }),
       scenario: contextMessage({
-        worldClock,
-        weekday: worldClock ? worldWeekday(worldClock) : undefined,
+        ...clock,
+        weekday,
         city,
         location: state.locations[protagonist.locationId]?.name,
       }),

@@ -29,6 +29,7 @@ export function Dialog({
   eyebrow,
   subtitle,
   badge,
+  headerAction,
   tone = 'ink',
   paperPalette = false,
   nonmodal=false,archiveHeading,returnFocus,mobileVariant,sheetFull=false,sheetExpandable=false,footer,beforeBody,closeDisabled=false,fitVisualViewport=false,
@@ -44,6 +45,7 @@ export function Dialog({
   eyebrow?: string;
   subtitle?: ReactNode;
   badge?: ReactNode;
+  headerAction?: ReactNode;
   tone?: 'ink' | 'paper' | 'system' | 'document';
   paperPalette?: boolean;
   nonmodal?:boolean;archiveHeading?:ArchiveHeading;returnFocus?:()=>HTMLElement|null;
@@ -174,6 +176,7 @@ export function Dialog({
         <DialogHeading className="modal-heading" titleId={titleId} title={title} seal={seal ?? '档'}
           eyebrow={eyebrow ?? (feedback === 'warn' ? 'CONFIRMATION' : tone === 'paper' ? 'EDITOR' : 'HEIJIN / ARCHIVE')} subtitle={subtitle}>
         {desktop && badge}
+        {headerAction}
         {sheet && sheetExpandable && <button type="button" className="mobile-sheet-size-toggle" aria-expanded={expanded}
           aria-controls={`${titleId}-body`} aria-label={expanded ? '收起面板' : '展开面板'} onClick={() => resizeSheet(!expanded)}>
           {expanded ? '收起' : '展开'}

@@ -236,7 +236,10 @@ export class HistoryRepository {
           const inspection = await readWorkflowInspection(tx, saveId);
           const currentTurns = new Map(state.journal.map(turn => [turn.turnId, turn]));
           const sharedTurns = new Set(nextState.journal.filter(turn => same(turn, currentTurns.get(turn.turnId))).map(turn => turn.turnId));
-          const control = { ...newSaveControl(saveId), instanceId: `instance-${crypto.randomUUID()}` };
+          // The new timeline keeps the player's current choice, never the old Story witness.
+          const officialEdition = (await readControl(tx, saveId))?.officialEdition;
+          const control = { ...newSaveControl(saveId), instanceId: `instance-${crypto.randomUUID()}`,
+            ...(officialEdition ? { officialEdition } : {}) };
           // Intentional new timeline root: no old automatic point or commit receipt survives.
           await request(tx.objectStore(oracleStore).delete(saveId));
           await clearUndoRecords(tx, saveId);

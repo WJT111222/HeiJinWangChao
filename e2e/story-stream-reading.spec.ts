@@ -3,7 +3,7 @@ import type { Server, ServerResponse } from 'node:http';
 import { test, expect } from './helpers/test';
 import type { Page, TestInfo } from '@playwright/test';
 import { expectStoryRaw } from './helpers/storyRaw';
-import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools } from './helpers/gameLayout';
+import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools, openStoryJump } from './helpers/gameLayout';
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
 let requestBody: string, expectedCalls: number;
@@ -124,8 +124,31 @@ test('创世回廊流式读取原版 draft，保存后草稿和正文分别可�
   await expect(reader.getByText(draft, { exact: true })).toBeVisible();
 });
 
+async function scrollUpToStart(page: Page, isMobile: boolean) {
+  const reader = page.getByTestId('story-reader');
+  const distance = await reader.evaluate(el => el.scrollHeight);
+  if (!isMobile) {
+    await reader.hover();
+    await page.mouse.wheel(0, -distance);
+  } else {
+    // Move a finger down through the reader, away from the navigation rail.
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const box = (await reader.boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 4, travel = box.height / 2;
+      for (let moved = 0; moved < distance && await reader.evaluate(el => el.scrollTop > 0); moved += travel) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (let step = 1; step <= 6; step++)
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + travel * step / 6 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } finally { await cdp.detach(); }
+  }
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+}
+
 for (const mode of ['project', 'native', 'both', 'none'] as const) {
-  test(`流式阅读 ${mode}：实时思考→清空→仅正文，原文统一且严格验收`, async ({ page }, info) => {
+  test(`流式阅读 ${mode}：实时思考→清空→仅正文，原文统一且严格验收`, async ({ page, isMobile }, info) => {
     const before = await seed(page); await start(page);
     const reader = page.getByTestId('story-reader'), thoughts = reader.getByRole('region', { name: '生成中的公开思考', exact: true });
     let rawText = '';
@@ -154,12 +177,29 @@ for (const mode of ['project', 'native', 'both', 'none'] as const) {
     if (mode === 'both') {
       text('\n' + '小说阅读段落，雨水沿着站台缓缓落下。\n'.repeat(60));
       await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-      await reader.evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')); });
-      await expect(page.getByRole('button', { name: '跟随最新正文 ↓', exact: true })).toBeVisible();
+      const atBottom = () => expect.poll(() => reader.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+      await atBottom();
+      if (isMobile) await scrollUpToStart(page, true);
+      else {
+        await reader.press('Home');
+        await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
+      }
+      await openStoryJump(page);
+      const resume = page.getByRole('navigation', { name: '正文快捷导航', exact: true })
+        .getByRole('button', { name: '回到底部', exact: true });
+      await expect(resume).toBeInViewport({ ratio: 1 });
+      await expect(resume).toBeEnabled();
       text('小说末尾标记。'); await expect(novel).toContainText('小说末尾标记。');
       expect(await reader.evaluate(el => el.scrollTop)).toBe(0);
-      await page.getByRole('button', { name: '跟随最新正文 ↓', exact: true }).click();
-      await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      if (isMobile) await resume.tap();
+      else await resume.click();
+      await atBottom();
+      const oldBottom = await reader.evaluate(el => el.scrollTop);
+      expect(oldBottom).toBeGreaterThan(0);
+      text('\n' + '新来的列车停靠站台。\n'.repeat(10) + '车门缓缓打开。');
+      await expect(novel).toContainText('车门缓缓打开。');
+      await atBottom();
+      expect(await reader.evaluate(el => el.scrollTop)).toBeGreaterThan(oldBottom);
       await shot(page, info, 'body-reading');
     }
     text('</正文>' + tail); finish();

@@ -1,5 +1,6 @@
 import type { GameState } from '../../domain/state';
-import { chinaCalendar } from '../../domain/openingTime';
+import { gameCalendar, offsetLabel } from '../timeDisplay';
+import { worldCalendarClock, preflightClock, wallDate } from '../../domain/localTime';
 import { daysUntilBirthday } from '../../domain/birthdays';
 import { hasPhoneContact } from '../../domain/npc/contacts';
 import { activeMembers } from '../../domain/harem/schema';
@@ -16,36 +17,43 @@ export function phoneRecordMoney(minor: number | null, currencyId: string, curre
   return currencyId === 'CNY' ? phoneMoney(minor) : recordMoney(minor, currencyId, currencies);
 }
 
-export function phoneDate(time: string) {
-  const date = chinaCalendar(time);
+export function phoneDate(time: string, ...basis: [] | [timeZone: string | undefined]) {
+  const date = gameCalendar(time, ...basis);
   return date.month + '月' + date.day + '日';
 }
 
 export function phoneDateTime(at: string) {
-  const { hour, minute } = chinaCalendar(at);
-  return phoneDate(at) + ' ' + String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+  const { hour, minute } = gameCalendar(at);
+  return phoneDate(at) + ' ' + String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + offsetLabel(at);
 }
 
-const dayMs = 86_400_000;
-const gameDay = (time: string) => Math.floor((Date.parse(time) + 8 * 3_600_000) / dayMs);
+// Count calendar boundaries in one locality, including 23/25-hour DST days.
+// The contractual instant and the read receipt keep their original identities.
+const gameDay = (time: string) => Math.floor(wallDate(time).getTime() / 86_400_000);
+
+export function loanDate(dueAt: string, zone?: string) {
+  return zone ? preflightClock(Date.parse(dueAt), zone) : worldCalendarClock(dueAt);
+}
+
 export function loanReminderDays(settings?: import('../settings/model').Settings['phone']) {
   return settings?.loanReminderDays ?? 3;
 }
 
 export function upcomingLoans(state: GameState) {
   if (state.openingTimePending) return [];
-  const today = gameDay(state.worldClock);
+  const today = gameDay(worldCalendarClock(state.worldClock, state.timeZone));
   return Object.values(state.economy.debts)
     .flatMap((debt) => {
       if (debt.status !== 'active' || !debt.dueAt || debt.outstanding === 0) return [];
-      const days = gameDay(debt.dueAt) - today;
+      const localDue = loanDate(debt.dueAt, state.timeZone);
+      const days = localDue ? gameDay(localDue) - today : undefined;
       return [
         {
           debt,
-          dueAt: debt.dueAt,
+          dueAt: debt.dueAt, localDue,
           days,
           key: JSON.stringify([state.saveId, state.createdAt, debt.id, Date.parse(debt.dueAt)]),
-          deadline: days === 0 ? '今日到期' : days < 0 ? '已逾期 ' + -days + ' 天' : days + ' 天后到期',
+          deadline: days === undefined ? '当地到期日待确认' : days === 0 ? '今日到期' : days < 0 ? '已逾期 ' + -days + ' 天' : days + ' 天后到期',
         },
       ];
     })
@@ -54,10 +62,10 @@ export function upcomingLoans(state: GameState) {
 
 export function contactBirthdayReminders(state: GameState, instance: string | null = null) {
   if (state.openingTimePending) return [];
-  const { year, month, day } = chinaCalendar(state.worldClock);
+  const { year, month, day } = gameCalendar(state.worldClock, state.timeZone);
   return Object.values(state.npc).flatMap(person => {
     if (!person.birthDate || !hasPhoneContact(state, person.id)) return [];
-    const days = daysUntilBirthday(person.birthDate, state.worldClock);
+    const days = daysUntilBirthday(person.birthDate, state.worldClock, state);
     if (days !== 0 && days !== 1) return [];
     return [{
       npcId: person.id,

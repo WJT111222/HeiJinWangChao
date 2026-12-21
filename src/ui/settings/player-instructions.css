@@ -37,21 +37,6 @@
 }
 
 @media (max-width: 900px) {
-  .app-shell-game .city-night .mobile-workflow-line .workflow-summary {
-    display: flex;
-    align-items: center;
-    gap: .35rem;
-  }
-
-  .mobile-workflow-line .workflow-summary .workflow-toggle {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .mobile-workflow-line .player-instructions-trigger {
-    min-height: 40px;
-  }
-
   .player-instructions-dialog.mobile-sheet .modal-body {
     padding-bottom: .5rem;
   }

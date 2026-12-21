@@ -15,6 +15,7 @@ import { cleanFeedbackText, containsPrivateDump } from './textSafety';
 
 type LinkedResponse = Pick<StageResponse, 'id' | 'protocol'> & { model?: string };
 const links = new WeakMap<RuntimeLogEntry, LinkedResponse>();
+export const linkedResponseId = (entry: RuntimeLogEntry) => links.get(entry)?.id;
 
 /** Attach only a response produced after the matching stage started. Keep IDs in memory. */
 export class FeedbackCorrelation {

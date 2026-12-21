@@ -24,7 +24,7 @@ for (const [city, code, recommended, selected, region, query] of [
     await page.getByRole('button', { name: /开始新游戏/ }).click();
     await page.getByRole('radio', { name: /冒险模式/ }).check();
     await goToCreationStep(page, 2);
-    await expect(page.getByRole('radio')).toHaveCount(9);
+    await expect(page.getByRole('group', { name: '初始城市' }).getByRole('radio')).toHaveCount(9);
     await page.getByRole('radio', { name: '自定义城市', exact: true }).check();
     const detail = page.getByRole('region', { name: '自定义城市' });
     if (isMobile && city === '澳门')

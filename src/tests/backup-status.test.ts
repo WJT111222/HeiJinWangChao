@@ -10,6 +10,17 @@ function memoryStorage(initial?: string) {
 const save = (saveId: string, revision: number, turnNumber: number) => ({ saveId, revision, turnNumber });
 
 describe('存档备份状态：只记在本机，不写进存档', () => {
+  it('官方版本随备份记录，旧记录默认 V2，单独切版也提示变动', () => {
+    const { access } = memoryStorage();
+    const now = new Date(), legacy = save('a', 8, 8), global = { ...legacy, officialEdition: 'v3' as const };
+    recordBackup([legacy], now, access);
+    expect(backupStatus({ ...legacy, officialEdition: 'v2' }, now, access).tone).toBe('ok');
+    expect(backupStatus(global, now, access)).toEqual({ tone: 'warn', text: '备份后官方世界书版本有变动' });
+    recordBackup([global], now, access);
+    expect(backupStatus(global, now, access).tone).toBe('ok');
+    expect(backupStatus(legacy, now, access).tone).toBe('warn');
+  });
+
   it('从未备份 → 导出当天显示已备份，并且不碰其他配置', () => {
     const { values, access } = memoryStorage();
     const now = new Date(2026, 10, 13, 20, 0);

@@ -1,3 +1,5 @@
+import { externalDevMaps } from './scripts/externalDevMaps';
+import { assistantKnowledge } from './scripts/assistantKnowledge';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { prototypeSandbox } from './experiments/spreset/devServer';
@@ -25,10 +27,11 @@ function buildVersion() {
 }
 
 export default defineConfig(({ command }) => ({
+  server: { warmup: { clientFiles: ['./src/main.tsx', './src/ui/game/GameScreen.tsx'] } },
   define: {
     'import.meta.env.VITE_FEEDBACK_BUILD': JSON.stringify(command === 'build' ? buildVersion() : 'development'),
   },
-  plugins: [react(), prototypeSandbox(), oracleSandbox(), oracle219Sources(), {
+  plugins: [externalDevMaps(), react(), assistantKnowledge(), prototypeSandbox(), oracleSandbox(), oracle219Sources(), {
     name: 'distribution-notices',
     apply: 'build',
     generateBundle() {

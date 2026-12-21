@@ -1,0 +1,108 @@
+{
+  "draft": {
+    "version": 2,
+    "playMode": "exploration",
+    "saveId": "ac9edad3-eaa4-4d55-84cd-facea22f3f63",
+    "worldClock": "2025-12-31T16:30:00.000Z",
+    "step": 6,
+    "person": {
+      "name": "林晨",
+      "age": "26",
+      "birthDate": {
+        "year": 2000,
+        "month": 1,
+        "day": 1
+      },
+      "gender": "女性",
+      "appearance": "",
+      "personality": ""
+    },
+    "profession": "custom",
+    "customProfession": "馆员",
+    "skills": "",
+    "skillsSource": "automatic",
+    "appearanceTemplate": "custom",
+    "personalityTemplate": "custom",
+    "professionDescription": "",
+    "professionLongTermImpact": "",
+    "city": "chongqing",
+    "cityConfirmed": true,
+    "background": "",
+    "hasCompanion": false,
+    "companion": {
+      "name": "",
+      "age": "",
+      "identity": "",
+      "appearance": "",
+      "personality": "",
+      "skills": "",
+      "background": "",
+      "relationship": ""
+    },
+    "openingPreference": "从街角的咖啡馆开始。"
+  },
+  "pack": {
+    "version": 1,
+    "id": "674272a1-9b46-4ea7-9b61-50d5f9f572e0",
+    "name": "二期 tokyo-plus8",
+    "settings": {
+      "playMode": "exploration",
+      "person": {
+        "name": "林晨",
+        "age": "25",
+        "birthDate": {
+          "year": 2000,
+          "month": 1,
+          "day": 1
+        },
+        "gender": "女性",
+        "appearance": "",
+        "personality": ""
+      },
+      "profession": "custom",
+      "customProfession": "馆员",
+      "skills": "",
+      "skillsSource": "automatic",
+      "appearanceTemplate": "custom",
+      "personalityTemplate": "custom",
+      "professionDescription": "",
+      "professionLongTermImpact": "",
+      "city": "custom",
+      "customCity": {
+        "id": "geo-gn-1850147",
+        "name": "Tokyo",
+        "region": "Japan · Tokyo",
+        "geography": {
+          "country": {
+            "code": "JP",
+            "name": "Japan"
+          },
+          "admin1": {
+            "code": "40",
+            "name": "Tokyo"
+          },
+          "source": "geonames",
+          "dataVersion": "3.0.2",
+          "timeZone": "Asia/Tokyo",
+          "coordinates": {
+            "latitude": 35.6895,
+            "longitude": 139.69171
+          }
+        }
+      },
+      "background": "",
+      "hasCompanion": false,
+      "companion": {
+        "name": "",
+        "age": "",
+        "identity": "",
+        "appearance": "",
+        "personality": "",
+        "skills": "",
+        "background": "",
+        "relationship": ""
+      },
+      "openingPreference": "从街角的咖啡馆开始。"
+    }
+  }
+}

@@ -25,9 +25,10 @@ AI根据选定Story理解已发生变化，不替World推演后台任务、事�
 主角name/gender/background、NPC的background、物品name和车辆model仅在剧情明确发生变化或更正明显错误时修改。车辆型号通过economy.assets[id].details，talentId仍不可写。
 剧情明确改变造型、疤痕、性格或习得能力时，当回合用 protagonist.appearance/personality、npc[id].appearance/temperament/skills 登记，平常起伏不改性格。已登记生日与明确事实冲突时用 protagonist.birthDate 或 npc[id].birthDate 更正 {year?,month,day}，主角须含年份；年龄按游戏时间计算。地点改名、描述变化或重新归属用 set locations[id].state={name?,description?,parentId?}；parentId=null 清除上级，保留原地点 ID。
 已有普通或特殊人物缺少年龄且没有完整出生日期时，在本轮正常演算中参考已选剧情和现有档案。优先取明确周岁或出生日期；没有精确记录时，根据背景、外貌、身份和游戏年代估算本幕结束时的周岁。有依据可用 `set npc[id].age = 30` 补全（替换 ID 和示例数值），程序保留旧生日月日并推算出生年份；原来没有生日时，可另写剧情明确的生日。已知年龄或完整出生日期不重复填写，无法判断时省略。
-开局OPENING_TIME为pending时，根据玩家设定与已选正文确定合法中国标准时间（+08:00）。用两条 set worldClock 分别给出本幕实际起点、终点；同一时刻只需一条。不采用设备日期。旧草稿OPENING_TIME为candidate时，Story结构化endAt是唯一开局时钟候选，程序统一应用一次，不再输出时钟指令。普通回合可用 `set worldClock = "2026-10-18T09:00:00+08:00"` 更新，不能倒退或使用设备日期；没有实际耗时也可保持原值。回顾过去不改写现在，预计到期不代表任务完成。
+开局OPENING_TIME为pending时，按玩家设定、已选正文和开局地时区，用两条 set worldClock 写本幕实际起止时间（带当时偏移），同一时刻只需一条。旧草稿为candidate时，Story结构化endAt是唯一开局时钟候选，程序统一应用一次，不再输出时钟指令。普通回合和途中用带偏移的当地ISO字符串，零耗时可不改。回顾过去不改写现在，预计到期不代表任务完成。
+仅普通回合确已跨时区抵达，才配对写 `set worldClock = {"at":"2026-12-20T10:00:00-08:00","timeZone":"America/Los_Angeles","locationId":"la","elapsedSeconds":43200}` 与 `set protagonist.locationId = "la"`。按真实目的地ID、当地时间和IANA时区替换示例。elapsedSeconds仅在已知本回合实际经过秒数时填，不按距离猜测。
 实际到账收入必须set economy.incomes[id]完整received记录，借款必须set economy.debts[id]完整债务；转账用push economy.transfers，还款用push economy.debts[id].repayments。每个数字是该币种的整数最小单位。缺少账户与余额null有别，首次实际收款可开户；null不自动转为0。报价、计划、假设和只读折合不写账。
-已内置CNY/HKD/MOP/USD/EUR/GBP（2位）、JPY（0位）、KWD（3位）。例如100 JPY写100最小单位，香港房产用HKD估值且可从USD账户付款。其他币种先set economy.currencies[id]登记名称、符号、精度；禁止依符号或地区猜币种。仅已成交用push economy.exchanges；普通转账同币，地点变化不兑换。
+已内置CNY/HKD/MOP/USD/EUR/GBP（2位）、JPY（0位）、KWD（3位）。例如100 JPY写100最小单位，香港房产用HKD估值且可从USD账户付款。除程序按开局日登记的当地建议币种外，其他新币种先set economy.currencies[id]登记名称、符号、精度；禁止依符号或地区猜币种。仅已成交用push economy.exchanges；普通转账同币，地点变化不兑换。
 物品新增可选description（描述）、referenceValue（单件整数最小单位，需referenceCurrencyId，未知null/省略）、questItem（任务布尔标记）及itemDetails字符串资料；创建必须明确填写ownerRef，购买在item中同样明确填写ownerRef。缺少归属的更新不执行，也不默认归主角。已有物品用set items[id].name/description/referenceValue/itemDetails/category/questItem更新对应字段，itemDetails整记录替换且保留有效旧属性，不是自由深层补丁。referenceValue不代表成交、不自动改余额；证件等不可交易物品不虚构市价。类别与适用资料见TEXT_COMMAND_CATALOG.itemDetailsGuide。
 物品获得set items[id]；购买set items[id].purchase一次扣款入库；转交set items[id].transfer；遗失set items[id].loss；数量用add items[id].quantity。装备用set protagonist.currentWear完整装备对象。车辆、房产、其他资产的购买分别用set economy.vehicles[id].purchase、economy.properties[id].purchase、economy.otherAssets[id].purchase；原本持有或无偿得到的资产用set economy.vehicles/properties/otherAssets[id]直接登记；车辆房产不重复进重要物品表。
 主角skills允许push单项、set skills[index]及delete skills[index]。特殊NPC的activeGoals同理；普通NPC不能写特殊目标。好感只用set npc[id].affinityChange，不用set/add npc[id].affinity；不把数值当成恋爱或主角已知事实。set protagonist只接受已有UpdateProtagonist白名单字段的局部对象，不覆盖ID、talentId或整个存档。
@@ -35,7 +36,7 @@ Story变量规划中的eventInteraction为程序维护的承接回执，不生�
 
 仅新开局例外：SAVE_STATE.openingInitializationPending=true时，Variables根据玩家设定与Story主动推定缺失的基础生活数据，不要求正文写出每个金额或天气。用一条set opening.initialState填写weatherText、environmentText、balances、expectedIncomes；已明确字段可省略，不能覆盖。expectedIncomes复用收入结构，需稳定id、source、整数amount、currencyId、status=expected、account、scheduleText，可选expectedAt不早于候选游戏时间；无receivedAt/sourceTurnId，不增加余额。先初始化，再处理实际交易；不得用虚构收入/借款代替原有资金。普通回合与无标记旧档不允许此命令。
 ## 时间与文本执行顺序
-普通回合需要推进时间时，为清晰起见先输出 set worldClock = 合法ISO游戏时间，再输出该时刻的互动、个人记忆和实际到账。程序已经将本批时钟优先规范化，其他命令保持文本顺序；不要遗漏所需时钟而填写未来的互动或到账。lastInteractionAt不能晚于执行时的worldClock，也不能早于NPC此前互动；实际receivedAt不能晚于执行时钟。初始预期工资的expectedAt如提供，不能早于本幕结束时间。任务dueAt/事件estimatedEndAt不得早于各自startAt。不要用设备日期填补游戏时间。
+推进时先输出 set worldClock，再输出该时刻的互动、个人记忆和实际到账。程序已经将本批时钟优先规范化，其他命令保持文本顺序；不要遗漏所需时钟而填写未来的互动或到账。lastInteractionAt不能晚于执行时的worldClock，也不能早于NPC此前互动；实际receivedAt不能晚于执行时钟。初始预期工资的expectedAt如提供，不能早于本幕结束时间。任务dueAt/事件estimatedEndAt不得早于各自startAt。不要用设备日期填补游戏时间。
 ## 势力组织当前状态
 世界事件记录发展过程，组织档案记录当前有效状态。组织可在主角未接触时独立发展；无实质变化不更新，不设每N回合或每天刷新周期，不机械增加资金、关系、任务或事件。四类组织保持自身性质，文字为主、数字为辅，不设综合战斗力。
 主角未听闻或联系组织时protagonistRelation可为“闻所未闻”，开放文字关系不是解锁条件；玩家可阅读组织资料，不代表角色获知秘密。

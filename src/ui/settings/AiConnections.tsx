@@ -2,7 +2,7 @@ import { compatibleBase, credentialScope } from '../../services/ai/compatibleEnd
 import { classifyAiAddress, isDirectOnlyAiAddress } from '../../services/ai/address';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  aiConfigKey, AiConfigSchema,
+  AiConfigSchema, captureAiConfigUndo,
   defaultAiConfig, defaultMaxOutputTokens,
   newChannel,
   readAiConfig,
@@ -28,25 +28,13 @@ import { Dialog } from '../Dialog';
 import { OutputTokenLimit } from './OutputTokenLimit';
 import { presetById, presets, protocolNames, validEndpoint } from './aiPresets';
 import type { PresetId } from './aiPresets';
+import { stages } from './modelStages';
 import './ai-connections.css';
 
-const stages: [ModelRoute, string, string, string][] = [
-  ['story', '正文生成', '写剧情，最需要好模型', '每回合 1 次'],
-  ['entities', '人物与实体', '记录人物、组织、地点和关系', '每回合 1 次'],
-  ['variables', '主角与现场', '记录主角的钱、物、时间和当场事务', '每回合 1 次'],
-  ['world', '场外与网络', '推进你不在场的世界、来信与话题，同时生成朋友圈', '每回合 1 次'],
-  ['phone', '私聊回复', '扮演 NPC 回复你的消息', '每发一条 1 次'],
-  ['phoneGroup', '群聊回复', '先定谁回，再逐人回复；建群和邀请也用它', '每条群消息调度 1 次，另加每位回复者 1 次；建群、邀请按人数各 1 次'],
-  ['blackbook', '小黑书刷新', '把话题展开成帖子、评论和楼中楼', '每次展开未缓存话题 1 次'],
-  ['memory', '记忆总结', '短期、中期和人物记忆的定期整理', '达到阈值时每批 1 次'],
-  ['theater', '小剧场', '新建小剧场时带入，每篇仍可另选', '每次生成 1 次'],
-  ['imagePrompt', '生图提示词', '把剧情写成画面描述，再交给图片接口', '开启转化器时每张图 1 次'],
-  ['diary', '伴侣日记', '纯爱模式下由伴侣记录自己的生活', '每篇 1 次'],
-];
 const routingGroups = [['主线回合', stages.slice(0, 4)], ['手机', stages.slice(4, 7)], ['记忆', stages.slice(7, 8)], ['扩展功能', stages.slice(8)]] as const;
-const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词', diary:'伴侣日记' };
+const short: Record<ModelRoute, string> = { story: '正文', entities: '人物与实体', variables: '主角与现场', world: '场外与网络', memory: '记忆总结', phone:'私聊', phoneGroup: '群聊', blackbook:'小黑书', theater:'小剧场', imagePrompt:'生图提示词', diary:'伴侣日记', assistant:'智能助手' };
 type Optional = Exclude<ModelRoute, 'story'>;
-type TestState = { model: string; status: 'loading' | 'ok' | 'err'; text: string };
+type TestState = { model: string; status: 'loading' | 'ok' | 'err'; text: string; detail?: string };
 
 function credentialLabel(channel: Channel) {
   return channel.protocol === 'vertex' && channel.vertex?.auth !== 'apiKey' ? 'OAuth 访问令牌' : '密钥';
@@ -56,6 +44,12 @@ function testTokenLimit(channel: Channel) {
   // Vertex 的推理和最终回复共用输出预算。
   const limit = channel.protocol === 'vertex' ? 512 : 32;
   return Math.min(channel.parameters.maxOutputTokens ?? limit, limit);
+}
+
+export function testChannel(target: Channel, model: string, vault: CredentialVault, signal: AbortSignal, timeoutSeconds: number, assistant = false) {
+  const probe = { ...target, defaultModel: model, parameters: { ...target.parameters, maxOutputTokens: testTokenLimit(target) } };
+  return new AiClient().generate(channelSnapshot(probe, vault, model, assistant ? 'assistant' : 'story'),
+    [{ role: 'user', content: '请仅回复 OK。' }], { signal, timeoutSeconds, ...(assistant && { recordInspection: false, automaticRelay: true }) });
 }
 
 function VertexAuth({ config, patch }: { config: VertexConfig; patch: (values: Partial<VertexConfig>) => void }) {
@@ -100,8 +94,8 @@ function initial(): { draft: Draft; credentials: VaultSnapshot; vault?: Credenti
 }
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-export function useAiSettingsDraft() {
-  const [start] = useState(initial);
+export function useAiSettingsDraft(create: () => ReturnType<typeof initial> = initial) {
+  const [start] = useState(create);
   const [saved, setSaved] = useState<Draft>(() => clone(start.draft));
   const [draft, setDraft] = useState<Draft>(() => clone(start.draft));
   const credentials = useRef(start.credentials);
@@ -109,16 +103,21 @@ export function useAiSettingsDraft() {
   const [reloadReason, setReloadReason] = useState('');
   return { credentials, start, saved, setSaved, draft, setDraft, saving, setSaving, reloadReason, setReloadReason };
 }
-export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditingChange, onChannelName, page, navigate, workspace }: {
+export function AiConnections(props: {
+  timeoutSeconds: number;
   workspace: ReturnType<typeof useAiSettingsDraft>;
+} & ({ page: 'dedicated'; modelLabel: string; onClear: () => void } | {
   page: 'channels' | 'routing';
   navigate: (page: SettingsPage) => void;
   onChannelName: (name: string) => void;
-  timeoutSeconds: number;
   onDirtyChange?: (dirty: boolean) => void;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
-}) {
+})) {
+  const { timeoutSeconds, workspace, page } = props;
+  const dedicated = page === 'dedicated';
+  const modelLabel = dedicated ? props.modelLabel : '默认模型 ID';
+  const { onDirtyChange, editing, onEditingChange, onChannelName, navigate } = dedicated ? {} : props;
   const desktop = useDesktopFeedback();
   const { start, draft, setDraft, saved, setSaved, saving, setSaving, reloadReason, setReloadReason } = workspace;
   const [selectedId, setSelectedId] = useState(draft.config.channels[0]?.id ?? '');
@@ -130,12 +129,12 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
   const [confirm, setConfirm] = useState<{ kind: 'delete'; id: string } | { kind: 'preset'; id: string; preset: PresetId }>();
   const [notice, setNoticeText] = useState(start.notice);
   const [noticeLevel, setNoticeLevel] = useState<FeedbackLevel>(start.notice ? 'err' : 'info');
-  const [catalog] = useState(() => new ModelCatalog());
+  const [catalog] = useState(() => new ModelCatalog(undefined, dedicated ? 'assistant' : 'story'));
   const lists = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot);
   const active = useRef<{id: string; controller: AbortController} | undefined>(undefined);
   const { config } = draft;
   const channel = config.channels.find((item) => item.id === selectedId);
-  useEffect(() => { onChannelName(channel?.name || '新渠道'); }, [channel?.name, onChannelName]);
+  useEffect(() => { onChannelName?.(channel?.name || '新渠道'); }, [channel?.name, onChannelName]);
   function setNotice(message: string, level: FeedbackLevel = 'err') { setNoticeText(message); setNoticeLevel(level); }
 
   // —— 未保存修改计数 ——
@@ -262,7 +261,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       next.keys[created.id] = ''; next.remember[created.id] = true; next.presets[created.id] = '';
       if (!next.config.routes.story.channelId) next.config.routes.story = { channelId: created.id, modelId: '' };
     });
-    setSelectedId(created.id); onEditingChange(true); setShowKey(false);
+    setSelectedId(created.id); onEditingChange?.(true); setShowKey(false);
   }
   function applyPreset(id: string, preset: PresetId) {
     const target = config.channels.find((item) => item.id === id);
@@ -306,7 +305,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     });
     const rest = config.channels.filter((item) => item.id !== id);
     setShowKey(false);
-    setSelectedId(rest[0]?.id ?? ''); onEditingChange(false);
+    setSelectedId(rest[0]?.id ?? ''); onEditingChange?.(false);
   }
   function setRoute(stage: ModelRoute, values: { channelId?: string; modelId?: string }) {
     update((next) => {
@@ -360,17 +359,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         // Snapshot both physical locations before touching either. Other channels need no write or rollback.
         const touched = new Set([...remove, ...write.map(item => item.id)]);
         const before = credentials.filter(item => touched.has(item.id));
-        const originalConfig = localStorage.getItem(aiConfigKey);
+        const restoreConfig = captureAiConfigUndo(localStorage);
         registerUndo(() => {
           const result = vault.restore(before);
-          let configRestored = false;
-          try {
-            if (localStorage.getItem(aiConfigKey) !== originalConfig) {
-              if (originalConfig === null) localStorage.removeItem(aiConfigKey);
-              else localStorage.setItem(aiConfigKey, originalConfig);
-            }
-            configRestored = localStorage.getItem(aiConfigKey) === originalConfig;
-          } catch { /* Report an unreadable or partially restored configuration below. */ }
+          const configRestored = restoreConfig();
           if (!result.restored) {
             const affected = result.failedIds.map(id => candidates.find(item => credentialId(item) === id)?.name || '未命名渠道');
             return `保存失败：浏览器存储没能完全恢复或核验，请检查密钥存储状态（${affected.join('、')}）${configRestored ? '' : '及渠道配置'}。`;
@@ -393,7 +385,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
       legacyConflict.current = undefined;
       setSaved(merged.draft); setDraft(clone(merged.draft));
       if (!merged.draft.config.channels.some(item => item.id === selectedId)) {
-        setSelectedId(merged.draft.config.channels[0]?.id ?? ''); onEditingChange(false);
+        setSelectedId(merged.draft.config.channels[0]?.id ?? ''); onEditingChange?.(false);
       }
       const incomplete = merged.draft.config.channels.find(item => item.protocol === 'vertex' && !vertexConfigValid(item.vertex));
       const missing = merged.draft.config.channels.find(item => !merged.draft.keys[item.id]);
@@ -443,13 +435,14 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     workspace.credentials.current = current.credentials;
     setShowKey(false);
     setSaved(current.draft); setDraft(clone(current.draft));
-    if (!current.draft.config.channels.some((item) => item.id === selectedId)) { setSelectedId(current.draft.config.channels[0]?.id ?? ''); onEditingChange(false); }
+    if (!current.draft.config.channels.some((item) => item.id === selectedId)) { setSelectedId(current.draft.config.channels[0]?.id ?? ''); onEditingChange?.(false); }
     setNotice('已放弃未保存的修改，已载入最新配置。', 'info');
   }
 
   // —— 测试回复（真实调用一次模型） ——
   function replyModel(id: string) {
     const target = config.channels.find(item => item.id === id);
+    if (dedicated) return target?.defaultModel ?? '';
     if (target?.protocol === 'vertex' && target.defaultModel) return target.defaultModel;
     const routed = stages.map(([stage]) => routeOf(stage)).find((route) => route.channelId === id && effectiveModel(route));
     return (routed && effectiveModel(routed)) || target?.defaultModel || lists[id]?.models[0] || '';
@@ -463,10 +456,12 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     active.current = {id, controller};
     setTests((current) => ({ ...current, [id]: { model, status: 'loading', text: `正在用 ${model} 发一条测试消息…` } }));
     try {
-      const probe = { ...target, defaultModel: model, parameters: { ...target.parameters, maxOutputTokens: testTokenLimit(target) } };
-      const result = await new AiClient().generate(channelSnapshot(probe, draftVault(target)), [{ role: 'user', content: '请仅回复 OK。' }], { signal: controller.signal, timeoutSeconds });
+      const result = await testChannel(target, model, draftVault(target), controller.signal, timeoutSeconds, dedicated);
       if (active.current?.controller !== controller) return;
-      setTests((current) => ({ ...current, [id]: { model, status: 'ok', text: [`用 ${model} 收到了回复，游戏回合未运行。`, ...result.diagnostics].join(' ') } }));
+      const message = `用 ${model} 收到了回复，游戏回合未运行。`;
+      setTests((current) => ({ ...current, [id]: { model, status: 'ok',
+        text: dedicated ? message : [message, ...result.diagnostics].join(' '),
+        detail: dedicated ? result.diagnostics.join(' ') : undefined } }));
     } catch (error) {
       if (active.current?.controller === controller) setTests((current) => ({ ...current, [id]: { model, status: 'err', text: safeAiError(error).message } }));
     } finally {
@@ -489,7 +484,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     if (test?.status === 'loading') return { tone: 'loading', title: '正在测试…', text: test.text };
     if (list?.status === 'loading') return { tone: 'loading', title: '正在连接…', text: '正在获取模型列表（不产生费用）…' };
     if (test?.status === 'err') return { tone: 'err', title: '测试失败', text: test.text };
-    if (test?.status === 'ok') return { tone: 'ok', title: '测试回复成功', text: test.text, detail: list?.message };
+    if (test?.status === 'ok') return { tone: 'ok', title: '测试回复成功', text: test.text, detail: [test.detail, list?.message].filter(Boolean).join(' ') };
     if (list?.status === 'error') return { tone: 'err', title: '模型列表连接失败', text: brief(list.message) + ' 可手动填写模型 ID。', detail: list.message };
     if (list && (list.status === 'ready' || list.status === 'empty')) return { tone: 'ok', title: '模型列表连接正常', text: list.message };
     if (!draft.presets[id]) return { tone: 'idle', title: '未完成', text: '先选一个服务商。' };
@@ -576,7 +571,9 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
     return <section className="ai-card ai-editor" aria-label={`编辑渠道：${channel.name || '未命名渠道'}`}>
       <div className="ai-ed-hd">
         <input className="ai-name" aria-label="渠道名称" value={channel.name} onChange={(event) => patchChannel(channel.id, { name: event.target.value })} />
-        <button type="button" className="ai-del" onClick={() => setConfirm({ kind: 'delete', id: channel.id })}>删除渠道</button>
+        {props.page === 'dedicated'
+          ? <button type="button" className="ai-del" onClick={props.onClear}>清除专属配置</button>
+          : <button type="button" className="ai-del" onClick={() => setConfirm({ kind: 'delete', id: channel.id })}>删除渠道</button>}
       </div>
       <div className="ai-lbl">服务商 <em>选好后地址和接口格式自动填写</em></div>
       <div className="ai-presets" role="group" aria-label="服务商">
@@ -590,10 +587,10 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         {vertex && <VertexAuth config={vertex} patch={values => patchVertex(channel, values)} />}
         <div className="ai-grid2">
           {vertex ? <div>
-            <div className="ai-lbl">默认模型 ID</div>
-            <div className="ai-field"><input aria-label="默认模型 ID" value={channel.defaultModel} spellCheck={false}
+            <div className="ai-lbl">{modelLabel}</div>
+            <div className="ai-field"><input aria-label={modelLabel} value={channel.defaultModel} spellCheck={false}
               placeholder="例如 gemini-2.5-flash" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
-            <p className="ai-hint">填写可用的模型 ID。各任务也可在「模型分配」中单独指定。</p>
+            <p className="ai-hint">填写可用的模型 ID。{!dedicated && '各任务也可在「模型分配」中单独指定。'}</p>
           </div> : <div>
             <div className="ai-lbl">服务地址</div>
             <div className={`ai-field ${channel.baseUrl && !urlOk ? 'is-bad' : ''}`}>
@@ -630,6 +627,16 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             </>}
           </div>
         </div>
+        {dedicated && !vertex && <div className="assistant-model">
+          <div>
+            <div className="ai-lbl">{modelLabel}</div>
+            <div className="ai-field"><input aria-label={modelLabel} value={channel.defaultModel} spellCheck={false}
+              placeholder="输入模型 ID 或从列表选择" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
+          </div>
+          {Boolean(listCount(channel.id)) && <ThemedSelect label="可用模型" searchable value={channel.defaultModel}
+            options={lists[channel.id].models.map(value => ({ value, label: value }))}
+            onChange={defaultModel => patchChannel(channel.id, { defaultModel })} />}
+        </div>}
         {(routeLocked || canRouteThroughSite || channel.generationRoute === 'relay') && <>
           <label className={`ai-switch${routeLocked ? ' is-locked' : ''}`}>
             <input type="checkbox" checked={!routeLocked && channel.generationRoute === 'relay'} disabled={routeLocked} aria-describedby="ai-channel-relay-hint"
@@ -652,7 +659,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             {!vertex && status.tone !== 'loading' && <button type="button" className="ai-btn" disabled={!canLoad(channel.id)} onClick={() => loadModels(channel.id, true)}>{lists[channel.id] ? '重新获取模型' : '获取模型'}</button>}
             {tests[channel.id]?.status === 'loading'
               ? <button type="button" className="ai-btn" onClick={() => { active.current?.controller.abort(); active.current = undefined; setTests((current) => ({ ...current, [channel.id]: { ...current[channel.id], status: 'err', text: '已取消测试，未提交任何游戏状态。' } })); }}>取消</button>
-              : <button type="button" className="ai-btn" disabled={!canConnect(channel) || Boolean(vertex && !replyModel(channel.id)) || Boolean(active.current)} title="会真实调用一次模型，可能产生少量费用"
+              : <button type="button" className="ai-btn" disabled={!canConnect(channel) || Boolean((vertex || dedicated) && !replyModel(channel.id)) || Boolean(active.current)} title="会真实调用一次模型，可能产生少量费用"
                 onClick={() => void testReply(channel.id)}>测试回复（可能产生少量费用）</button>}
           </div>
         </div>
@@ -704,7 +711,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
   return (
     <div inert={saving || undefined} className={`ai-conn ${desktop ? 'is-desktop' : 'is-mobile'} ${!desktop && editing ? 'is-editing' : ''}`}>
       <fieldset className="ai-draft-fields" disabled={Boolean(reloadReason)}>
-      {page === 'routing' ? <>
+      {dedicated ? editor() : page === 'routing' ? <>
         <p className="ai-lede">每项 AI 任务可以跟随另一项，也可以单独指定渠道和模型。按调用频率安排：正文用好模型，次数多的任务放便宜模型。</p>
         <section className="route-summary"><div><h4>正在使用 {usage.size} 个模型</h4>
           {Array.from(usage, ([key, item]) => <span className="route-chip" key={key}><i aria-hidden="true" /><span>{item.model} · {item.count} 项</span></span>)}</div>
@@ -712,7 +719,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
             for (const [route] of stages) if (route !== 'story') next.config = setModelRouteFollow(next.config, route, true);
           })}>恢复默认跟随</button></section>
         {routingGroups.map(([group, rows]) => <section className="ai-uses" key={group}><h4>{group}</h4>{rows.map(stageRow)}</section>)}
-        <h4>图片生成</h4><p>图片接口在 <button className="ai-link" onClick={() => navigate('images')}>文生图</button> 里配置。</p>
+        <h4>图片生成</h4><p>图片接口在 <button className="ai-link" onClick={() => navigate?.('images')}>文生图</button> 里配置。</p>
       </> : <>
       {(!editing || desktop) && <p className="ai-lede">游戏按渠道地址与中转设置选择连接方式。密钥保存在本机，不进存档。请求开始时会冻结渠道、模型、参数和密钥，改配置不影响正在进行的请求。</p>}
       <div className="ai-chan-wrap">
@@ -721,7 +728,7 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
           {config.channels.map((item) => {
             const status = channelStatus(item.id), used = usedBy(item.id);
             return <button type="button" key={item.id} className="ai-chi" aria-pressed={desktop && selectedId === item.id}
-              aria-label={`编辑渠道：${item.name || '未命名渠道'}`} onClick={() => { setSelectedId(item.id); setShowKey(false); onEditingChange(true); }}>
+              aria-label={`编辑渠道：${item.name || '未命名渠道'}`} onClick={() => { setSelectedId(item.id); setShowKey(false); onEditingChange?.(true); }}>
               <span className="ai-chi-t"><span className="ai-chi-nm">{item.name || '未命名渠道'}</span>
                 {draft.presets[item.id] && <span className="ai-pill">{protocolNames[item.protocol]}</span>}{!desktop && <span className="ai-arrow" aria-hidden="true">›</span>}</span>
               <span className="ai-chi-s"><span className={`ai-dot is-${status.tone}`} aria-hidden="true" />
@@ -734,16 +741,16 @@ export function AiConnections({ timeoutSeconds, onDirtyChange, editing, onEditin
         </section>}
         {(desktop || editing) && editor()}
       </div>
-      <p className="field-hint">每项任务用哪个渠道和模型，在 <button type="button" className="ai-link" onClick={() => navigate('routing')}>模型分配</button> 里设置。AI 配置单独保存。</p></>}
+      <p className="field-hint">每项任务用哪个渠道和模型，在 <button type="button" className="ai-link" onClick={() => navigate?.('routing')}>模型分配</button> 里设置。AI 配置单独保存。</p></>}
       </fieldset>
-      <div className="ai-save-bar">
+      {!dedicated && <div className="ai-save-bar">
         <Feedback role="status" level={reloadReason ? 'err' : notice ? noticeLevel : dirty ? 'warn' : 'info'} className="ai-save-msg" mobileAs="p">
           {reloadReason || notice || (dirty ? `有 ${changeCount} 处修改尚未保存${blocked ? `；${blocked}` : ''}` : desktop ? '设置本身不会发起生成请求。' : '')}
         </Feedback>
         <button type="button" className="ai-btn ghost" disabled={!dirty && !reloadReason}
           onClick={reloadReason ? () => setConfirmReload(true) : discard}>{reloadReason ? '重新读取最新配置' : '放弃修改'}</button>
         <button type="button" className="primary" disabled={Boolean(reloadReason) || !dirty || Boolean(blocked) || !start.vault} title={blocked} onClick={save}>保存 AI 配置</button>
-      </div>
+      </div>}
       {confirmReload && <Dialog paperPalette tone="paper" eyebrow="CONNECTION SETTINGS" small title="重新读取最新配置？" feedback="warn" mobileVariant="confirm" onClose={() => setConfirmReload(false)}>
         <p>确认后，当前未保存的 AI 配置和密钥草稿将由浏览器中最新保存的值替换。你可以取消并保留草稿。</p>
         <div className="dialog-actions feedback-dialog-actions">

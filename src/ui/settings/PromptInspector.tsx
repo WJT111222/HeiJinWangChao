@@ -1,9 +1,10 @@
 import { DialogHeading } from '../DialogHeading';
 import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { editablePrompt, promptManifest } from '../../prompts/manifest';
-import type { OfficialId, OfficialSelection } from '../../domain/worldbook/mainWorldbook';
+import { loadMainWorldview } from '../../services/worldbook/mainWorldview';
+import { activeOfficialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
 import { WorldbookLibrary } from '../../services/storage/worldbookLibrary';
 import { watchWorldbookChanges } from './worldbookChanges';
 import { moduleActivation, selectPromptModules, comparePromptModes } from '../../prompts/selection';
@@ -95,10 +96,10 @@ const switchFields = ['noControl', 'naturalProse', 'actionOptions', 'realWorld']
 type SwitchField = (typeof switchFields)[number];
 type PromptSettings = Settings['prompts'];
 /* 状态只看 manifest 和当前写作偏好，不依赖「高级」里选的阶段与模式。 */
-function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWriting: boolean, flags?: OfficialSelection): { kind: 'switch'; field: SwitchField } | { kind: 'always' | 'ondemand' | 'never' | 'current' | 'unused'; label: string } {
+function moduleState(item: PromptModule, prompts: PromptSettings, presetOwnsWriting: boolean, flags?: Pick<MainWorldview, 'edition' | 'official'>): { kind: 'switch'; field: SwitchField } | { kind: 'always' | 'ondemand' | 'never' | 'current' | 'unused'; label: string } {
   if (item.activation === 'main-worldbook') {
     if (!flags) return { kind: 'ondemand', label: '待读取开关' };
-    return flags[item.id as OfficialId] ? { kind:'current', label:'已启用' } : { kind:'unused', label:'已关闭' };
+    return activeOfficialIds(flags).some(id => id === item.id) ? { kind:'current', label:'已启用' } : { kind:'unused', label:'已关闭' };
   }
   if (presetOwnsWriting && nativeLiteraryModule(item.id)) return { kind: 'unused', label: '由当前文学预设接管' };
   if (item.toggle) {
@@ -224,6 +225,12 @@ export function PromptInspector({
   const [domains, setDomains] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<'list' | 'read' | 'advanced' | 'assembled'>(currentSaveId ? 'assembled' : 'list');
+  // Keep disclosure state once opened, without building the advanced view on every library visit.
+  const [advancedOpened, setAdvancedOpened] = useState(false);
+  function showAdvanced() {
+    setAdvancedOpened(true);
+    setPage('advanced');
+  }
   const [group, setGroup] = useState<GroupKey | 'all'>('all');
   const [variable, setVariable] = useState<{ domain: string; part: VariablePart; format: 'json' | 'text' } | null>(null);
   const [moduleId, setModuleId] = useState('');
@@ -247,7 +254,8 @@ export function PromptInspector({
   const secrets = browserCredentials();
   const config = configuration();
   const route = previewRoute(config, stage);
-  const [flags, setFlags] = useState<OfficialSelection>();
+  const [flags, setFlags] = useState<Pick<MainWorldview, 'edition' | 'official'>>();
+  const selectedSave = page === 'assembled' ? currentSaveId : saveId;
   useEffect(() => {
     let ticket = 0;
     async function refresh() {
@@ -262,19 +270,26 @@ export function PromptInspector({
       }
       try {
         const result = await opened.library.shelf();
+        const edition = selectedSave && repository ? await repository.readOfficialEdition(selectedSave) : undefined;
         if (current === ticket) {
-          setFlags(result.ok ? result.official : undefined);
+          setFlags(result.ok ? { official: result.official, edition } : undefined);
           if (!result.ok) setNotice(result.code === 'outdated' ? result.message : '世界书配置读取失败，请在世界书页面检查书库。');
+        }
+      } catch {
+        if (current === ticket) {
+          setFlags(undefined);
+          setNotice('当前存档的世界书版本读取失败，请重新选择存档。');
         }
       } finally { opened.library.close(); }
     }
     void refresh();
     const stop = watchWorldbookChanges(() => { generation.current++; setBusy(false); setPreviews({}); setWorldbookRevision(value => value + 1); void refresh(); });
     return () => { ticket++; stop(); };
-  }, []);
+  }, [repository, selectedSave]);
   const preview = previews[stage];
-  const official = preview?.ok ? preview.prompt.official : flags;
-  const selectionInput = { worldview: official && { official, books: [] }, stage, mode, settings, domains, cotAllowed: route.cotAllowed };
+  const selectedBooks = preview?.ok && preview.prompt.official
+    ? { official: preview.prompt.official, edition: preview.prompt.edition } : flags;
+  const selectionInput = { worldview: selectedBooks && { ...selectedBooks, books: [] }, stage, mode, settings, domains, cotAllowed: route.cotAllowed };
   const selected = selectPromptModules(selectionInput);
   const modeDifference = comparePromptModes(selectionInput);
   const effective = projectPromptOrder(orders, selected);
@@ -361,7 +376,7 @@ export function PromptInspector({
     setNotice('正在读取存档并组装预览，不发送模型请求。');
     const captured = structuredClone({ settings: live ? savedSettings : settings, mode, domains, orders, config: configuration() });
     try {
-      const { state, draft } = await repository.loadGame(target);
+      const { state, draft, instance } = await repository.loadGame(target);
       if (live && state.system) {
         const result = await shopPromptPreview(state).catch(() => undefined);
         if (ticket !== generation.current) return;
@@ -389,7 +404,8 @@ export function PromptInspector({
           oracleNote: oracle?.note?.text,
         },
         captured.config,
-        draft && (() => repository.prepareWorldview(draft,true).then(source => source.worldview)),
+        draft && (() => repository.prepareWorldview(draft, true, instance ?? null).then(source => source.worldview)),
+        async () => loadMainWorldview(await repository.readOfficialEdition(target, instance ?? null)),
       );
       if (ticket !== generation.current) return;
       if (live) setMode(actualMode);
@@ -418,7 +434,7 @@ export function PromptInspector({
     if (record?.scope) setMode(record.scope.mode);
     setRequestId(record?.id ?? '');
     setView('actual');
-    setPage('advanced');
+    showAdvanced();
   }
   async function copy(text: string) {
     try { await navigator.clipboard.writeText(text); setNotice('已复制。'); }
@@ -542,59 +558,9 @@ export function PromptInspector({
     ]
       .filter(Boolean)
       .join(' · ');
-  const editingModule = editorSource && promptManifest.modules.find(item => item.id === editorSource.id);
-  const currentState = module ? moduleState(module, settings.prompts, presetOwnsWriting, flags) : undefined;
-  const variableFormats = variable
-    ? (['json', 'text'] as const).filter((format) => {
-        const target = variableModule(variable.domain, variable.part, format);
-        return target && (format === 'json' ? !target.id.endsWith('.text') : target.id.endsWith('.text'));
-      })
-    : [];
-  return (
-    <div className="prompt-inspector pm">
-      {/* 列表 */}
-      <section aria-label="模块库" className="pm-page pm-library" hidden={page !== 'list'}>
-        <div className="pm-pagebar">
-          <p className="pm-sub">提示词模块库</p>
-          {currentSaveId && <button type="button" onClick={() => setPage('assembled')}>完整组装</button>}
-          <button type="button" aria-expanded={schemeOpen} onClick={() => setSchemeOpen(!schemeOpen)}>提示词方案</button>
-          <button className="pm-advanced" onClick={() => setPage('advanced')}>
-            <span aria-hidden="true">⚙</span>高级
-          </button>
-        </div>
-        {schemeOpen && <section className="pm-scheme" aria-label="提示词方案">
-          <DialogHeading title="提示词方案" seal="案" eyebrow="PROMPT PRESETS" level={4}>
-            <button type="button" aria-label="关闭提示词方案" onClick={() => setSchemeOpen(false)}>关闭 ×</button>
-          </DialogHeading>
-          <div className="pm-assembly-tools">
-            <button type="button" onClick={exportScheme}>导出全部自定义</button>
-            <button type="button" onClick={() => importSchemeFile.current?.click()}>导入方案</button>
-            <button type="button" onClick={() => restore()}>全部恢复默认</button>
-          </div>
-          <input ref={importSchemeFile} type="file" accept=".json,application/json" aria-label="提示词方案文件" hidden
-            onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importScheme(file); }} />
-          {Object.keys(overrides).filter(id => !promptManifest.modules.some(item => item.id === id && editablePrompt(item))).map(id =>
-            <div className="pm-scheme-unknown" key={id}><span>{id} · 当前版本未使用</span><button type="button" onClick={() => restore(id)}>移除此项</button></div>)}
-        </section>}
-        {notice && page === 'list' && <p className="notice" role="status">{notice}</p>}
-        <div className="pm-bar">
-          <div className="pm-groups" role="group" aria-label="提示词分类">
-            {(['all', ...groups.map((entry) => entry.key)] as const).map((key) => (
-              <button key={key} aria-pressed={group === key} onClick={() => setGroup(key)}>
-                {key === 'all' ? '全部' : groups.find((entry) => entry.key === key)!.label}
-                <small>{count(key)}</small>
-              </button>
-            ))}
-          </div>
-          <label className="pm-search">
-            <input
-              aria-label="搜索模块"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索名称"
-            />
-          </label>
-        </div>
+  // Reading a module, its digest or a stage preview doesn't change the library.
+  const moduleGroups = useMemo(() => (
+    <>
         {visibleGroups.map((entry) => (
           <div key={entry.key} className="pm-group">
             <h5 className="pm-group-title">
@@ -656,6 +622,62 @@ export function PromptInspector({
           </div>
         ))}
         {!visibleGroups.length && <p className="pm-empty">没有匹配的提示词</p>}
+    </>
+  ), [query, group, settings.prompts, presetOwnsWriting, flags, overrides, savedSettings.theaterPrompt, editId, editingTextDirty, onPromptChange]);
+  const editingModule = editorSource && promptManifest.modules.find(item => item.id === editorSource.id);
+  const currentState = module ? moduleState(module, settings.prompts, presetOwnsWriting, flags) : undefined;
+  const variableFormats = variable
+    ? (['json', 'text'] as const).filter((format) => {
+        const target = variableModule(variable.domain, variable.part, format);
+        return target && (format === 'json' ? !target.id.endsWith('.text') : target.id.endsWith('.text'));
+      })
+    : [];
+  return (
+    <div className="prompt-inspector pm">
+      {/* 列表 */}
+      <section aria-label="模块库" className="pm-page pm-library" hidden={page !== 'list'}>
+        <div className="pm-pagebar">
+          <p className="pm-sub">提示词模块库</p>
+          {currentSaveId && <button type="button" onClick={() => setPage('assembled')}>完整组装</button>}
+          <button type="button" aria-expanded={schemeOpen} onClick={() => setSchemeOpen(!schemeOpen)}>提示词方案</button>
+          <button className="pm-advanced" onClick={() => showAdvanced()}>
+            <span aria-hidden="true">⚙</span>高级
+          </button>
+        </div>
+        {schemeOpen && <section className="pm-scheme" aria-label="提示词方案">
+          <DialogHeading title="提示词方案" seal="案" eyebrow="PROMPT PRESETS" level={4}>
+            <button type="button" aria-label="关闭提示词方案" onClick={() => setSchemeOpen(false)}>关闭 ×</button>
+          </DialogHeading>
+          <div className="pm-assembly-tools">
+            <button type="button" onClick={exportScheme}>导出全部自定义</button>
+            <button type="button" onClick={() => importSchemeFile.current?.click()}>导入方案</button>
+            <button type="button" onClick={() => restore()}>全部恢复默认</button>
+          </div>
+          <input ref={importSchemeFile} type="file" accept=".json,application/json" aria-label="提示词方案文件" hidden
+            onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importScheme(file); }} />
+          {Object.keys(overrides).filter(id => !promptManifest.modules.some(item => item.id === id && editablePrompt(item))).map(id =>
+            <div className="pm-scheme-unknown" key={id}><span>{id} · 当前版本未使用</span><button type="button" onClick={() => restore(id)}>移除此项</button></div>)}
+        </section>}
+        {notice && page === 'list' && <p className="notice" role="status">{notice}</p>}
+        <div className="pm-bar">
+          <div className="pm-groups" role="group" aria-label="提示词分类">
+            {(['all', ...groups.map((entry) => entry.key)] as const).map((key) => (
+              <button key={key} aria-pressed={group === key} onClick={() => setGroup(key)}>
+                {key === 'all' ? '全部' : groups.find((entry) => entry.key === key)!.label}
+                <small>{count(key)}</small>
+              </button>
+            ))}
+          </div>
+          <label className="pm-search">
+            <input
+              aria-label="搜索模块"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索名称"
+            />
+          </label>
+        </div>
+        {moduleGroups}
       </section>
 
       {/* 原文 */}
@@ -664,7 +686,7 @@ export function PromptInspector({
           <button className="pm-back" onClick={() => setPage('list')}>
             ‹ 返回列表
           </button>
-          <button className="pm-advanced" onClick={() => setPage('advanced')}>
+          <button className="pm-advanced" onClick={() => showAdvanced()}>
             <span aria-hidden="true">⚙</span>高级
           </button>
         </div>
@@ -799,7 +821,7 @@ export function PromptInspector({
           <h4 className="pm-title">完整组装</h4>
           <button type="button" onClick={() => setPage('list')}>模块库</button>
           <button type="button" onClick={openRecentRequest} disabled={selectedShop && !shopRecords.length}>最近实际请求</button>
-          <button type="button" className="pm-advanced" onClick={() => setPage('advanced')}>高级</button>
+          <button type="button" className="pm-advanced" onClick={() => showAdvanced()}>高级</button>
         </div>
         <div className="pm-seg pm-stage-tabs" role="group" aria-label="当前组装阶段">
           {inspectionStages.map(value => <button type="button" key={value} aria-pressed={!selectedShop && stage === value} onClick={() => { setShopSelected(false); setStage(value); }}>{stages[value]}</button>)}
@@ -823,7 +845,7 @@ export function PromptInspector({
         onSave={text => savePromptOverrides({ ...promptOverrides(), [editorSource.id]: text })} />}
 
       {/* 高级：原有的检查、预览、排序与统计，全部保留 */}
-      <section aria-label="高级" className="pm-page pm-advanced-page" hidden={page !== 'advanced'}>
+      {advancedOpened && <section aria-label="高级" className="pm-page pm-advanced-page" hidden={page !== 'advanced'}>
         <div className="pm-pagebar">
           <button className="pm-back" onClick={() => setPage('list')}>
             ‹ 返回列表
@@ -1150,7 +1172,7 @@ export function PromptInspector({
             )}
           </section>
       </div>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -1,0 +1,117 @@
+/* Switch through the existing name in the title bar, leaving the input and game dock alone. */
+:root .app-shell dialog.modal.assistant-dialog .dialog-heading > .fs-switch {
+  padding: 0 6px;
+  min-width: 0;
+  max-width: min(14rem, 24cqw);
+  color: var(--fs-accent);
+}
+.fs-switch b, .fs-choice b, .assistant-byline strong, .fs-autograph strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fs-autograph > span, .assistant-byline > span:last-child { flex: none; }
+.fs-switch svg { width: 16px; }
+:root .app-shell dialog.modal.fs-phone .dialog-heading > .fs-switch {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, auto) 16px;
+  gap: 1px 4px;
+  justify-content: start;
+  text-align: left;
+  max-width: none;
+  padding: 0;
+  line-height: 1.3;
+}
+.fs-phone .fs-switch span { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; }
+.fs-phone .fs-switch svg { grid-area: 1 / 2; }
+@container assistant (max-width: 1150px) {
+  .fs-desktop.fs-welcome .fs-location { display: none; }
+  :root .app-shell dialog.modal.fs-desktop.fs-welcome .dialog-heading > .fs-switch { margin-right: auto; }
+}
+.fs-medallion {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #30524966, transparent 64%),
+    linear-gradient(145deg, #18221e, #0c1513 85%);
+  box-shadow: inset -1px 0 var(--fs-line);
+}
+.fs-insignia {
+  position: relative;
+  width: min(20cqw, 44cqh, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #d9b976;
+  box-shadow: 0 0 0 6px #18231f, 0 0 0 7px #dfbe754d, 0 12px 55px #0a0e0caa;
+}
+.fs-insignia::before, .fs-insignia::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -16%;
+  border-radius: 50%;
+  border: 1px solid var(--fs-line);
+}
+.fs-insignia::after { border-radius: 8%; transform: rotate(45deg); inset: -3%; }
+.fs-personal h3 { color: var(--fs-accent); overflow-wrap: anywhere; }
+.fs-personal p { white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.fs-personal-meeting { grid-template-rows: 1fr auto; }
+.fs-personal-meeting .fs-cover {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px 20px;
+  gap: 24px;
+  background: radial-gradient(ellipse at 50% 20%, #29433980, transparent 72%);
+}
+.fs-cover .fs-medallion { background: none; box-shadow: none; }
+.fs-cover .fs-insignia { width: min(30cqw, 16cqh, 150px); }
+.fs-cover .fs-personal { margin: 0; width: 100%; text-align: center; }
+.fs-cover .fs-personal h3 { color: var(--fs-accent); }
+.fs-cover .fs-personal p { margin: auto; }
+.fs-cover .fs-personal .assistant-signature { justify-content: center; }
+.fs-cover .fs-personal .assistant-signature::after, .fs-cover .fs-personal .fs-emblem { display: none; }
+@container assistant (max-height: 700px) {
+  .fs-personal-meeting .fs-cover { padding-block: 19px 10px; gap: 14px; }
+  .fs-cover .fs-insignia { width: min(20cqw, 12cqh); }
+}
+@container assistant (min-width: 550px) and (orientation: landscape) {
+  .fs-personal-meeting { grid-template: 1fr / 48% 1fr; }
+  .fs-cover .fs-personal .assistant-signature { display: none; }
+}
+
+/* The chooser deliberately has one official seat and one personal seat. */
+.app-shell dialog.modal.fs-picker:not(.mobile-sheet) { width: min(480px, 94vw); inset-block: 0; margin-block: auto; }
+.app-shell .fs-picker .modal-body { padding: 16px 20px max(20px, env(safe-area-inset-bottom)); }
+.fs-choices { display: grid; gap: 12px; }
+.app-shell .fs-choices button {
+  display: flex;
+  width: 100%;
+  gap: 15px;
+  padding: 14px;
+  align-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--fs-accent);
+  background: #141a17;
+  text-align: left;
+}
+.app-shell .fs-choices .fs-choice:is([aria-pressed=true],:hover) {
+  background: linear-gradient(116deg, #dfbf761c, transparent);
+  border-color: #dabb795e;
+}
+.fs-choice { --fs-avatar: 54px; }
+.fs-choice > span:nth-child(2) { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.fs-choice b { font: 600 1.16rem var(--font-title); color: var(--head); }
+.fs-choice small, .fs-choices p { font-size: .83rem; color: var(--muted); }
+.fs-choice > span:last-child { flex: none; font-size: .82rem; }
+.fs-choice > span:last-child .fs-icon { margin-right: 4px; }
+.app-shell .fs-choices button.fs-edit-character { justify-content: center; gap: 6px; border-color: var(--fs-line); }
+.app-shell .fs-choices button.fs-edit-character:hover { background: var(--fs-wash); }
+.fs-choices p { margin: 0; line-height: 1.75; }
+.fs-choices p[role] { color: var(--warn); }
+@media (max-width: 380px) {
+  .fs-choice { --fs-avatar: 40px; }
+  .app-shell .fs-choices button { padding: 12px 10px; gap: 10px; }
+}

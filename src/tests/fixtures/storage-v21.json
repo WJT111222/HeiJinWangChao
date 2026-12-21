@@ -1,0 +1,655 @@
+{
+  "kind": "saves",
+  "revision": "951907316f87489b61a5a5f553e92c81bf9863de",
+  "name": "heijinwangchao",
+  "version": 21,
+  "label": "saves-95190731",
+  "stores": [
+    {
+      "name": "drafts",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "saveId": "save-a",
+            "turnId": "turn-8dcdc82e-b361-4b56-b29f-3f722e2393aa",
+            "baseSaveRevision": 2,
+            "draftRevision": 1,
+            "storyRevision": 1,
+            "turnKind": "regular",
+            "userInput": "核对早间日程",
+            "useEntityStage": true,
+            "useVariableStage": true,
+            "useWorldStage": true,
+            "story": {
+              "turnKind": "regular",
+              "narrative": "正文草稿",
+              "summary": "摘要",
+              "variableGuide": []
+            },
+            "executionRevision": 0,
+            "requestedStages": [],
+            "stageRequestRevisions": {
+              "entities": 0,
+              "variables": 0,
+              "world": 0
+            },
+            "stageStatus": {
+              "story": "ready",
+              "entities": "pending",
+              "variables": "pending",
+              "world": "pending"
+            },
+            "failures": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "historyMetadata",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "historyPayloads",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageCollections",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "imageFiles",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageJobs",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        },
+        {
+          "name": "subject",
+          "keyPath": [
+            "saveId",
+            "target.kind",
+            "target.id",
+            "slot"
+          ],
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "imageVersions",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "oracleNotes",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "phoneBookPosts",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "saveControls",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "saveId": "save-a",
+            "epoch": "epoch-owner-18395e81-088a-4308-827b-6a53226d363d-79e333f4-bf1e-4863-abd9-2308152fc9ff",
+            "records": [
+              {
+                "turnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+                "beforeTurnId": "initial-save-a",
+                "bytes": 4789,
+                "summary": {
+                  "turnNumber": 1,
+                  "worldClock": "2026-10-18T00:01:00.000Z",
+                  "savedAt": "2026-12-20T14:06:33.967Z",
+                  "protagonistName": "林舟",
+                  "title": "测试存档",
+                  "lastTurnId": "initial-save-a"
+                }
+              }
+            ],
+            "input": "",
+            "memoryPaused": false,
+            "officialEdition": "v2",
+            "storyOrigin": {
+              "owner": "heijinwangchao",
+              "generation": "f4aa98a3-6378-4471-a6fc-011247ee3629",
+              "instance": null,
+              "sourceHash": "28f8dbe8812cc9a4ac927cec035621c0876392131c77d3347559fb9086ad93de",
+              "worldviewHash": "b8f5c36c709b533eec35cb4e2e799e35662d032177e7c54834013852fb6f7c4c"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "saves",
+      "keyPath": "saveId",
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": [
+        {
+          "key": "save-a",
+          "value": {
+            "schemaVersion": 17,
+            "phone": {
+              "version": 1,
+              "threads": {},
+              "scheduled": [],
+              "topics": []
+            },
+            "saveId": "save-a",
+            "title": "测试存档",
+            "openingCityId": "geo-gn-1850147",
+            "openingCityProfile": {
+              "name": "Tokyo",
+              "region": "Japan · Tokyo",
+              "geography": {
+                "country": {
+                  "code": "JP",
+                  "name": "Japan"
+                },
+                "admin1": {
+                  "code": "40",
+                  "name": "Tokyo"
+                },
+                "source": "geonames",
+                "dataVersion": "3.0.2",
+                "timeZone": "Asia/Tokyo",
+                "coordinates": {
+                  "latitude": 35.6895,
+                  "longitude": 139.69171
+                }
+              },
+              "intro": "清晨从图书馆出发。"
+            },
+            "createdAt": "2026-12-20T14:06:33.786Z",
+            "updatedAt": "2026-12-20T14:06:34.039Z",
+            "revision": 2,
+            "turnNumber": 2,
+            "worldClock": "2026-10-18T00:02:00.000Z",
+            "weatherText": "",
+            "environmentText": "",
+            "protagonist": {
+              "id": "hero",
+              "name": "林舟",
+              "age": 30,
+              "gender": "男",
+              "appearance": "",
+              "personality": "",
+              "profession": "教师",
+              "background": "自由背景",
+              "skills": [
+                "教学"
+              ],
+              "healthText": "健康",
+              "emotionText": "平静",
+              "locationId": "chongqing",
+              "currentWear": {
+                "accessoryItemIds": []
+              }
+            },
+            "contactNpcIds": [],
+            "npc": {},
+            "items": {},
+            "economy": {
+              "currencies": {
+                "CNY": {
+                  "id": "CNY",
+                  "name": "人民币",
+                  "symbol": "¥",
+                  "precision": 2
+                },
+                "HKD": {
+                  "id": "HKD",
+                  "name": "港币",
+                  "symbol": "HK$",
+                  "precision": 2
+                },
+                "MOP": {
+                  "id": "MOP",
+                  "name": "澳门元",
+                  "symbol": "MOP$",
+                  "precision": 2
+                },
+                "USD": {
+                  "id": "USD",
+                  "name": "美元",
+                  "symbol": "US$",
+                  "precision": 2
+                },
+                "EUR": {
+                  "id": "EUR",
+                  "name": "欧元",
+                  "symbol": "€",
+                  "precision": 2
+                },
+                "GBP": {
+                  "id": "GBP",
+                  "name": "英镑",
+                  "symbol": "£",
+                  "precision": 2
+                },
+                "JPY": {
+                  "id": "JPY",
+                  "name": "日元",
+                  "symbol": "JP¥",
+                  "precision": 0
+                },
+                "KWD": {
+                  "id": "KWD",
+                  "name": "科威特第纳尔",
+                  "symbol": "KD",
+                  "precision": 3
+                }
+              },
+              "balances": {
+                "CNY": {
+                  "cash": 10000,
+                  "onlineBalance": 20000
+                }
+              },
+              "incomes": {},
+              "debts": {},
+              "properties": {},
+              "vehicles": {},
+              "otherAssets": {}
+            },
+            "organizations": {},
+            "locations": {
+              "chongqing": {
+                "id": "chongqing",
+                "name": "重庆"
+              }
+            },
+            "events": {},
+            "retiredEvents": {},
+            "tasks": {},
+            "memories": {
+              "immediateWindowSize": 10,
+              "short": [
+                {
+                  "id": "initial-save-a",
+                  "text": "查阅资料",
+                  "sourceTurnIds": [
+                    "initial-save-a"
+                  ],
+                  "affectedEntityRefs": [],
+                  "visibility": "player_known",
+                  "createdAtGameTime": "2026-10-18T00:01:00.000Z"
+                },
+                {
+                  "id": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+                  "text": "查阅资料",
+                  "sourceTurnIds": [
+                    "turn-b8eb6bb1-fc45-4140-9530-01beb5609750"
+                  ],
+                  "affectedEntityRefs": [],
+                  "visibility": "player_known",
+                  "createdAtGameTime": "2026-10-18T00:02:00.000Z"
+                }
+              ],
+              "medium": [],
+              "long": [],
+              "npcSummaries": {}
+            },
+            "haremGenderPreference": "female",
+            "timeline": [
+              {
+                "id": "precise",
+                "title": "决定创办阅览室",
+                "summary": "林舟与伙伴确定筹备方向。",
+                "knowledgeKind": "established",
+                "actorRefs": [],
+                "relatedEntryIds": [],
+                "chronicle": {
+                  "milestoneId": "precise",
+                  "nature": "fact",
+                  "time": {
+                    "precision": "instant",
+                    "at": "1988-06-01T00:30:00+08:00"
+                  },
+                  "narrative": "林舟正式决定创办社区阅览室，将多年构想付诸行动。",
+                  "process": [
+                    "与伙伴确定了分工。"
+                  ],
+                  "results": [
+                    {
+                      "text": "作出创业决定。",
+                      "nature": "fact"
+                    }
+                  ],
+                  "impacts": [
+                    {
+                      "text": "开始承担筹备职责。",
+                      "nature": "fact"
+                    }
+                  ],
+                  "category": "protagonist"
+                },
+                "recordedAt": "2026-10-18T08:00:00+08:00",
+                "sourceTurnId": "turn-a"
+              },
+              {
+                "id": "fuzzy",
+                "title": "决定创办阅览室",
+                "summary": "林舟与伙伴确定筹备方向。",
+                "knowledgeKind": "established",
+                "actorRefs": [],
+                "relatedEntryIds": [],
+                "chronicle": {
+                  "milestoneId": "fuzzy",
+                  "nature": "fact",
+                  "time": {
+                    "precision": "season",
+                    "year": 1988,
+                    "season": "summer"
+                  },
+                  "narrative": "林舟正式决定创办社区阅览室，将多年构想付诸行动。",
+                  "process": [
+                    "与伙伴确定了分工。"
+                  ],
+                  "results": [
+                    {
+                      "text": "作出创业决定。",
+                      "nature": "fact"
+                    }
+                  ],
+                  "impacts": [
+                    {
+                      "text": "开始承担筹备职责。",
+                      "nature": "fact"
+                    }
+                  ],
+                  "category": "protagonist"
+                },
+                "recordedAt": "2026-10-18T08:00:00+08:00",
+                "sourceTurnId": "turn-a"
+              }
+            ],
+            "journal": [
+              {
+                "turnId": "initial-save-a",
+                "revision": 1,
+                "story": {
+                  "turnKind": "opening",
+                  "narrative": "过了一分钟，林舟查阅了资料。",
+                  "summary": "查阅资料",
+                  "variableGuide": []
+                },
+                "relatedActorRefs": [],
+                "scene": {
+                  "worldClock": "2026-10-18T08:00:00+08:00",
+                  "locationId": "chongqing"
+                },
+                "settlement": {
+                  "entities": {
+                    "skipped": [],
+                    "accepted": 0
+                  },
+                  "variables": {
+                    "skipped": [],
+                    "accepted": 1
+                  },
+                  "world": {
+                    "skipped": [],
+                    "accepted": 0
+                  }
+                }
+              },
+              {
+                "turnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+                "revision": 2,
+                "story": {
+                  "turnKind": "regular",
+                  "narrative": "过了一分钟，林舟查阅了资料。",
+                  "summary": "查阅资料",
+                  "variableGuide": []
+                },
+                "relatedActorRefs": [],
+                "playerAction": "翻阅档案",
+                "scene": {
+                  "worldClock": "2026-10-18T00:01:00.000Z",
+                  "locationId": "chongqing"
+                },
+                "settlement": {
+                  "entities": {
+                    "skipped": [],
+                    "accepted": 0
+                  },
+                  "variables": {
+                    "skipped": [],
+                    "accepted": 1
+                  },
+                  "world": {
+                    "skipped": [],
+                    "accepted": 0
+                  }
+                }
+              }
+            ],
+            "appliedCommands": [
+              {
+                "turnId": "initial-save-a",
+                "commandId": "clock-0",
+                "fingerprint": "{\"commandId\":\"clock-0\",\"evidence\":\"过了一分钟，林舟查阅了资料。\",\"type\":\"SetWorldClock\",\"worldClock\":\"2026-10-18T00:01:00.000Z\"}"
+              },
+              {
+                "turnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+                "commandId": "clock-1",
+                "fingerprint": "{\"commandId\":\"clock-1\",\"evidence\":\"过了一分钟，林舟查阅了资料。\",\"type\":\"SetWorldClock\",\"worldClock\":\"2026-10-18T00:02:00.000Z\"}"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "theaterBodies",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "theaterIndex",
+      "keyPath": [
+        "saveId",
+        "id"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "recent",
+          "keyPath": [
+            "saveId",
+            "updatedAt",
+            "id"
+          ],
+          "unique": false,
+          "multiEntry": false
+        },
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": []
+    },
+    {
+      "name": "theaterVersions",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    },
+    {
+      "name": "turnReceipts",
+      "keyPath": [
+        "saveId",
+        "turnId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "save-a",
+            "initial-save-a"
+          ],
+          "value": {
+            "saveId": "save-a",
+            "turnId": "initial-save-a",
+            "requestHash": "2dfb444b35f3e5ce0d9132e507cc0abc2709bbc92b86630828f590585fb16dea",
+            "revision": 1,
+            "nextTurnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750"
+          }
+        },
+        {
+          "key": [
+            "save-a",
+            "turn-b8eb6bb1-fc45-4140-9530-01beb5609750"
+          ],
+          "value": {
+            "saveId": "save-a",
+            "turnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+            "requestHash": "581b6f8d7f9d26c156253ff938a5f2067919355aa9eed10cb5086d984ffa0268",
+            "revision": 2,
+            "nextTurnId": "turn-8dcdc82e-b361-4b56-b29f-3f722e2393aa"
+          }
+        }
+      ]
+    },
+    {
+      "name": "turnUndo",
+      "keyPath": [
+        "saveId",
+        "turnId"
+      ],
+      "autoIncrement": false,
+      "indexes": [
+        {
+          "name": "saveId",
+          "keyPath": "saveId",
+          "unique": false,
+          "multiEntry": false
+        }
+      ],
+      "rows": [
+        {
+          "key": [
+            "save-a",
+            "turn-b8eb6bb1-fc45-4140-9530-01beb5609750"
+          ],
+          "value": {
+            "version": 1,
+            "saveId": "save-a",
+            "turnId": "turn-b8eb6bb1-fc45-4140-9530-01beb5609750",
+            "beforeTurnId": "initial-save-a",
+            "input": "翻阅档案",
+            "stateJSON": "{\"schemaVersion\":17,\"phone\":{\"version\":1,\"threads\":{},\"scheduled\":[],\"topics\":[]},\"saveId\":\"save-a\",\"title\":\"测试存档\",\"openingCityId\":\"geo-gn-1850147\",\"openingCityProfile\":{\"name\":\"Tokyo\",\"region\":\"Japan · Tokyo\",\"geography\":{\"country\":{\"code\":\"JP\",\"name\":\"Japan\"},\"admin1\":{\"code\":\"40\",\"name\":\"Tokyo\"},\"source\":\"geonames\",\"dataVersion\":\"3.0.2\",\"timeZone\":\"Asia/Tokyo\",\"coordinates\":{\"latitude\":35.6895,\"longitude\":139.69171}},\"intro\":\"清晨从图书馆出发。\"},\"createdAt\":\"2026-12-20T14:06:33.786Z\",\"updatedAt\":\"2026-12-20T14:06:33.967Z\",\"revision\":1,\"turnNumber\":1,\"worldClock\":\"2026-10-18T00:01:00.000Z\",\"weatherText\":\"\",\"environmentText\":\"\",\"protagonist\":{\"id\":\"hero\",\"name\":\"林舟\",\"age\":30,\"gender\":\"男\",\"appearance\":\"\",\"personality\":\"\",\"profession\":\"教师\",\"background\":\"自由背景\",\"skills\":[\"教学\"],\"healthText\":\"健康\",\"emotionText\":\"平静\",\"locationId\":\"chongqing\",\"currentWear\":{\"accessoryItemIds\":[]}},\"contactNpcIds\":[],\"npc\":{},\"items\":{},\"economy\":{\"currencies\":{\"CNY\":{\"id\":\"CNY\",\"name\":\"人民币\",\"symbol\":\"¥\",\"precision\":2},\"HKD\":{\"id\":\"HKD\",\"name\":\"港币\",\"symbol\":\"HK$\",\"precision\":2},\"MOP\":{\"id\":\"MOP\",\"name\":\"澳门元\",\"symbol\":\"MOP$\",\"precision\":2},\"USD\":{\"id\":\"USD\",\"name\":\"美元\",\"symbol\":\"US$\",\"precision\":2},\"EUR\":{\"id\":\"EUR\",\"name\":\"欧元\",\"symbol\":\"€\",\"precision\":2},\"GBP\":{\"id\":\"GBP\",\"name\":\"英镑\",\"symbol\":\"£\",\"precision\":2},\"JPY\":{\"id\":\"JPY\",\"name\":\"日元\",\"symbol\":\"JP¥\",\"precision\":0},\"KWD\":{\"id\":\"KWD\",\"name\":\"科威特第纳尔\",\"symbol\":\"KD\",\"precision\":3}},\"balances\":{\"CNY\":{\"cash\":10000,\"onlineBalance\":20000}},\"incomes\":{},\"debts\":{},\"properties\":{},\"vehicles\":{},\"otherAssets\":{}},\"organizations\":{},\"locations\":{\"chongqing\":{\"id\":\"chongqing\",\"name\":\"重庆\"}},\"events\":{},\"retiredEvents\":{},\"tasks\":{},\"memories\":{\"immediateWindowSize\":10,\"short\":[{\"id\":\"initial-save-a\",\"text\":\"查阅资料\",\"sourceTurnIds\":[\"initial-save-a\"],\"affectedEntityRefs\":[],\"visibility\":\"player_known\",\"createdAtGameTime\":\"2026-10-18T00:01:00.000Z\"}],\"medium\":[],\"long\":[],\"npcSummaries\":{}},\"haremGenderPreference\":\"female\",\"timeline\":[{\"id\":\"precise\",\"title\":\"决定创办阅览室\",\"summary\":\"林舟与伙伴确定筹备方向。\",\"knowledgeKind\":\"established\",\"actorRefs\":[],\"relatedEntryIds\":[],\"chronicle\":{\"milestoneId\":\"precise\",\"nature\":\"fact\",\"time\":{\"precision\":\"instant\",\"at\":\"1988-06-01T00:30:00+08:00\"},\"narrative\":\"林舟正式决定创办社区阅览室，将多年构想付诸行动。\",\"process\":[\"与伙伴确定了分工。\"],\"results\":[{\"text\":\"作出创业决定。\",\"nature\":\"fact\"}],\"impacts\":[{\"text\":\"开始承担筹备职责。\",\"nature\":\"fact\"}],\"category\":\"protagonist\"},\"recordedAt\":\"2026-10-18T08:00:00+08:00\",\"sourceTurnId\":\"turn-a\"},{\"id\":\"fuzzy\",\"title\":\"决定创办阅览室\",\"summary\":\"林舟与伙伴确定筹备方向。\",\"knowledgeKind\":\"established\",\"actorRefs\":[],\"relatedEntryIds\":[],\"chronicle\":{\"milestoneId\":\"fuzzy\",\"nature\":\"fact\",\"time\":{\"precision\":\"season\",\"year\":1988,\"season\":\"summer\"},\"narrative\":\"林舟正式决定创办社区阅览室，将多年构想付诸行动。\",\"process\":[\"与伙伴确定了分工。\"],\"results\":[{\"text\":\"作出创业决定。\",\"nature\":\"fact\"}],\"impacts\":[{\"text\":\"开始承担筹备职责。\",\"nature\":\"fact\"}],\"category\":\"protagonist\"},\"recordedAt\":\"2026-10-18T08:00:00+08:00\",\"sourceTurnId\":\"turn-a\"}],\"journal\":[{\"turnId\":\"initial-save-a\",\"revision\":1,\"story\":{\"turnKind\":\"opening\",\"narrative\":\"过了一分钟，林舟查阅了资料。\",\"summary\":\"查阅资料\",\"variableGuide\":[]},\"relatedActorRefs\":[],\"scene\":{\"worldClock\":\"2026-10-18T08:00:00+08:00\",\"locationId\":\"chongqing\"},\"settlement\":{\"entities\":{\"skipped\":[],\"accepted\":0},\"variables\":{\"skipped\":[],\"accepted\":1},\"world\":{\"skipped\":[],\"accepted\":0}}}],\"appliedCommands\":[{\"turnId\":\"initial-save-a\",\"commandId\":\"clock-0\",\"fingerprint\":\"{\\\"commandId\\\":\\\"clock-0\\\",\\\"evidence\\\":\\\"过了一分钟，林舟查阅了资料。\\\",\\\"type\\\":\\\"SetWorldClock\\\",\\\"worldClock\\\":\\\"2026-10-18T00:01:00.000Z\\\"}\"}]}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "workflowInspection",
+      "keyPath": null,
+      "autoIncrement": false,
+      "indexes": [],
+      "rows": []
+    }
+  ]
+}

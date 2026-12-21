@@ -27,7 +27,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px max(44px, var(--reading-margin, 20px)) 12px var(--reading-margin, 20px);
+  padding: 12px var(--reading-margin, 20px);
   scroll-padding-block: 12px;
   scrollbar-width: none;
 }
@@ -53,11 +53,31 @@
   color: var(--gold-hi);
 }
 .app-shell-game[data-immersive] .reader .chapter h2.chapter-heading::before { content: none; }
-.app-shell-game[data-immersive] .reading-exit {
-  position: absolute;
+.app-shell-game[data-immersive] .reading-controls {
+  position: relative;
   z-index: 2;
-  top: 8px;
-  right: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-inline: var(--reading-margin, 20px);
+  border-bottom: 1px solid var(--line);
+}
+.app-shell-game[data-immersive] .reading-controls .story-jump-trigger {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 .55rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--gold-hi);
+  font: .8rem var(--font-title);
+}
+.app-shell-game[data-immersive] .reading-controls .story-jump-trigger[aria-expanded="true"] {
+  background: var(--selected);
+}
+.app-shell-game[data-immersive] .reading-exit {
   height: 44px;
   width: 44px;
   padding: 0;

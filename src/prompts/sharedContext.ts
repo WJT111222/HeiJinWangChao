@@ -12,6 +12,7 @@ import { recallJournal } from '../domain/memories/recall';
 import type { RecallCues } from '../domain/memories/recall';
 import { talentContext } from './talentContext';
 import { openingCityContext } from '../domain/openingCity';
+import { openingTimeZone } from '../domain/openingTime';
 import { factionContext } from './factionContext';
 import { withVariableContext } from '../services/ai/variableContextDiagnostic';
 
@@ -41,7 +42,6 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   void system; // Only Story and the scene receive the private system block.
   void phone; // Stage-specific phone history is selected separately. Never send the raw queue.
   void npc;
-  void openingCityProfile; // 由 OPENING_CITY 统一提供，不在 SAVE_STATE 重复。
   void appliedCommands;
   void dormantNpcProfiles; // Persistence-only: not author context, knowledge, retrieval or summary input.
   void legacyBirthdayBaseline;
@@ -84,7 +84,11 @@ export function sharedContext(state: GameState, windowSize: number, query: strin
   // 冻结定义只进入 PROTAGONIST_TALENT。不要在存档、开局资料或文学预设角色卡中重复。
   const { customTalent, ...protagonist } = state.protagonist;
   snapshot.protagonist = protagonist;
-  const talent = talentContext(protagonist.talentId, cues.stage, customTalent), openingCity = openingCityContext(state);
+  // Pending international saves from before named clocks still carry their confirmed opening geography.
+  if (state.openingTimePending && openingCityProfile && 'geography' in openingCityProfile)
+    snapshot.timeZone = openingTimeZone(state);
+  const talent = talentContext(protagonist.talentId, cues.stage, customTalent);
+  const openingCity = openingCityContext(state, cues.stage === 'variables');
   const faction = factionContext(state, cues.stage);
   const householdPolicy = harem && cues.stage === 'world' && Object.values(harem.members).some(m => currentStanding(m) !== null) ? HAREM_WORLD_POLICY : undefined;
   const preference = haremGenderPreference(state);

@@ -11,7 +11,7 @@ const sizes = [
   { width: 1024, height: 520 }, { width: 390, height: 844 },
 ];
 
-test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, info) => {
+test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, hasTouch }, info) => {
   test.setTimeout(60000);
   const destination = info.outputPath('layout');
   await mkdir(destination, { recursive: true });
@@ -32,7 +32,9 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
     await repo.commitTurn({ draft: candidate, nextAction: '', useVariableStage: true, useWorldStage: true });
     repo.close();
   });
-  await page.goto('/#game/save-a'); await page.reload();
+  // seedNightSeal already opened the library. Enter through the actual
+  // desktop save card or mobile ticket without discarding the loaded app.
+  await openStoredSave(page);
   const reader = page.getByTestId('story-reader');
   await expect(reader).toBeVisible();
   await page.locator('.action-options button').first().click();
@@ -61,9 +63,43 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
     if (size.width > 900) {
       await expect(page.locator('.app-header')).toBeHidden();
       expect(measurements.at(-1)!.status.y).toBe(0);
+      await expect(page.locator('.bar-main .where .name')).toHaveText('重庆');
+      const labels = page.locator('.bar-main .where > span, .workflow-summary > strong, .workflow-summary .rail .lbl');
+      await expect(labels).toHaveCount(7);
+      expect(await labels.evaluateAll(items => items
+        .filter(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+        .map(el => el.textContent))).toEqual([]);
+      const phone = page.locator('.bar-main [data-phone-entry="desktop"]');
+      await expect(phone).toBeInViewport({ ratio: 1 });
+      expect(await phone.evaluate(el => {
+        const label = [...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('手机'))!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      })).toBe(1);
       const left = size.width >= 1200 ? Math.max(232, Math.min(280, size.width * .17)) : 220;
       const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-      const expected = Math.min(1120, size.width - left - Math.max(76, 5.4 * rootFontSize) - 56);
+      const column = size.width - left - Math.max(76, 5.4 * rootFontSize);
+      const margin = Math.max(28, (column - 1120) / 2);
+      const buttonSize = hasTouch ? 44 : 36;
+      const expected = column - 2 * margin;
+      const sidebar = page.getByRole('complementary', { name: '世界资料' });
+      const nav = sidebar.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      await expect(nav).toBeInViewport({ ratio: 1 });
+      await expect(nav.getByRole('button')).toHaveCount(3);
+      for (const control of await nav.getByRole('button').all()) {
+        const box = (await control.boundingBox())!;
+        expect(box.width).toBe(buttonSize);
+        expect(box.height).toBe(buttonSize);
+      }
+      const rail = (await nav.boundingBox())!;
+      const { story, composer } = measurements.at(-1)!;
+      expect(story.x).toBeCloseTo(left + margin, 0);
+      expect(rail.x - (story.x + story.width)).toBeGreaterThanOrEqual(4);
+      const dock = (await sidebar.boundingBox())!;
+      expect(rail.x).toBeGreaterThanOrEqual(dock.x);
+      expect(rail.x + rail.width).toBeLessThanOrEqual(dock.x + dock.width);
+      expect(composer.width).toBeCloseTo(expected, 0);
       expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
       expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);
       expect(Math.abs(measurements.at(-1)!.story.x - measurements.at(-1)!.composer.x)).toBeLessThan(2);
@@ -73,7 +109,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       expect(brand.x + brand.width).toBeLessThan(row.x);
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);
       const system = page.getByRole('navigation', { name: '系统操作' });
-      await expect(system.locator('button > span:last-child')).toHaveText(['设置', '返回首页']);
+      await expect(system.locator('button > span:last-child')).toHaveText(['浮生智能助手', '设置', '返回首页']);
+      await expect(system.getByRole('button', { name: '智能助手', exact: true })).toBeInViewport({ ratio: 1 });
       await system.getByRole('button', { name: '返回首页', exact: true }).scrollIntoViewIfNeeded();
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
       if (size.height === 520) await capture(`after-short-dock`);
@@ -91,10 +128,10 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
         await expect(options).toBeInViewport({ ratio: 1 });
       }
       await capture(`after-options-${size.width}x${size.height}`);
-      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
+      const alignments = await page.locator('.reader-heading, .story-entry, .action-options, .workflow, .composer-action-row').evaluateAll(elements => elements.map(el => ({ className: el.className, inComposer: !!el.closest('.composer'), x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
       for (const rect of alignments) {
         expect(Math.abs(rect.x - measurements.at(-1)!.story.x), rect.className).toBeLessThan(2);
-        expect(Math.abs(rect.width - measurements.at(-1)!.story.width), rect.className).toBeLessThan(2);
+        expect(Math.abs(rect.width - (rect.inComposer ? composer.width : story.width)), rect.className).toBeLessThan(2);
       }
       for (const bubble of await page.locator('.story-bubble').all()) {
         const box = (await bubble.boundingBox())!;
@@ -119,8 +156,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page }, 
       await expect(page.getByRole('button', { name: '打开游戏菜单' })).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.bar-city')).toBeHidden();
       const nav = page.getByRole('navigation', { name: '底部导航' });
-      await expect(nav.getByRole('button')).toHaveCount(5);
-      for (const name of ['故事', '人物', '世界资料', '手机', '设置'])
+      await expect(nav.getByRole('button')).toHaveCount(6);
+      for (const name of ['故事', '人物', '世界资料', '手机', '设置', '智能助手'])
         await expect(nav.getByRole('button', { name, exact: true })).toBeVisible();
       await nav.getByRole('button', { name: '世界资料', exact: true }).click();
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);

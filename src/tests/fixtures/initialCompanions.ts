@@ -12,7 +12,10 @@ export const authoredCompanions = [
 }));
 
 export function initialCompanionCreation(count: number) {
-  return { ...newCreation(), saveId: 'save-a', step: creationStep.companion, worldClock: gameTime, openingTimePending: undefined,
+  // Fixed, pre-local-time V2 fixture (also used for cities without a confirmed zone).
+  const form = newCreation();
+  delete form.clockMode;
+  return { ...form, saveId: 'save-a', step: creationStep.companion, worldClock: gameTime, openingTimePending: undefined,
     person: { name: '林舟', age: '31', gender: '女性', appearance: '', personality: '' },
     customProfession: '馆员', companions: authoredCompanions.slice(0, count) };
 }

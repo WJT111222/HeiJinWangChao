@@ -1,3 +1,7 @@
+import { ArrivalSchema, confirmedClock, confirmSceneZone } from './travelTime';
+import { worldCalendarClock } from './localTime';
+import { keepRecordedTimes } from './events/recordedTimes';
+import { appendHistory } from './history/recording';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
@@ -74,7 +78,7 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('SetEquipment'), equipment: EquipmentSchema }),
   z.strictObject({ ...base, type: z.literal('TransferItem'), itemId: IdSchema, from: ActorRefSchema.nullable(), to: ActorRefSchema }),
   z.strictObject({ ...base, type: z.literal('SetSceneDescription'), field: SceneDescriptionField, value: z.string() }),
-  z.strictObject({ ...base, type: z.literal('SetWorldClock'), worldClock: GameTimeSchema }),
+  z.strictObject({ ...base, type: z.literal('SetWorldClock'), worldClock: GameTimeSchema, arrival: ArrivalSchema.optional() }),
   z.strictObject({ ...base, type: z.literal('SaveEvent'), event: StoredWorldEventSchema }),
   z.strictObject({ ...base, type: z.literal('DeleteEvent'), eventId: IdSchema, expectedStatus: z.enum(['resolved','cancelled']), reason: TextSchema }),
   z.strictObject({ ...base, type: z.literal('RecordHistory'), entry: HistoryRecordSchema }),
@@ -173,7 +177,7 @@ function recordAssetChange(s: GameState, asset: ReturnType<typeof assetById>, tu
   let recordIndex = s.timeline.length;
   let id = `asset-${change}:${s.revision}:${recordIndex}`;
   while (occupied.has(id)) id = `asset-${change}:${s.revision}:${++recordIndex}`;
-  s.timeline.push({
+  appendHistory(s, {
     id, title: label + ' · ' + asset.name,
     summary: [reason, participantText, priorStatus ? (change === 'disposition' ? '处置前状态：' : '取回前状态：') + priorStatus : ''].filter(Boolean).join('。'),
     occurredAt: s.worldClock, recordedAt: s.worldClock, sourceTurnId: turnId,
@@ -417,7 +421,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
     case 'CreateNpc': {
       const npc = NpcSchema.parse(c.npc.kind === 'special'
         ? { ...c.npc, memories: [...c.npc.memories, ...(c.npc.longTermMemories ?? [])], longTermMemories: [] } : c.npc);
-      fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : s.worldClock);
+      fillBirthday(npc, `${s.saveId}:${npc.identityKey}`, pendingSceneClock ? undefined : worldCalendarClock(s.worldClock, s.timeZone));
       // 重要成年男性或女性特殊 NPC 可携带私密档案
       if (npc.kind === 'special' && npc.privateProfile) {
         const adult = npc.age === undefined || npc.age >= 18;
@@ -468,19 +472,20 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       s[c.field] = c.value;
       break;
     case 'SetWorldClock': {
-      const previousClock = s.worldClock;
-      requireData(Date.parse(c.worldClock) >= Date.parse(previousClock), 'TIME_REVERSED', '游戏时间不可倒退');
-      s.worldClock = c.worldClock;
-      refreshBirthday(s.protagonist, s.worldClock, previousClock);
-      for (const npc of Object.values(s.npc)) refreshBirthday(npc, s.worldClock, previousClock);
+      const previousClock = worldCalendarClock(s.worldClock, s.timeZone);
+      s.worldClock = confirmedClock(s, c.worldClock, c.arrival);
+      if (c.arrival) s.timeZone = c.arrival.timeZone;
+      refreshBirthday(s.protagonist, s.worldClock, previousClock, s);
+      for (const npc of Object.values(s.npc)) refreshBirthday(npc, s.worldClock, previousClock, s);
       break;
     }
     case 'SaveEvent': {
       const old = s.events[c.event.id];
-      if (!old) newEntity(s, c.event.id);
-      requireData(!old || !['resolved', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(c.event),
+      const event = keepRecordedTimes(old, c.event);
+      if (!old) newEntity(s, event.id);
+      requireData(!old || !['resolved', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(event),
         'TERMINAL_EVENT', '已结案或取消事件不能再次变更');
-      const previous = old?.protagonistEntry, entry = c.event.protagonistEntry;
+      const previous = old?.protagonistEntry, entry = event.protagonistEntry;
       const sameEntry = fingerprint(previous) === fingerprint(entry);
       requireData(previous?.status !== 'acknowledged' || sameEntry, 'EVENT_ENTRY', '已收悉的回执不可改写');
       if (entry?.status === 'acknowledged' && !sameEntry) {
@@ -490,20 +495,21 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
           && previous?.id === entry.id && (previous.status === 'pending' || previous.status === 'presented'),
           'EVENT_ENTRY', '收悉状态只能来自本轮合法 Story 回执');
       }
-      validateEventWrite(old,c.event);
-      s.events[c.event.id] = c.event; break;
+      validateEventWrite(old,event);
+      s.events[event.id] = event; break;
     }
     case 'DeleteEvent': deleteEvent(s,c.eventId,c.expectedStatus,turnId); break;
     case 'RecordHistory':
       newEntity(s, c.entry.id);
-      s.timeline.push({ ...c.entry, recordedAt: s.worldClock, sourceTurnId: turnId }); break;
+      appendHistory(s, { ...c.entry, recordedAt: s.worldClock, sourceTurnId: turnId }); break;
     case 'SaveTask': {
       requireData(c.task.dueAt || c.task.completionCondition?.trim(),'TASK_PLAN','任务新写入需要截止时间或完成条件');
       const old = s.tasks[c.task.id];
-      if (!old) newEntity(s, c.task.id);
-      requireData(!old || !['completed', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(c.task),
+      const task = keepRecordedTimes(old, c.task);
+      if (!old) newEntity(s, task.id);
+      requireData(!old || !['completed', 'cancelled'].includes(old.status) || fingerprint(old) === fingerprint(task),
         'TERMINAL_TASK', '已完成或取消任务不能再次变更');
-      s.tasks[c.task.id] = c.task; break;
+      s.tasks[task.id] = task; break;
     }
     case 'CreateOrganization':
       newEntity(s, c.organization.id);
@@ -664,6 +670,7 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
       }
     } else execute(command, undefined, undefined, sceneLocation);
   }
+  confirmSceneZone(state, current, scene);
   // 发货和任务时间以本回合有效现场为准，开放标记仍来自请求时的正式快照。
   scene.filter(isSystemCommand).forEach(c => execute(c, undefined, state));
   // Program-authored follow-ups see the already-applied scene. Keep the original
@@ -679,6 +686,8 @@ export function commitCommands(state: GameState, turnId: string, expectedRevisio
   sceneHooks?.after?.(current);
   if (fresh.length === 0) return current;
   const world = parsed.slice(commands.length).filter(c => ordinary.has(c));
+  requireData(!world.some(c => c.type === 'SetWorldClock' || c.type === 'UpdateProtagonist' && c.changes.locationId !== undefined),
+    'STAGE_PERMISSION', '场外阶段不能改写主角所在地和世界时钟');
   for (const command of world) if (playerMoneyCommandTypes.has(command.type))
     throw new CommandDataError(new DataError('STAGE_PERMISSION', '场外阶段不能结算主角资金'), parsed.indexOf(command), command.type);
   // 排期须看到场外提示词使用的现场状态。仍在本次私有投影内，后续命令照原顺序校验和记账。

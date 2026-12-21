@@ -1,0 +1,131 @@
+.fs-portrait {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: #181916;
+  isolation: isolate;
+}
+.fs-portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 16%;
+  z-index: -2;
+}
+.fs-portrait::before, .fs-portrait::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.fs-portrait::before {
+  z-index: -1;
+  background: linear-gradient(110deg, #0a0b0955, transparent 37%), linear-gradient(0deg, #100f0ba8, transparent 34%);
+}
+.fs-desktop .fs-portrait::after { inset: 18px; border: 1px solid #f4d6a759; }
+.fs-portrait figcaption {
+  position: absolute;
+  top: 38px;
+  left: 36px;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  writing-mode: vertical-rl;
+  color: #ffeac2;
+  letter-spacing: .45em;
+  font: 600 1rem/1 var(--font-title);
+  text-shadow: 0 1px 5px #100a05;
+}
+.fs-portrait figcaption::after { content: ''; width: 1px; height: 76px; background: linear-gradient(#ffdfab, transparent); }
+.fs-preface {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(20px, 4cqh, 46px);
+  padding-block: 20px;
+}
+.assistant-greeting .assistant-signature {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  font: 500 1rem/1.2 var(--font-title);
+  color: var(--fs-accent);
+  letter-spacing: .3em;
+}
+.assistant-signature::after { content: ''; height: 1px; width: 84px; background: linear-gradient(90deg, var(--gold), transparent); }
+.assistant-greeting h3 {
+  margin: 2.3cqh 0 1.8cqh;
+  color: var(--head);
+  font: 500 clamp(42px, 6.6cqh, 66px)/1.3 var(--font-title);
+  letter-spacing: .08em;
+}
+.assistant-greeting em { color: var(--fs-accent); font-style: inherit; }
+.assistant-greeting p { margin: 0; text-wrap: balance; color: #dcd7c7; font-size: 1.08rem; line-height: 1.95; }
+.assistant-greeting p span { white-space: nowrap; }
+.assistant-ideas { display: grid; }
+.modal.assistant-dialog .assistant-ideas button {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: clamp(46px,6.8cqh,66px);
+  padding: 0 8px;
+  background: none;
+  color: var(--head);
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  font-size: 1rem;
+  letter-spacing: .04em;
+  text-align: left;
+}
+.modal.assistant-dialog .assistant-ideas button:hover { background: var(--fs-wash); color: var(--fs-accent); }
+.assistant-ideas button > svg:first-child { width: 21px; color: var(--gold); }
+.assistant-ideas .fs-icon { margin-left: auto; color: var(--fs-accent); }
+@container assistant (max-height: 700px) {
+  .fs-preface { padding-block: 12px; gap: 16px; }
+  .fs-preface .assistant-greeting h3 { margin-block: 8px; }
+}
+
+/* In portrait, give all available space above the prompts to the illustration. */
+.fs-first-meeting {
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: minmax(225px,1fr) auto;
+}
+.fs-cover { display: flex; align-items: end; position: relative; isolation: isolate; }
+.fs-cover .fs-portrait { position: absolute; inset: 0; z-index: -1; }
+.fs-cover .fs-portrait img { object-position: 50% 14%; }
+.fs-cover .fs-portrait::before {
+  background: linear-gradient(0deg, var(--fs-ink) 0%, #111614c4 19%, transparent 57%),
+    radial-gradient(ellipse 80% 55% at 0% 87%, #0f130fed, transparent);
+}
+.fs-cover figcaption { display: none; }
+.fs-cover .assistant-greeting { margin: 0 24px 16px; text-shadow: 0 1px 6px #000; }
+.fs-cover .assistant-signature { gap: 6px; font-size: .83rem; }
+.fs-cover .fs-emblem { width: 21px; }
+.fs-cover h3 { margin: 7px 0; font-size: clamp(32px, 10cqw, 46px); }
+.fs-cover p { text-wrap: balance; max-width: 26em; color: #f0ecdf; font-size: .94rem; line-height: 1.65; }
+.fs-first-meeting .assistant-ideas { margin: 0 var(--fs-gutter); padding-bottom: 5px; }
+.modal.assistant-dialog .fs-first-meeting .assistant-ideas button {
+  min-height: clamp(42px, 6.2cqh, 54px);
+  padding-inline: 6px;
+  font-size: .94rem;
+}
+@container assistant (max-height: 700px) {
+  .fs-cover .assistant-signature { font-size: .74rem; }
+  .fs-cover h3 { margin-block: 3px; font-size: 28px; }
+  .fs-cover p { font-size: .85rem; }
+  .fs-cover .assistant-greeting { margin: 0 18px 10px; }
+}
+@container assistant (min-width: 550px) and (orientation: landscape) {
+  .fs-first-meeting { grid-template: minmax(150px,1fr) / 48% 1fr; }
+  .fs-first-meeting .assistant-ideas { align-self: center; }
+  .fs-cover .fs-portrait::before { background: linear-gradient(30deg, #0c100fee 6%, #0c100f78 40%, transparent 72%); }
+}
+
+@container assistant (max-height: 620px) {
+  .fs-cover .assistant-signature::after { display: none; }
+  .fs-cover .fs-portrait img { object-position: 50% 22%; }
+}
+@container assistant (max-height: 350px) and (orientation: landscape) {
+  .fs-cover .assistant-signature { display: none; }
+}

@@ -1,4 +1,5 @@
 import { storyPacing } from './storyPacing';
+import { pureLoveNpcModule, pureLoveNpcText } from './pureLoveText';
 import { adventureText } from './adventureText';
 import { commentEntry } from '../presets/meowssiah/config';
 import { isOracleId } from '../presets/meowssiah/versions';
@@ -10,13 +11,12 @@ import { deliveryContext, checkDeliveryBoundaries } from '../presets/nativeDeliv
 import { assemblePreset } from '../presets/messages';
 import { storyMaterials } from '../presets/storyMaterials';
 import { narrativeRange } from '../ui/settings/model';
-import { openingTimeSelection } from '../domain/openingTime';
 import { selectPromptModules } from './selection';
 import { projectPromptOrder } from './order';
 import type { PromptModule } from './manifest';
 import { readPromptResource } from './loader';
 import { promptOverride, promptOverrides } from './overrides';
-import { checkedInput, contextFor, contextMessage, worldWeekday } from './context';
+import { checkedInput, contextFor, contextMessage, promptTime } from './context';
 import type { ComposeInput } from './context';
 import { STABLE_CONTEXT_TAG } from './contextMessage';
 import type { AiMessage } from '../services/ai/protocols';
@@ -100,14 +100,13 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     throw new AiError('configuration');
   const context = withVariableContext(input.stage, 'context.turn', () => contextFor(input));
   if (input.stage === 'story' && !selection) Object.assign(context, storyPacing(input.state));
-  const clock =
-    typeof context.worldClock === 'string' ? context.worldClock : input.state.openingTimePending
-      ? input.stage === 'variables' || input.stage === 'world' ? openingTimeSelection(input.state, input.draft!, input.stage === 'variables' ? [] : undefined)?.endAt : undefined
-      : input.state.worldClock;
+  const current = promptTime(context.SAVE_STATE ?? {
+    worldClock: input.state.openingTimePending ? null : input.state.worldClock, timeZone: input.state.timeZone,
+  });
   const replacements: Record<string, string | number | undefined> = {
     playerName: input.state.protagonist.name,
-    worldClock: clock ?? '开局时间待确认（由本次正文按玩家设定或剧情确定）',
-    worldWeekday: clock ? worldWeekday(clock) : '待开局日期确定后由程序计算',
+    worldClock: current.worldClock ?? '开局时间待确认（由本次正文按玩家设定或剧情确定）',
+    worldWeekday: current.worldWeekday ?? '待开局日期确定后由程序计算',
     minNarrativeChars: input.settings.prompts.minNarrativeChars,
     maxNarrativeChars: narrativeRange(input.settings.prompts).max,
     immediateMemoryTurns: input.settings.memory.immediateWindowSize,
@@ -132,16 +131,9 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       : readPromptResource(module.id));
     let content = storyModuleText(module, original, Boolean(preset), saved !== undefined);
     if (content === undefined) continue;
-    if (input.state.relationshipMode === 'pureLove' &&
-        (module.id === 'variableGroups.npc_ordinary.init' || module.id === 'variableGroups.npc_ordinary.update')) {
-      // Replace only the two stock lines. Preserve any player edits around or between them.
+    if (input.state.relationshipMode === 'pureLove' && pureLoveNpcModule(module.id)) {
       const source = saved === undefined ? original : await readPromptResource(module.id);
-      const lines = source.split(/\r?\n/);
-      const membership = lines.find(line => line.startsWith('后宫专属事实'));
-      const children = lines.find(line => line.startsWith('女性成员可写 pregnancy') || line.startsWith('确认已有独立子女 NPC '));
-      if (membership) content = content.replaceAll(membership,
-        '存档私密设置 haremGenderPreference（仅女性 / 仅男性 / 都接受，缺省仅女性）决定重要成年角色能否新写 privateProfile，不符合则省略，不删除已有档案。');
-      if (children) content = content.replaceAll(children, '未成年人无成人私密档案。');
+      content = pureLoveNpcText(content, source);
     }
     if (saved === undefined && input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
     const templateHash = saved === undefined && content === original ? module.contentSha256 : await sha256Hex(content);
@@ -201,7 +193,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
   } else {
     const { stable, dynamic } = cacheFriendlyContext(material, {
       PROMPT_SETTINGS: promptSettings,
-      CURRENT_TIME: { worldClock: replacements.worldClock, worldWeekday: replacements.worldWeekday },
+      CURRENT_TIME: { ...current, worldClock: replacements.worldClock, worldWeekday: replacements.worldWeekday },
     });
     if (nativeDelivery && input.stage === 'story') {
       messages.push(...deliveryContext({ ...stable, ...dynamic }, input.draft));
@@ -253,6 +245,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     foundation,
     ...(talent && { talent }),
     official: input.worldview?.official,
+    edition: input.worldview?.edition,
     modules: useCacheOrder ? messageSources.flatMap(ids => ids.flatMap(id => recordsById.get(id) ?? [])) : records,
     ...(preset && assembled ? { preset: {
       id: preset.definition.id, version: preset.definition.version,

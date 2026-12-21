@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HistoryTimeSchema, historyBounds, historyTimeKey, historyTimeLabel } from '../domain/history/time';
+import { HistoryTimeSchema, historyBounds, historyTimeKey, historyTimeLabel, historyYear } from '../domain/history/time';
 import type { HistoryTime } from '../domain/history/time';
 import { historyProjection } from '../domain/history/projection';
 import { chronicle, historyEntry } from './fixtures/historyV2';
@@ -85,4 +85,59 @@ it('未知日期不混合不同事实，同一重大事实的双视角仍共享�
  const unrelated=entry('c',{precision:'unknown',text:'年代未详'});
  const slots=historyProjection([a,b,unrelated]).slots;
  expect(slots).toHaveLength(2);expect(slots[0].entries.map(e=>e.id)).toEqual(['a','b']);
+});
+
+it('精确纪事与普通史料按实际发生时刻排序，保留当地钟面、原偏移和重复小时', () => {
+  const times = [
+    ['fall-first', '2026-11-01T01:30:00-07:00', '2026年11月1日 01:30 UTC-07:00'],
+    ['fall-second', '2026-11-01T01:30:00-08:00', '2026年11月1日 01:30 UTC-08:00'],
+    ['beijing', '2026-12-20T14:00:00+08:00', '2026年12月20日 14:00 UTC+08:00'],
+    ['la', '2026-12-20T10:00:00-08:00', '2026年12月20日 10:00 UTC-08:00'],
+    ['year-end', '2026-12-31T23:59:59.975-08:00', '2026年12月31日 23:59:59.975 UTC-08:00'],
+  ];
+  const sources = times.map(([id, at]) => entry(id, { precision: 'instant', at })).reverse();
+  const records = times.map(([id, occurredAt]) => ({ ...historyEntry(id), chronicle: undefined, occurredAt })).reverse();
+  const before = structuredClone(sources);
+  const result = historyProjection(sources);
+  expect(result.slots.map(slot => slot.label)).toEqual(times.map(row => row[2]));
+  expect(result.slots.at(-1)?.year).toBe(2026);
+  expect(historyProjection(records).records.map(row => row.id)).toEqual(times.map(([id]) => id));
+  expect(sources).toEqual(before);
+});
+
+it('区间两端各用当时偏移，同一瞬间的不同表示仍同组', () => {
+  const time: HistoryTime = { precision: 'range',
+    from: { precision: 'instant', at: '2026-12-20T14:00:00+08:00' },
+    to: { precision: 'instant', at: '2026-12-20T10:00:00-08:00' } };
+  expect(historyTimeLabel(time)).toBe('2026年12月20日 14:00 UTC+08:00 — 2026年12月20日 10:00 UTC-08:00');
+  expect(historyTimeKey(time)).toBe(historyTimeKey({ ...time, to: { precision: 'instant', at: '2026-12-20T18:00:00Z' } }));
+});
+
+it('二期 Z 沿用旧日历的钟面、跨年筛选和模糊归档位置，同一瞬间的显式 UTC 仍用自身年份', () => {
+  const legacy = { precision: 'instant', at: '2021-12-31T16:30:00.125Z' } as const;
+  const utc = { precision: 'instant', at: '2021-12-31T16:30:00.125+00:00' } as const;
+  const range = { precision: 'range', from: { precision: 'year', year: 2021 }, to: legacy } as const;
+  const entries = [entry('a', legacy), entry('b', utc), entry('c', { precision: 'instant', at: '2022-01-01T00:30:00.125+08:00' }),
+    entry('range', range), entry('year', range.from), entry('day', { precision: 'day', date: '2022-01-01' })];
+  const before = structuredClone(entries);
+  const { slots } = historyProjection(entries);
+  expect(slots.map(slot => slot.entries.map(row => row.id))).toEqual([['year'], ['a', 'b', 'c'], ['range'], ['day']]);
+  expect(slots[1]).toMatchObject({ year: 2022, label: '2022年1月1日 00:30:00.125 UTC+08:00' });
+  expect(slots[2].label).toContain(slots[1].label);
+  expect(slots[2].year).toBe(2022);
+  expect(historyTimeLabel(utc)).toBe('2021年12月31日 16:30:00.125 UTC+00:00');
+  expect(historyYear(utc)).toBe(2021);
+  expect(historyTimeLabel({ precision: 'instant', at: '2026-10-18T00:00:00Z' })).toBe('2026年10月18日 08:00 UTC+08:00');
+  expect(entries).toEqual(before);
+});
+
+it.each([
+  ['2026-05-18T16:00:00Z', '2026年5月19日 00:00 UTC+08:00'],
+  ['2024-02-29T16:00:00Z', '2024年3月1日 00:00 UTC+08:00'],
+  ['1988-07-01T15:30:00Z', '1988年7月1日 23:30 UTC+08:00'],
+])('旧纪事 %s 按固定东八区展示日期，保留原始时刻键', (at, expected) => {
+  const point = { precision: 'instant', at } as const;
+  expect(historyProjection([entry('legacy', point)]).slots[0]).toMatchObject({
+    key: 'instant:' + Date.parse(at), label: expected, year: Number(expected.slice(0, 4)),
+  });
 });

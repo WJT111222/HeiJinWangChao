@@ -1,4 +1,5 @@
 import { requireData } from '../common';
+import { keepRecordedTimes } from '../events/recordedTimes';
 import type { GameState } from '../state';
 import type { StoredWorldTask, WorldTask } from '../events/schema';
 
@@ -12,8 +13,9 @@ const sameActor = (a: StoredWorldTask, b: WorldTask) => a.actorRef?.kind === b.a
 
 // 校验真实时间区间，而不是强迫接班等待下一回合。旧终态缺实际结束记录不猜补时间。
 export function validateTaskTransitions(before: GameState, after: GameState, changed: readonly WorldTask[]) {
-  for (const task of changed) {
-    const old = before.tasks[task.id];
+  for (const candidate of changed) {
+    const old = before.tasks[candidate.id];
+    const task = keepRecordedTimes(old, candidate);
     requireData(!old || (sameActor(old, task) && old.goal === task.goal && old.startAt === task.startAt
       && old.completionCondition === task.completionCondition), 'TASK_ACTOR', '历史任务身份与职责不能改派');
     if (task.handoff) {

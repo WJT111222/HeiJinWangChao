@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { singleTalent } from '../../domain/protagonist/customTalent';
-import { CompanionDraftSchema, CreationSchema, creationStep, maxInitialCompanions, newCompanionDraft, newCreation, validateCreation } from './model';
+import { CompanionDraftSchema, CreationSchema, creationStep, maxInitialCompanions, newCompanionDraft, newCreation, restoreCityDraft, validateCreation } from './model';
 import type { Creation } from './model';
 import { readDocument, writeDocument } from '../../services/local/documents';
 
 // Only editable creation data. Runtime identity and the opening clock never enter a pack.
 export const OpeningSettingsSchema = z.strictObject(CreationSchema.shape).omit({
   companionBrief: true, companions: true,
-  worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true, worldClock: true, openingTimePending: true, step: true,
+  cityDraft: true, manualCityDraft: true, internationalBeforeEdit: true, cityTimeZoneDraft: true,
+  worldviewConfirmed: true, cityConfirmed: true, pendingDifficulty: true, version: true, saveId: true,
+  worldClock: true, clockMode: true, openingTimePending: true, step: true,
 }).extend({ companions: z.array(CompanionDraftSchema.omit({ id: true })).max(maxInitialCompanions).optional() })
   .refine(singleTalent, '只能选择一种开局天赋');
 export const OpeningPackSchema = z.strictObject({
@@ -23,6 +25,11 @@ type PackStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 
 export function openingSettings(form: Creation) {
   const parsed = CreationSchema.parse(form);
   validateCreation(parsed);
+  // 官方卡片允许切回之前填写的自选城市。这个备用选择只属于草稿。
+  if (parsed.city !== 'custom') {
+    delete parsed.customCity;
+    delete parsed.cityIntro;
+  }
   const storedFields = Object.fromEntries(Object.keys(OpeningSettingsSchema.shape)
     .filter(key => key !== 'companions' && key in parsed).map(key => [key, parsed[key as keyof Creation]]));
   return OpeningSettingsSchema.parse({
@@ -37,7 +44,7 @@ export function applyOpeningPack(pack: OpeningPack): Creation {
     ...(companions ? { companions: companions.map(({ fields, brief, ...options }, index) =>
       ({ ...newCompanionDraft(fields, brief, index === 0), ...options })) } : {}) };
   openingSettings(form);
-  return form;
+  return restoreCityDraft(form);
 }
 
 // Each pack has its own record: a corrupt sibling cannot erase valid packs.

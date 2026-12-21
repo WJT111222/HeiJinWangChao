@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { game, npc, event, story } from './fixtures/game';
-import { createTurnDraft, rerollStory } from '../domain/drafts';
+import { createTurnDraft, rerollStory, TurnDraftSchema } from '../domain/drafts';
 import { GameStateSchema } from '../domain/state';
 import { parseTextVariables } from '../services/validation/aiOutputs';
 import { composePrompt } from '../prompts/composer';
@@ -26,10 +26,19 @@ function fixture() {
  const draft=rerollStory(initial,{...story,narrative:'两人在咖啡店交谈，讨论远方尚未解决的问题。'});
  GameStateSchema.parse(state);return {state,initial,draft};
 }
+// Variables are a validated scene candidate. The third projectTurn argument is reserved for World.
+function projectVariables({state,draft}: ReturnType<typeof fixture>, result: Awaited<ReturnType<typeof parseTextVariables>>) {
+ return projectTurn(state,TurnDraftSchema.parse({ ...draft,
+  entities: { validation: 'structural', candidateRevision: 1, requestRevision: draft.stageRequestRevisions.entities,
+    storyRevision: draft.storyRevision, contactedNpcIds: ['friend'], result: { commands: [], unresolved: [], rejectedSuggestions: [] } },
+  variables: { result, validation: 'validated', basedOnEntityRevision: 1, candidateRevision: 1,
+    requestRevision: draft.stageRequestRevisions.variables, storyRevision: draft.storyRevision },
+  stageStatus: { ...draft.stageStatus, entities: 'ready', variables: 'ready' } }));
+}
 it('无事件变化仍完整写入关系和记忆，时钟先应用；正式事件原样保留',async()=>{
  const a=fixture(),before=structuredClone(a.state),result=await parseTextVariables(envelope(body),a.state,a.draft);
  expect(result.commands.some(c=>c.type==='SaveEvent')).toBe(false);
- const next=projectTurn(a.state,a.draft,result.commands);
+ const next=projectVariables(a,result);
  expect(next.events).toEqual(before.events);expect(next.npc.friend).toMatchObject({affinity:32,lastInteractionAt:time,healthText:'稍感疲倦'});
  expect(next.npc.friend.memories[0]).toMatchObject({createdAtGameTime:time,sourceTurnIds:['current'],affectedEntityRefs:[{kind:'npc',id:'friend'}]});expect(a.state).toEqual(before);
 });
@@ -76,5 +85,5 @@ it('文本多命令候选保存→Commit→重载；失败保留Story和正式�
 it('Story明确enter后可在预计结束前真实结案，不改规划时间',async()=>{
  const a=fixture();a.draft.story!.variableGuide=[{group:'event',observedFact:'介入并完成本幕处理',eventNarration:{eventId:'remoteEvent',mode:'enter',at:time}}];
  const result=await parseTextVariables(envelope(body+'\nset events[remoteEvent].sceneState = '+JSON.stringify({status:'resolved',resolvedAt:time,outcome:'changed',resolutionText:'本幕处理结束'})),a.state,a.draft);
- const p=projectTurn(a.state,a.draft,result.commands);expect(p.events.remoteEvent.status).toBe('resolved');expect(p.events.remoteEvent.estimatedEndAt).toBe(a.state.events.remoteEvent.estimatedEndAt);
+ const p=projectVariables(a,result);expect(p.events.remoteEvent.status).toBe('resolved');expect(p.events.remoteEvent.estimatedEndAt).toBe(a.state.events.remoteEvent.estimatedEndAt);
 });

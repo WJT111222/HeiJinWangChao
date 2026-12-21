@@ -40,7 +40,7 @@ export const CurrencyRegistrySchema = z.record(CurrencyIdSchema, CurrencySchema)
 });
 export type CurrencyRegistry = z.infer<typeof CurrencyRegistrySchema>;
 
-function sameDefinition(a: Currency, b: Currency) {
+export function sameDefinition(a: Currency, b: Currency) {
   return a.id === b.id && a.name === b.name && a.symbol === b.symbol && a.precision === b.precision;
 }
 export function registerCurrency(currencies: CurrencyRegistry, input: Currency): CurrencyRegistry {

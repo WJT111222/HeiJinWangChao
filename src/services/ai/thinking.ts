@@ -36,13 +36,14 @@ export function deepseekToolThinking(model: string, messages: readonly Record<st
 export type ThinkingCapability = 'gemini-summary' | 'gemini-dynamic' | 'anthropic-adaptive' | 'anthropic-enabled' | 'none';
 type Route = Pick<Channel, 'id' | 'protocol' | 'baseUrl' | 'vertex'>;
 const advertised = new Map<string, ThinkingCapability>();
+const assistantCapabilities = new Map<string, ThinkingCapability>();
 const keyFor = (route: Route, model: string) => JSON.stringify([route.id, route.protocol, route.baseUrl, model.replace(/^models\//, '')]);
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.entries(value)) : {};
 
 // 只在已有、用户触发的免费Models查询中读取官方字段，不为能力探测另发请求。
 // 原生中转与官方端点同规则；服务器明确不支持时优先于型号契约。
-export function rememberThinkingCapability(route: Route, model: string, raw: unknown) {
+export function rememberThinkingCapability(route: Route, model: string, raw: unknown, assistantOnly = false) {
   const item = object(raw);
   let capability: ThinkingCapability | undefined;
   if (route.protocol === 'gemini' && typeof item.thinking === 'boolean') {
@@ -59,11 +60,14 @@ export function rememberThinkingCapability(route: Route, model: string, raw: unk
     }
   }
   if (capability !== undefined) {
-    if (advertised.size >= 500) advertised.delete(advertised.keys().next().value ?? '');
-    advertised.set(keyFor(route, model), capability);
+    // 用户查询的官方能力声明适用于两者。随后各自请求产生的兼容性拒绝只覆盖自己的记录。
+    for (const learned of assistantOnly ? [assistantCapabilities] : [advertised, assistantCapabilities]) {
+      if (learned.size >= 500) learned.delete(learned.keys().next().value ?? '');
+      learned.set(keyFor(route, model), capability);
+    }
   } // 缺省字段不撤销此前明确的能力声明/拒绝；仅新的明确声明可覆盖。
 }
-export function clearThinkingCapabilities() { advertised.clear(); }
+export function clearThinkingCapabilities() { advertised.clear(); assistantCapabilities.clear(); }
 function documentedThinking(protocol: Channel['protocol'], model: string): ThinkingCapability | undefined {
   const id = protocol === 'vertex' ? model.replace(/^(?:publishers\/google\/)?models\//, '') : model.replace(/^models\//, '');
   if (isGeminiCompatible(protocol)) {
@@ -81,9 +85,9 @@ function documentedThinking(protocol: Channel['protocol'], model: string): Think
   }
   return undefined;
 }
-export function thinkingCapability(route: Route, model: string) {
+export function thinkingCapability(route: Route, model: string, assistant = false) {
   const resource = route.protocol === 'vertex' ? vertexModelPath(model, route.vertex) : model;
-  return advertised.get(keyFor(route, model)) ?? documentedThinking(route.protocol, resource) ?? 'none';
+  return (assistant ? assistantCapabilities : advertised).get(keyFor(route, model)) ?? documentedThinking(route.protocol, resource) ?? 'none';
 }
 export function thinkingParameters(capability: ThinkingCapability, maxOutputTokens: number | undefined) {
   if (capability === 'gemini-summary') return { gemini: { includeThoughts: true } };
@@ -105,7 +109,8 @@ export function unsupportedThinkingParameter(raw: unknown) {
   // 仅识别API的明确未知参数错误，不解释供应商任意文本或游戏自然语言。
   return typeof error.message === 'string' && /Unknown name ["'](?:thinking|thinkingConfig)["']/.test(error.message);
 }
-export function blockThinkingCapability(route: Route, model: string) {
-  if (advertised.size >= 500) advertised.delete(advertised.keys().next().value ?? '');
-  advertised.set(keyFor(route, model), 'none');
+export function blockThinkingCapability(route: Route, model: string, assistant = false) {
+  const learned = assistant ? assistantCapabilities : advertised;
+  if (learned.size >= 500) learned.delete(learned.keys().next().value ?? '');
+  learned.set(keyFor(route, model), 'none');
 }

@@ -5,9 +5,11 @@ import type { PortableImages } from '../images/library';
 import { validatePendingChat } from '../../domain/phone';
 import { z } from 'zod';
 import { DataError } from '../../domain/common';
+import type { DomainCommand } from '../../domain/commands';
 import { TurnDraftSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
+import { officialEditionSchema, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { assertRelationshipCommands } from '../../domain/pureLove/validation';
 import { reconcilePendingPureLove } from '../../domain/pureLove/pending';
 import { parseTheaters } from '../../domain/theater/record';
@@ -19,11 +21,13 @@ import { migrateSave } from './migrations';
  * 含游戏进度、未结算草稿和独立小剧场；不含 AI 密钥、渠道配置、全局设置、提示词排序、撤回快照与提交回执。
  */
 export const backupFormat = 'heijin-backup';
-export const backupVersion = 8;
+export const backupVersion = 10;
 
 export interface BackupEntry {
   summary: { title: string; turnNumber: number; revision: number; schemaVersion: number; updatedAt: string };
   state: GameState;
+  /** Only the per-save selection travels. No library data, slot settings or live Story witness. */
+  officialEdition?: OfficialEdition;
   draft?: TurnDraft;
   theaters?: TheaterRecord[];
   /** Local export snapshot metadata. The portable backup omits it. */
@@ -35,7 +39,7 @@ export interface BackupEntry {
 }
 export interface BackupFile {
   format: typeof backupFormat;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | typeof backupVersion;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | typeof backupVersion;
   app: string;
   exportedAt: string;
   saves: BackupEntry[];
@@ -51,7 +55,7 @@ export type BackupChecksumStatus = 'valid' | 'mismatch' | 'unverified';
 
 /** 已读入并逐份校验后的备份条目；单份存档损坏不影响同文件的其他存档。 */
 export type ParsedBackupEntry =
-  | { ok: true; title: string; state: GameState; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; theaters?: TheaterRecord[]; inspection?: WorkflowInspection }
+  | { ok: true; title: string; state: GameState; officialEdition?: OfficialEdition; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; theaters?: TheaterRecord[]; inspection?: WorkflowInspection }
   | { ok: false; title: string; error: string; code: string };
 export interface ParsedBackup {
   app: string;
@@ -70,6 +74,7 @@ const EnvelopeSchema = z.object({
   saves: z.array(z.object({
     summary: z.object({ title: z.string() }).passthrough().optional(),
     state: z.unknown(),
+    officialEdition: z.unknown().optional(),
     draft: z.unknown().optional(),
     theaters: z.unknown().optional(),
     images: z.unknown().optional(),
@@ -133,6 +138,19 @@ export function compatibleDraft(state: GameState, raw: unknown, exportLocalRecov
   return { draft: state.relationshipMode === 'pureLove' ? reconcilePendingPureLove(state, parsed.data) : parsed.data };
 }
 
+// V21's strict reader would reject the save or skip a draft-only arrival. Use the
+// existing BACKUP_FUTURE path for these files, including cached stage candidates.
+function usesLocalTime({ state, draft }: BackupEntry) {
+  if (state.timeZone !== undefined || Object.values(state.locations).some(place => place.timeZone !== undefined)
+    || state.journal.some(entry => entry.scene?.timeZone !== undefined)) return true;
+  const localCommand = (command: DomainCommand) =>
+    command.type === 'SetWorldClock' && command.arrival !== undefined;
+  return [draft, draft?.inactiveCandidates].some(stages =>
+    stages?.entities?.result.commands.some(localCommand) || stages?.variables?.result.commands.some(localCommand)
+    || stages?.world?.result.worldCommands.some(localCommand) || stages?.world?.result.eventCommands.some(localCommand)
+    || stages?.world?.result.taskCommands.some(localCommand));
+}
+
 export async function serializeBackup(entries: readonly BackupEntry[], app: string, now = new Date()): Promise<string> {
   if (!entries.length || entries.length > maxBackupEntries)
     throw new DataError('BACKUP_TOO_LARGE', `单个备份文件最多容纳 ${maxBackupEntries} 份存档。请分别导出，原存档保持完整。`);
@@ -149,6 +167,7 @@ export async function serializeBackup(entries: readonly BackupEntry[], app: stri
   const needsCollectionFormat = entries.some(entry => entry.theaters !== undefined || entry.images ||
     entry.draft?.phonePending?.length || Object.values(entry.state.phone.threads).some(thread => thread.messages.some(message => message.source === 'chat')));
   const saves = entries.map(entry => ({ summary: entry.summary, state: stateForStorage(entry.state),
+    ...(entry.officialEdition !== undefined ? { officialEdition: officialEditionSchema.parse(entry.officialEdition) } : {}),
     ...(entry.images ? {images:entry.images} : {}),
     ...(entry.draft ? { draft: draftForStorage(entry.draft) } : {}),
     ...(entry.inspection ? { inspection: entry.inspection } : {}),
@@ -159,7 +178,8 @@ export async function serializeBackup(entries: readonly BackupEntry[], app: stri
   if (utf8ByteLength(serializedSaves, maxBackupBytes) > maxBackupBytes) throw exportTooLarge();
   const checksum = await sha256(serializedSaves);
   const file: BackupFile = {
-    format: backupFormat, version: hasMoments ? backupVersion : hasGroupsOrTopics ? 7 : needsCollectionFormat ? 6 : 1, app, exportedAt: now.toISOString(),
+    format: backupFormat, version: entries.some(usesLocalTime) ? backupVersion : saves.some(save => save.officialEdition) ? 9
+      : hasMoments ? 8 : hasGroupsOrTopics ? 7 : needsCollectionFormat ? 6 : 1, app, exportedAt: now.toISOString(),
     saves, ...(checksum ? { checksum } : {}),
   };
   const text = JSON.stringify(file);
@@ -194,7 +214,7 @@ export async function parseBackup(text: string, maxBytes = maxBackupBytes): Prom
   if (format.success && format.data.format === backupFormat && format.data.version > backupVersion)
     throw new DataError('BACKUP_FUTURE', '这份备份来自更新的游戏版本，请先更新游戏再导入；本机存档没有任何改动。');
   const envelope = EnvelopeSchema.safeParse(raw);
-  if (!envelope.success || ![1, 2, 3, 4, 5, 6, 7, backupVersion].includes(envelope.data.version))
+  if (!envelope.success || ![1, 2, 3, 4, 5, 6, 7, 8, 9, backupVersion].includes(envelope.data.version))
     throw new DataError('BACKUP_INVALID', '这不是黑金王朝的备份文件。请选择导出时得到的 .heijin.json 文件。');
   const { saves, checksum } = envelope.data;
   let checksumStatus: BackupChecksumStatus = 'unverified';
@@ -207,6 +227,7 @@ export async function parseBackup(text: string, maxBytes = maxBackupBytes): Prom
     const title = typeof save.summary?.title === 'string' ? save.summary.title.slice(0, 80) : '未命名存档';
     try {
       const state = migrateSave(save.state);
+      const officialEdition = envelope.data.version >= 9 ? officialEditionSchema.optional().parse(save.officialEdition) : undefined;
       const { draft, dropped } = compatibleDraft(state, save.draft);
       let theaters: TheaterRecord[] | undefined;
       if ((envelope.data.version >= 2 && envelope.data.version <= 5) || save.theaters !== undefined) {
@@ -220,7 +241,7 @@ export async function parseBackup(text: string, maxBytes = maxBackupBytes): Prom
       }
       const diagnostics = WorkflowInspectionSchema.safeParse(save.inspection);
       const inspection = diagnostics.success ? matchInspection(state, draft, diagnostics.data) : undefined;
-      return { ok: true, ...(inspection ? { inspection } : {}), ...(images?{images}:{}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
+      return { ok: true, ...(officialEdition ? { officialEdition } : {}), ...(inspection ? { inspection } : {}), ...(images?{images}:{}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
         ...(theaters ? { theaters } : {}) };
     } catch (error) {
       const code = error instanceof DataError ? error.code : 'CORRUPT_SAVE';

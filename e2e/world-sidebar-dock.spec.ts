@@ -15,12 +15,14 @@ test('电脑端世界资料栏：资料顺序，设置与返回首页固定在�
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 640 }, { width: 1024, height: 520 }]) {
     await page.setViewportSize(size);
     await expect(archive.locator('button > span:last-child')).toHaveText(order);
-    await expectSingleLineText(sidebar.locator('nav button > span:last-child'), 'button');
-    // 只滚动资料列表；两个系统按钮不随列表移动，不用滚动就能点到。
+    await expectSingleLineText(sidebar.locator(
+      'nav button > span:last-child:not(.assistant-entry-labels), nav .assistant-entry-labels > *',
+    ), 'button');
+    // 只滚动资料列表；三个系统按钮不随列表移动，不用滚动就能点到。
     const positions: number[] = [];
     for (const top of [0, 1e6]) {
       await archive.evaluate((el, value) => { el.scrollTop = value; }, top);
-      for (const name of ['设置', '返回首页']) await expect(system.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+      for (const name of ['智能助手', '设置', '返回首页']) await expect(system.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
       positions.push((await system.boundingBox())!.y);
     }
     expect(positions[1]).toBe(positions[0]);

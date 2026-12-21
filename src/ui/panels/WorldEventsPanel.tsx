@@ -8,7 +8,8 @@ import { dateTime } from './playerView';
 import type { PlayerView } from './playerView';
 import { eventArchive, eventFamily, eventImpactLabels, eventOutcomeLabels, eventStatusLabels } from './eventArchive';
 import type { ArchiveEvent } from './eventArchive';
-import { historyTimeLabel } from '../../domain/history/time';
+import { compareHistoryEntries } from '../../domain/history/projection';
+import { historyInstantLabel, historyTimeLabel } from '../../domain/history/time';
 
 export type Selection={id:string;origin:'active'|'other'|'legacy'|'unassigned';stageId?:string};
 function InitialScaleSummary({scale}: {scale: OpeningScale}) {
@@ -34,7 +35,7 @@ function EventFile({event,view,archive,onSelect,onOpenHistory,children,desktop=f
     return <span key={`${ref.kind}:${ref.id}:${i}`} className={`actor ${ref.kind==='protagonist'?'a-me':ref.kind==='organization'?'a-org':'a-npc'}`} data-kind={org?.kind}><i aria-hidden="true">{Array.from(actors?.[i]??'')[0]}</i>{actors?.[i]}</span>;
   });
   const locationField=<Detail label="地点">{d?.locationId?(!desktop&&links?.location&&view.locations.some(l=>l.id===d.locationId)?<button onClick={()=>links.location?.(d.locationId!)}>{view.locations.find(l=>l.id===d.locationId)!.name}</button>:view.locations.find(l=>l.id===d.locationId)?.name??d.locationId):'未记录'}</Detail>;
-  const history=view.timeline.filter(h=>h.eventId===event.id);
+  const history=view.timeline.filter(h=>h.eventId===event.id).sort(compareHistoryEntries);
   return <article className="event-file" aria-label={event.eventKind==='sub'?'阶段档案':'事件档案'}>
     {desktop ? <header className="ev-file-hd"><div className="row"><Outcome event={event} desktop/>{d?.impact&&<span className={`impact ${d.impact}`}>{eventImpactLabels[d.impact]}</span>}<span className="pill">{event.eventKind==='main'?'主事件':event.eventKind==='sub'?'阶段':'旧版独立事件'}</span></div>
       <h3 tabIndex={-1} data-file-heading>{event.title}</h3><span className={`case-stamp ${d?.outcome??event.status}`} aria-hidden="true">{eventStatusLabels[event.status]}<small>CASE · {event.id}</small></span></header>
@@ -60,7 +61,7 @@ function EventFile({event,view,archive,onSelect,onOpenHistory,children,desktop=f
     {d?.resultKnowledge&&<section className={desktop ? "event-knowledge sec" : "event-knowledge"} aria-label="成果分类"><h4>成果分类</h4><DesktopGroup desktop={desktop} className="know">{(['facts','reported','suspected'] as const).map(key=><div key={key} className={desktop ? `k-${key}` : undefined}><h5>{{facts:'已核实事实',reported:'转述（未核实）',suspected:'推测'}[key]}</h5>{d.resultKnowledge![key].length?<ul>{d.resultKnowledge![key].map((text,i)=><li key={i}><LongText text={text} label="成果"/></li>)}</ul>:<p className="muted">无记录</p>}</div>)}</DesktopGroup></section>}
     {!!raw.predecessorEventIds?.length&&<section className={desktop ? "sec" : undefined} aria-label="前序关联"><h4>正式前序</h4>{raw.predecessorEventIds.map(id=><button className={desktop ? "chip-btn" : undefined} key={id} disabled={!archive.records.has(id)} onClick={()=>onSelect(id)}>{archive.records.get(id)?.title??id}</button>)}</section>}
     {!!raw.linkedTaskIds.length&&<section className={desktop ? "sec" : undefined}><h4>关联任务</h4><ul>{raw.linkedTaskIds.map(id=><li key={id}>{view.tasks.find(t=>t.id===id)?.goal??id}</li>)}</ul></section>}
-    {!!history.length&&<section className={desktop ? "sec" : undefined} aria-label="相关历史"><h4>正式历史引用</h4>{history.map(h=><p className={desktop ? "hist-ref" : undefined} key={h.id}><span className="tag">{h.chronicle?'重大纪事':'史料记录'}</span> {h.title} · {h.chronicle?historyTimeLabel(h.chronicle.time):h.occurredAt?dateTime(h.occurredAt):h.occurredTimeText??'时间待考'}</p>)}{onOpenHistory&&<button className={desktop ? "chip-btn" : undefined} onClick={onOpenHistory}>前往历史时间轴</button>}</section>}
+    {!!history.length&&<section className={desktop ? "sec" : undefined} aria-label="相关历史"><h4>正式历史引用</h4>{history.map(h=><p className={desktop ? "hist-ref" : undefined} key={h.id}><span className="tag">{h.chronicle?'重大纪事':'史料记录'}</span> {h.title} · {h.chronicle?historyTimeLabel(h.chronicle.time):h.occurredAt?historyInstantLabel(h.occurredAt):h.occurredTimeText??'时间待考'}</p>)}{onOpenHistory&&<button className={desktop ? "chip-btn" : undefined} onClick={onOpenHistory}>前往历史时间轴</button>}</section>}
     {!desktop&&children}
     <details className={desktop ? "sec" : undefined}><summary>关联与来源</summary>{'blockers' in raw&&<><h4>叙事阻碍</h4><ul>{raw.blockers.map((t,i)=><li key={i}>{t}</li>)}</ul><h4>前置背景</h4><ul>{raw.prerequisites.map((t,i)=><li key={i}>{t}</li>)}</ul></>}<p>来源回合：{raw.sourceTurnIds.join('、')||'未记录'}</p></details>
     <WorldRecord title="完整技术记录" value={raw}/>

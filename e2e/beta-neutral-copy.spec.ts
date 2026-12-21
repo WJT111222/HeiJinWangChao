@@ -1,15 +1,18 @@
 import { creationStepNames } from './helpers/creation';
-import { test, expect } from '@playwright/test';
+import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import releaseNotice from '../announcements/current.json' with { type: 'json' };
+import release150 from '../announcements/current.json' with { type: 'json' };
+import release145 from '../announcements/history/1.4.5.json' with { type: 'json' };
 import { openWorkflow } from './helpers/gameLayout';
 import { addChannel, backToList, openAiSettings, settingsCategory } from './helpers/aiSettings';
 
-const cloud = JSON.stringify(releaseNotice);
+type NoticeOptions = { releaseNotice: typeof release150 };
+const test = base.extend<NoticeOptions>({ releaseNotice: [release150, { option: true }] });
 const approved = readFileSync(new URL('../src/tests/fixtures/disclaimer-v1.md', import.meta.url), 'utf8');
 const privacy = approved.split('### 四、个人信息与数据安全\n\n')[1].split('\n\n### 五、')[0].trim().split('\n\n');
 let posts = 0;
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, releaseNotice }) => {
+  const cloud = JSON.stringify(releaseNotice);
   posts = 0;
   await context.route('**/*', route => {
     if (route.request().method() === 'POST') { posts++; return route.abort('blockedbyclient'); }
@@ -18,14 +21,21 @@ test.beforeEach(async ({ context }) => {
   });
 });
 test.afterEach(() => expect(posts).toBe(0));
-async function mute(page: import('@playwright/test').Page) {
+async function mute(page: Page) {
   await page.addInitScript(() => {
     const now = new Date();
     localStorage.setItem('heijin.notices.hidden-on.v1', [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-'));
   });
 }
 
-test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', async ({ page }, info) => {
+for (const releaseNotice of [release150, release145]) {
+  test.describe(`V${releaseNotice.version}`, () => {
+    test.use({ releaseNotice });
+    test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', checkReleaseNotice);
+  });
+}
+
+async function checkReleaseNotice({ page, releaseNotice }: NoticeOptions & { page: Page }, info: TestInfo) {
   await page.goto('/');
   const dialog = page.getByRole('dialog', { name: '黑金王朝 · 游玩须知与免责声明', exact: true });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(7);
@@ -46,22 +56,39 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updateText).toHaveText(releaseNotice.updates);
-  await expect(updateText.first()).toContainText('【更新须知】旧存档仍按后宫模式继续，无需重新开局。想体验纯爱模式，请另开新档。');
   await expect(updateText.first()).toContainText('到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
   await expect(updateText.first()).toContainText('关闭旧标签页再打开新版');
-  await expect(updateText.filter({ hasText: '「情感模式」' })).toContainText('建档后不能切换');
-  await expect(updateText.filter({ hasText: '「指定为伴侣档案」' })).toContainText('开局关系');
-  await expect(updateText.filter({ hasText: '世界资料 → 伴侣' })).toContainText('历史档案');
-  await expect(updateText.filter({ hasText: '「共同记录」' })).toContainText('纪念物、约定、计划和子女资料');
-  await expect(updateText.filter({ hasText: '自动写日记' })).toContainText('手动生成日记');
-  await expect(updateText.filter({ hasText: '日记正文参考回合数' })).toContainText('设置 → 模型分配 → 伴侣日记');
-  await expect(updateText.filter({ hasText: '设置 → 变量管理 → 伴侣' })).toContainText('保存变量修改');
-  await expect(updateText.filter({ hasText: '设置 → 写作 → 私密设置' })).toContainText('不会移除已有成员');
-  await expect(updateText.filter({ hasText: '重要男性人物' })).toContainText('私密档案');
-  await expect(updateText.filter({ hasText: '女性后宫成员和女性伴侣可记录妊娠' })).toContainText('子女仍按实际剧情登记');
-  await expect(updateText.filter({ hasText: '文学预设' })).toContainText('自由编辑词条');
-  await expect(updateText.filter({ hasText: 'Google Vertex AI' })).toContainText('Express 模式');
-  await expect(updateText.filter({ hasText: 'V1.4.2 无法再打开升级后的库' })).toContainText('另一个空白浏览器配置');
+  if (releaseNotice.version === '1.4.5') {
+    await expect(updateText.first()).toContainText('【更新须知】旧存档仍按后宫模式继续，无需重新开局。想体验纯爱模式，请另开新档。');
+    await expect(updateText.filter({ hasText: '「情感模式」' })).toContainText('建档后不能切换');
+    await expect(updateText.filter({ hasText: '「指定为伴侣档案」' })).toContainText('开局关系');
+    await expect(updateText.filter({ hasText: '世界资料 → 伴侣' })).toContainText('历史档案');
+    await expect(updateText.filter({ hasText: '「共同记录」' })).toContainText('纪念物、约定、计划和子女资料');
+    await expect(updateText.filter({ hasText: '自动写日记' })).toContainText('手动生成日记');
+    await expect(updateText.filter({ hasText: '日记正文参考回合数' })).toContainText('设置 → 模型分配 → 伴侣日记');
+    await expect(updateText.filter({ hasText: '设置 → 变量管理 → 伴侣' })).toContainText('保存变量修改');
+    await expect(updateText.filter({ hasText: '设置 → 写作 → 私密设置' })).toContainText('不会移除已有成员');
+    await expect(updateText.filter({ hasText: '重要男性人物' })).toContainText('私密档案');
+    await expect(updateText.filter({ hasText: '女性后宫成员和女性伴侣可记录妊娠' })).toContainText('子女仍按实际剧情登记');
+    await expect(updateText.filter({ hasText: '文学预设' })).toContainText('自由编辑词条');
+    await expect(updateText.filter({ hasText: 'Google Vertex AI' })).toContainText('Express 模式');
+    await expect(updateText.filter({ hasText: 'V1.4.2 无法再打开升级后的库' })).toContainText('另一个空白浏览器配置');
+  } else {
+    await expect(updateText.first()).toContainText('【更新须知】V1.4.5 的有效存档可以继续游玩。');
+    await expect(updateText.first()).toContainText('自定义世界书、天赋模板、预设和设置请另存。');
+    await expect(updateText.filter({ hasText: '在首页或游戏里点开「浮生」' })).toContainText('展开来源');
+    await expect(updateText.filter({ hasText: '讨论中的假设不会写进剧情' })).toContainText('已归档的伴侣日记');
+    await expect(updateText.filter({ hasText: '请查看操作回执' })).toContainText('停止任务不会撤销已经完成的修改');
+    await expect(updateText.filter({ hasText: '创建一位自定义助手' })).toContainText('切换时不会沿用上一位的任务授权');
+    await expect(updateText.filter({ hasText: '「API 设置」' })).toContainText('助手配置和会话仅保存在本机当前浏览器，游戏存档导出不包含这些内容。');
+    await expect(updateText.filter({ hasText: '「中国开局」或「国际开局」' })).toContainText('手动填写地点、时区和介绍');
+    await expect(updateText.filter({ hasText: '中国开局默认沿用 V2.0，国际开局默认采用 V3.0 全球篇' })).toContainText('跨国旅行不会自动换书');
+    await expect(updateText.filter({ hasText: '夏令时规则' })).toContainText('没有时区资料的中国旧档仍按东八区生活');
+    await expect(updateText.filter({ hasText: '旧档里原有的人民币金额不变' })).toContainText('查看折合估值不会兑换余额');
+    await expect(updateText.filter({ hasText: '存档内容由 V16 升至 V17，主存档库由 18 升至 22' })).toContainText('V1.4.5 无法再打开升级后的库');
+    await expect(updateText.filter({ hasText: '另一个空白浏览器配置' })).toContainText('导入升级前的备份');
+    await expect(updateText.last()).toContainText('不使用助手，正常回合不会增加助手请求。');
+  }
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
   const lastUpdate = notice.getByText(/^【API 消耗说明】/);
@@ -71,7 +98,9 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   await expect(message).toHaveClass('notice-message');
   await expect(message).toHaveText(releaseNotice.message);
   await expect(message).toContainText('王朝未央，来日方长。');
-  expect(await message.textContent()).toMatch(/平静。\n\n王朝未央，来日方长。$/u);
+  expect(await message.textContent()).toMatch(releaseNotice.version === '1.4.5'
+    ? /平静。\n\n王朝未央，来日方长。$/u
+    : /窗外，去往另一座城的车也快开了。\n\n王朝未央，来日方长。$/u);
   await expect(message).toHaveCSS('white-space', 'pre-line');
   await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
   if (info.project.name === 'mobile') {
@@ -81,7 +110,7 @@ test('七章须知与云端公告保留完整隐私提醒、正式版更新及�
   } else await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
-});
+}
 
 test('六站创角与模型设置：中性费用提示、技术字段及密钥安全仍完整', async ({ page }, info) => {
   await mute(page); await page.goto('/');

@@ -1,6 +1,8 @@
 // 电脑端（≥901px）创角六步的展示组件。只读取 Creation 草稿，不写入任何新字段。
 import { creationCityName, creationCompanions, creationStep, professionProfile } from './model';
 import type { Creation } from './model';
+import { creationScope } from './cityDraft';
+import { compactCityLabel } from '../home/cityVisual';
 import { creationCityVisual } from './CityChoice';
 import { selectedTalent } from '../../domain/protagonist/customTalent';
 
@@ -24,12 +26,15 @@ export function creationTint(form: Creation) {
 export function CreationDossier({ form, busy }: { form: Creation; busy: boolean }) {
   const profile = professionProfile(form), talent = selectedTalent(form);
   const meta = creationCityVisual(form), cityOn = form.step >= creationStep.city;
+  const countryCode = creationScope(form) === 'china' ? 'CN'
+    : form.customCity && 'geography' in form.customCity ? form.customCity.geography.country.code : '—';
+  const cityCode = meta.key === 'custom' ? countryCode : meta.key.toUpperCase();
   const companions = creationCompanions(form);
   const text = (value: string, pending = '（待填）') => value.trim() ? <dd>{value}</dd> : <dd className="pending">{pending}</dd>;
   const para = (value: string, pending = '（待填）') => <p className={`dz-text${value.trim() ? '' : ' pending'}`}>{value.trim() || pending}</p>;
   return <aside className="creation-dossier" data-tone="paper" data-paper-palette="" aria-hidden="true">
     <div className="dz-band"><b>人物档案</b><small>黑金王朝 · 立档处</small>
-      <span className="dz-no">No. {form.saveId.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase() || '0000'}-{cityOn ? (meta.key === 'custom' ? 'CN' : meta.key.toUpperCase()) : '—'}</span></div>
+      <span className="dz-no">No. {form.saveId.replace(/[^0-9a-z]/gi, '').slice(-4).toUpperCase() || '0000'}-{cityOn ? cityCode : '—'}</span></div>
     <div className="dz-body">
       <div className="dz-top">
         <div className={`dz-photo${form.person.name.trim() ? '' : ' empty'}`}>{[...form.person.name.trim()][0] ?? '人'}
@@ -39,7 +44,7 @@ export function CreationDossier({ form, busy }: { form: Creation; busy: boolean 
           <div><dt>年龄</dt>{text(form.person.age ? `${form.person.age} 岁` : '')}</div>
           <div><dt>性别</dt>{text(form.person.gender)}</div>
           <div><dt>职业</dt>{text(profile.name)}</div>
-          <div><dt>起点城市</dt>{text(cityOn ? creationCityName(form) : '')}</div>
+          <div data-long-city={cityOn && meta.key === 'custom' ? compactCityLabel(form.customCity) : undefined}><dt>起点城市</dt>{text(cityOn ? creationCityName(form) : '')}</div>
         </dl>
       </div>
       <h3 className="dz-sec">外貌</h3>{para(form.person.appearance)}

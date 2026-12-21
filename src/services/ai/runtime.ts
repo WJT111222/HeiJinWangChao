@@ -13,7 +13,7 @@ import { storyTriggerInput } from '../worldbook/storyWorldbook';
 import { loadMainWorldview, missingWorldview } from '../worldbook/mainWorldview';
 import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
-import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest } from '../../presets/tavern/hostState';
+import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest, type StoryContext } from '../../presets/tavern/hostState';
 import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import corridor from '../../presets/corridor/manifest.json';
 import { corridorTool } from '../../presets/corridor/config';
@@ -29,6 +29,7 @@ import type { LegacyContinuationConsent } from '../../workflows/legacyContinuati
 import type { StoryWriting } from '../../domain/storyWriting';
 import { storyStreamLimits } from '../../ui/settings/model';
 import { DataError } from '../../domain/common';
+import { openingTimeZone } from '../../domain/openingTime';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { withoutCurrentDecisionGuides } from '../../domain/events/decisionEntries';
 import { presentPendingDecisions, validateStoryEventInteractions } from '../../domain/events/interactions';
@@ -58,7 +59,7 @@ import type { StoryFailureText } from '../../domain/storyContinuation';
 import { normalTextFinish, splitLeadingThink } from './compat';
 
 /** 正文续写：已写出的截断原文（已隐藏凭证）。只用于正文阶段。 */
-export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
+export interface StageRequestOptions extends Omit<RequestOptions, 'tavernType' | 'playerWorldbook'> { saveInstance?: string | null; candidateFailure?: unknown; allowClockRepair?: boolean; frozenStoryChannel?: RequestSnapshot; presetSelection?: AssistantSelection; continuation?: { partial: string; consent?: LegacyContinuationConsent } }
 /**
  * 正文请求失败时收到的内容（去掉前导 <think> 推理；续写时为与已写部分拼接后的全文），供上层保存为可续写的截断正文。
  * 以失败对象为键，不进入错误消息或诊断展示。
@@ -158,7 +159,7 @@ async function runStageRequestUnchecked(input: ComposeInput & { stage: AiStage }
 async function executePrepared(captured: ComposeInput & { stage: AiStage }, snapshot: RequestSnapshot,
   presetSelection: AssistantSelection | undefined, type: GenerationType, config: AiConfig, vault: CredentialVault,
   stageOptions: StageRequestOptions, requestedContinuation: StageRequestOptions['continuation'], client: AiClient, generation: number, writing?: StoryWriting, prepared?: () => void) {
-  const { allowClockRepair = true, candidateFailure, ...options } = stageOptions;
+  const { allowClockRepair = true, candidateFailure, saveInstance, ...options } = stageOptions;
   const prompt = captured.stage === 'variables'
     ? await composeTextVariablesPrompt({ ...captured, stage: 'variables', cotAllowed: snapshot.useCot })
     : await composePrompt({ ...captured, cotAllowed: snapshot.useCot }, presetSelection);
@@ -179,7 +180,12 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   const merged = (text: string) => continuation ? mergeContinuation(continuation.partial, text) : text;
   if (options.signal?.aborted) throw new AiError('cancelled');
   const secrets = [...new Set([...diagnosticSecrets(snapshot), ...channelCredentials(config, vault)])];
-  const responseId = stageResponses.begin({ saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
+  const stream = options.stream ?? captured.stage === 'story';
+  const timeoutSeconds = options.timeoutSeconds ?? captured.settings.runtime.timeoutSeconds;
+  const basis = captured.draft && saveInstance !== undefined ? {
+    instance: saveInstance, createdAt: captured.state.createdAt, turnId: captured.draft.turnId, stream, timeoutSeconds, writing,
+  } : undefined;
+  const responseId = stageResponses.begin({ basis, saveId: captured.state.saveId, turnId: captured.draft?.turnId, stage: captured.stage, storyRevision: captured.draft?.storyRevision, protocol: snapshot.channel.protocol, baseSaveRevision: captured.state.revision,
     draftRevision: captured.draft?.draftRevision, executionRevision: captured.draft?.executionRevision,
     stageRequestRevision: captured.stage === 'story' ? undefined : captured.draft?.stageRequestRevisions[captured.stage],
     ...(captured.stage === 'world' ? { model: publishDiagnosticModel(snapshot.model, undefined, secrets) } : {}),
@@ -289,22 +295,21 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     },
     inspection: {
       kind: 'stage',
-      responseId,
+      basis, responseId,
       mode: captured.mode,
       saveId: captured.state.saveId,
       revision: captured.state.revision,
       storyRevision: captured.draft?.storyRevision,
       modules: prompt.modules,
     },
-    timeoutSeconds: options.timeoutSeconds ?? captured.settings.runtime.timeoutSeconds,
-    stream: options.stream ?? captured.stage === 'story',
+    timeoutSeconds, stream,
   }).catch(error => {
     const interrupted = error instanceof AiError && interruptedStoryResponse.get(error);
     if (!interrupted || writing?.source !== 'native') throw error;
     if (options.signal?.aborted) throw new AiError('cancelled');
     try {
       recoveredStory = parseStoryEnvelope(interrupted.response.text, captured.mode, captured.settings, writing.min,
-        false, captured.state.openingTimePending, false, secrets, true);
+        false, captured.state.openingTimePending, false, secrets, true, openingTimeZone(captured.state));
     } catch {
       // Keep the original failure and its continuation path when any received
       // block is incomplete or the normal Story parser cannot use it.
@@ -359,7 +364,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const completeTransport = incomplete ? false : finishReason === 'stop' && terminalEvidence === 'done' ? true : undefined;
     try {
       return parseStoryEnvelope(responseText, captured.mode, captured.settings, writing?.source === 'native' ? writing.min : null,
-        completeTransport, captured.state.openingTimePending, normalFinish, secrets);
+        completeTransport, captured.state.openingTimePending, normalFinish, secrets, false, openingTimeZone(captured.state));
     }
     catch (error) {
       // Genuine missing tail/body retains the established partial/continuation path.
@@ -397,7 +402,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   }
   const scene = captured.stage === 'variables' ? await parseSceneWithClockRepair(candidateText, {
     state: captured.state, draft: captured.draft!, settings: captured.settings, snapshot, client, secrets,
-    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, jsonRepair }) : undefined;
+    signal: options.signal, budgetAvailable: allowClockRepair, generation, originalResponseId: responseId, basis, jsonRepair }) : undefined;
   const result = story ?? scene?.result ?? (captured.stage === 'entities'
     ? await parsePartialEntities(candidateText, captured.state, captured.draft!, jsonRepair)
     : await parsePartialWorld(candidateText, captured.state, captured.draft!, captured.settings.phone?.momentsEnabled !== false, {
@@ -541,11 +546,11 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
 }
 
 /** Run the same preset composer and preview events without a channel, transport or repository write. */
-export async function previewTavernStory(input: ComposeInput & { stage: 'story' }, type: GenerationType = 'normal') {
+export async function previewTavernStory({ readEdition, ...input }: StoryContext, type: GenerationType = 'normal') {
   const selected = captureAssistantPreferences();
   if (!selected) throw new AiError('configuration');
   const captured = checkedInput(input);
-  captured.worldview = await loadMainWorldview();
+  captured.worldview ??= await loadMainWorldview(await readEdition?.());
   const { previewStoryMessages } = await import('../../prompts/preview');
   return previewStoryMessages(captured, await composePrompt(captured, selected), type, !usesSpreset(selected));
 }

@@ -38,7 +38,8 @@ import type { KnownChild } from '../../domain/pureLove/playerEdits';
 import { preparePlayerVariableSave, variableRecord } from '../../domain/playerVariables';
 import { currentSaveVersion, GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
-import { normalizeOpeningCity } from '../../domain/openingCity';
+import { normalizeOpeningCity, openingCityScope } from '../../domain/openingCity';
+import { officialEditionSchema, openingEdition, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { TurnDraftSchema, validateDraftUpdate, createTurnDraft, rerollStory } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { LegacyNotificationSelection } from '../../domain/events/legacyNotification';
@@ -86,7 +87,11 @@ import type { LocalSnapshot } from './snapshotComparison';
 // This boundary needs no new store or record rewrite. The save document remains at schemaVersion 16.
 // V18 closes earlier strict readers before a diary job or preference is persisted.
 // V19 excludes V16-save writers before the first V17 monetary snapshot is saved.
-export const saveDatabaseVersion = 19;
+// V20 closes older strict readers before international city snapshots can be written.
+// V21 excludes V20's strict saveControls reader before storing an edition. No rows are rewritten.
+// V22 closes V21 clients before saves, locations, scenes or drafts carry local time data.
+// The upgrade does not reinterpret historical offsets or rewrite any records.
+export const saveDatabaseVersion = 22;
 const workflowTimelineStores = [...timelineStores, workflowInspectionStore];
 
 declare const confirmationBrand: unique symbol;
@@ -100,8 +105,8 @@ export interface BackupImportConfirmation { readonly [confirmationBrand]: true }
  * 导入前与本机的比较结果（UI 合约）。
  * - new：本机没有该 saveId 的存档记录。
  * - same：正式存档完全相同（整份数据逐项比较，含记忆、NPC 管理等不推进回合版本的内容），
- *   且未结算草稿及备份中明确提供的小剧场也相同。导入只会清掉本机撤回与提交回执，UI 应显示「已是最新」。
- * - overwrite：本机存档可读取，正式存档、草稿或小剧场有差异。
+ *   且官方世界书版本、未结算草稿及备份中明确提供的附属数据也相同。UI 应显示「已是最新」。
+ * - overwrite：本机存档可读取，正式存档、官方版本、草稿或附属数据有差异。
  * - overwrite-unreadable：本机同 ID 记录存在但无法读取。
  * - overwrite-orphaned：本机没有正式存档，但留有同 ID 的草稿、回执、撤回或控制记录；导入会清除它们，
  *   因此同样需要明确覆盖，不能当作新建。
@@ -111,16 +116,17 @@ export interface BackupImportConfirmation { readonly [confirmationBrand]: true }
 export type BackupComparison =
   | { kind: 'new'; confirmation: BackupImportConfirmation }
   | { kind: 'same'; local: BackupEntry['summary']; confirmation: BackupImportConfirmation }
-  | { kind: 'overwrite'; local: BackupEntry['summary']; differences: { state: boolean; draft: boolean; images?: boolean; theaters?: boolean; inspection?: boolean }; confirmation: BackupImportConfirmation }
+  | { kind: 'overwrite'; local: BackupEntry['summary']; differences: { state: boolean; draft: boolean; images?: boolean; theaters?: boolean; inspection?: boolean; officialEdition?: boolean }; confirmation: BackupImportConfirmation }
   | { kind: 'overwrite-unreadable'; confirmation: BackupImportConfirmation }
   | { kind: 'overwrite-orphaned'; records: { drafts: number; turnReceipts: number; turnUndo: number; saveControls: number }; confirmation: BackupImportConfirmation };
 
 const confirmations = new WeakMap<BackupImportConfirmation, { repository: SaveRepository; saveId: string; incoming: string; images?: PortableImages; snapshot: LocalSnapshot }>();
 const emptySnapshot = (snapshot: LocalSnapshot) => snapshotStores.every((name) => snapshot[name].length === 0);
 /** 备份条目的确定性内容指纹：规范化后的正式存档与兼容草稿（同步计算，可在事务外比较）。 */
-const incomingFingerprint = (state: GameState, draft: TurnDraft | undefined, theaters: TheaterRecord[] | undefined, inspection: WorkflowInspection) =>
-  fingerprint({ state, draft: draft ?? null, theaters: theaters ?? null, inspection });
-type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'inspection'>;
+const incomingFingerprint = (state: GameState, draft: TurnDraft | undefined, theaters: TheaterRecord[] | undefined, inspection: WorkflowInspection,
+  officialEdition: OfficialEdition | undefined) =>
+  fingerprint({ state, draft: draft ?? null, theaters: theaters ?? null, inspection, officialEdition });
+type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'inspection' | 'officialEdition'>;
 const replacedMessage = '这份存档已被替换（例如在其他标签导入了备份），本次没有修改。请刷新后重新操作。';
 
 const ReceiptSchema = z.strictObject({
@@ -137,7 +143,16 @@ export interface TurnCommitResult {
   diarySkipped?: true;
 }
 export interface TurnUndoResult extends TurnCommitResult { input: string }
-export interface TurnUndoRequest { saveId: string; expectedRevision: number; expectedDraft?: TurnDraft; operationId: string; chatChoice?: 'keep'|'discard' }
+export interface TurnUndoRequest {
+  saveId: string;
+  expectedRevision: number;
+  expectedDraft?: TurnDraft;
+  operationId: string;
+  chatChoice?: 'keep' | 'discard';
+  expectedInstance?: string | null;
+  expectedManagementRevision?: number;
+  signal?: AbortSignal;
+}
 
 
 function readState(raw: unknown, saveId: string): GameState {
@@ -196,6 +211,12 @@ async function readSnapshot(tx: IDBTransaction, key: IDBValidKey): Promise<Local
 async function storedInstance(tx: IDBTransaction, key: IDBValidKey): Promise<string | null> {
   const id = ((await request(tx.objectStore('saveControls').get(key))) as { instanceId?: unknown } | null | undefined)?.instanceId;
   return typeof id === 'string' ? id : null;
+}
+
+// Listing and portable backups must not require a healthy undo index or a live Story witness.
+function storedEdition(raw: unknown): OfficialEdition | undefined {
+  const edition = (raw as { officialEdition?: unknown } | null)?.officialEdition;
+  return edition === undefined ? undefined : officialEditionSchema.safeParse(edition).data;
 }
 
 async function deleteRecords(tx: IDBTransaction, key: IDBValidKey): Promise<void> {
@@ -381,9 +402,10 @@ export class SaveRepository {
       if (resume && (!control?.storyOrigin || control.storyOrigin.owner !== this.database.name || control.storyOrigin.instance !== instance || control.storyOrigin.sourceHash !== hash))
         throw missingWorldview();
       if (!control) { control = newSaveControl(draft.saveId); await writeControl(tx, control); }
-      return { saveId:draft.saveId, instance, epoch:control.epoch, origin:control.storyOrigin };
+      return { saveId:draft.saveId, instance, epoch:control.epoch, origin:control.storyOrigin, edition:control.officialEdition };
     });
-    const { origin, ...identity } = scope;
+    // A preference change affects fresh captures only. It never invalidates a bound Story or retry.
+    const { origin, edition, ...identity } = scope;
     const owner = this.database.name;
     const basis = { ...identity, owner, turnId: draft.turnId, baseRevision: draft.baseSaveRevision,
       draftRevision: draft.draftRevision, storyRevision: draft.storyRevision };
@@ -404,7 +426,7 @@ export class SaveRepository {
     }
     const generation = crypto.randomUUID();
     const worldview = await withWorldbookLibrary(lib =>
-      lib.captureWorldview(draft.saveId, owner, generation, origin?.generation));
+      lib.captureWorldview(draft.saveId, owner, generation, origin?.generation, edition ?? 'v2'));
     const issued = Object.freeze({ ...basis, generation, worldview, worldviewHash: await worldviewDigest(worldview) });
     if (draft.stageStatus.story === 'ready' && draft.story) this.pendingWorldviews.set(issued, fingerprint(draft));
     return issued;
@@ -423,9 +445,9 @@ export class SaveRepository {
     IdSchema.parse(saveId);
     return transaction(this.database, ['saves','drafts','saveControls'], 'readwrite', async tx => {
       const snapshot = await variableSnapshot(tx, saveId);
-      // Before the first turn, toggling automatic writing can initialize the
-      // control record. Capture that initial epoch now, never waive its check.
-      if (snapshot.state.pureLove && !snapshot.epoch) {
+      // Before Story, switching editions or toggling diary writing may initialize
+      // the control record. Capture its epoch now and keep the full CAS check.
+      if (!snapshot.epoch) {
         const control = newSaveControl(saveId);
         await writeControl(tx, control);
         snapshot.epoch = control.epoch;
@@ -434,7 +456,7 @@ export class SaveRepository {
     });
   }
 
-  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild): Promise<VariableSnapshot> {
+  async savePlayerVariables(expected: VariableSnapshot, edited: unknown, known?: KnownChild, signal?: AbortSignal): Promise<VariableSnapshot> {
     const saveId = IdSchema.parse(expected.state.saveId);
     // Capture caller-owned editor data before the first asynchronous boundary.
     const basedOn = variableBasis(expected);
@@ -448,6 +470,7 @@ export class SaveRepository {
     const session = reserveStageSession(saveId);
     try {
       const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, ['saves','drafts','saveControls', workflowInspectionStore], 'readwrite', async tx => {
+        signal?.throwIfAborted();
         session.check();
         const current = await variableSnapshot(tx, saveId);
         requireData(variableBasis(current) === basedOn, 'REVISION_CONFLICT', '存档、时间线或草稿已变化。请先保留修改，再重新读取。');
@@ -474,7 +497,7 @@ export class SaveRepository {
         if (draft) await persistDraft(tx, draft);
         await writeControl(tx,control);
         return {state, draft, instance:control.instanceId, epoch:control.epoch};
-      }), {required:true});
+      }, signal), {required:true});
       if (npcIds.some(id => !Object.hasOwn(result.state.npc, id))
         || locationIds.some(id => !Object.hasOwn(result.state.locations, id))) notifyImages(imageTimelineChange);
       return result;
@@ -712,6 +735,7 @@ export class SaveRepository {
   }
 
   async undoTurn(input: TurnUndoRequest): Promise<TurnUndoResult> {
+    input.signal?.throwIfAborted();
     const { saveId, expectedRevision, operationId } = input;
     IdSchema.parse(saveId); CountSchema.parse(expectedRevision); IdSchema.parse(operationId);
     const session = reserveStageSession(saveId);
@@ -722,12 +746,16 @@ export class SaveRepository {
         const raw: unknown = await request(tx.objectStore('drafts').get(saveId));
         const draft = raw === undefined ? undefined : TurnDraftSchema.parse(raw);
         const control = await readControl(tx, saveId);
+        input.signal?.throwIfAborted();
+        requireData(input.expectedInstance === undefined || input.expectedInstance === controlInstance(control), 'REVISION_CONFLICT', replacedMessage);
         if (control?.lastUndo?.operationId === operationId) {
           requireData(state.revision === control.lastUndo.revision && draft?.turnId === control.lastUndo.draftTurnId,
             'REVISION_CONFLICT', '撤回结果之后已有新操作');
           return { state, draft: draft!, input: control.input, replayed: true };
         }
         requireData(state.revision === expectedRevision, 'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
+        requireData(input.expectedManagementRevision === undefined || input.expectedManagementRevision === (state.npcManagementRevision ?? 0),
+          'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
         requireData(fingerprint(draft) === fingerprint(input.expectedDraft), 'DRAFT_CONFLICT', '草稿已改变，请重新确认撤回');
         requireData(Boolean(control), 'UNDO_UNAVAILABLE', '此存档没有可靠恢复点');
         const restored = await restoreSnapshot(tx, state, control!);
@@ -749,7 +777,7 @@ export class SaveRepository {
         await request(tx.objectStore('drafts').put(next));
         await restoreTurnInspection(tx, restored.state);
         return { ...restored, draft: next, replayed: false };
-      }));
+      }, input.signal));
       if (!result.replayed) notifyImages(imageTimelineChange);
       return result;
     } finally { session.release(); }
@@ -795,16 +823,59 @@ export class SaveRepository {
     });
   }
 
-  async create(state: GameState): Promise<GameState> {
+  async create(state: GameState, explicitEdition?: OfficialEdition): Promise<GameState> {
     const parsed = normalizeOpeningCity(GameStateSchema.parse(state));
     assertPartnerSources(parsed);
     requireData(parsed.revision === 0 && parsed.turnNumber === 0 && parsed.journal.length === 0
       && parsed.appliedCommands.length === 0, 'INITIAL_VERSION', '新存档必须从未提交状态创建');
-    return transaction(this.database, ['saves'], 'readwrite', async (tx) => {
+    const officialEdition = openingEdition(openingCityScope(parsed), explicitEdition);
+    return transaction(this.database, ['saves', 'saveControls'], 'readwrite', async (tx) => {
       const store = tx.objectStore('saves');
       requireData(await request(store.get(parsed.saveId)) === undefined, 'DUPLICATE_SAVE', '存档已存在');
       await request(store.add(parsed));
+      // Keep lazy control creation for ordinary domestic saves. The default is chosen only here.
+      if (explicitEdition || officialEdition !== 'v2')
+        await writeControl(tx, { ...newSaveControl(parsed.saveId), officialEdition });
       return parsed;
+    });
+  }
+
+  async readOfficialEdition(saveId: string, instance?: string | null): Promise<OfficialEdition> {
+    IdSchema.parse(saveId);
+    return transaction(this.database, ['saves', 'saveControls'], 'readonly', async tx => {
+      requireData(await request(tx.objectStore('saves').getKey(saveId)) !== undefined, 'NOT_FOUND', '存档不存在');
+      const control = await readControl(tx, saveId);
+      requireData(instance === undefined || instance === controlInstance(control), 'DRAFT_CONFLICT', replacedMessage);
+      return control?.officialEdition ?? 'v2';
+    });
+  }
+
+  /** Describe the exact saved draft binding without capturing or opening a book library. */
+  async readWorldbookBinding(saveId: string, instance: string | null, draft?: TurnDraft) {
+    const sourceHash = draft && await storySourceHash(draft);
+    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readonly', async tx => {
+      requireData(await request(tx.objectStore('saves').getKey(saveId)) !== undefined, 'NOT_FOUND', '存档不存在');
+      const control = await readControl(tx, saveId);
+      requireData(instance === controlInstance(control), 'DRAFT_CONFLICT', replacedMessage);
+      const current = await request(tx.objectStore('drafts').get(saveId));
+      const origin = control?.storyOrigin;
+      const frozen = sourceHash && origin && origin.sourceHash === sourceHash && origin.instance === instance &&
+        origin.owner === this.database.name && fingerprint(TurnDraftSchema.safeParse(current).data) === fingerprint(draft)
+        ? origin : undefined;
+      return { edition: control?.officialEdition ?? 'v2' as const, frozen };
+    });
+  }
+
+  /** Serialized with publication by IndexedDB, without acquiring or interrupting the generation lock. */
+  async setOfficialEdition(saveId: string, instance: string | null | undefined, expected: OfficialEdition, edition: OfficialEdition): Promise<void> {
+    IdSchema.parse(saveId);
+    return transaction(this.database, ['saves', 'saveControls'], 'readwrite', async tx => {
+      requireData(await request(tx.objectStore('saves').getKey(saveId)) !== undefined, 'NOT_FOUND', '存档不存在');
+      const control = await readControl(tx, saveId);
+      requireData((instance ?? null) === controlInstance(control), 'DRAFT_CONFLICT', replacedMessage);
+      requireData((control?.officialEdition ?? 'v2') === expected, 'DRAFT_CONFLICT', '这份存档的官方世界书版本已变化，请刷新后重新选择。');
+      if (edition !== expected)
+        await writeControl(tx, { ...(control ?? newSaveControl(saveId)), officialEdition: edition });
     });
   }
 
@@ -860,16 +931,15 @@ export class SaveRepository {
       const controls = await rawRecords(tx.objectStore('saveControls'));
       const imageVersions = new Map((await rawRecords(tx.objectStore('imageVersions'))).map(({key,value})=>[key,value]));
       const theaterVersions = new Map((await rawRecords(tx.objectStore(theaterVersionStore))).map(({ key, value }) => [key, value]));
-      const instances = new Map<IDBValidKey, string>();
-      // 只取实例身份；控制记录损坏不应让整个列表不可用（此时删除会因身份不符被拒绝，不会误删）。
-      for (const { key, value } of controls) {
-        const id = (value as { instanceId?: unknown } | null)?.instanceId;
-        if (typeof key === 'string' && typeof id === 'string') instances.set(key, id);
-      }
+      // 只取实例身份与备份偏好，控制记录损坏不应让整个列表不可用。
+      const bySave = new Map(controls.map(({ key, value }) => [key, value]));
       return records.map(({ key, value }) => {
-        const summary = listRecord(key, value), instance = typeof key === 'string' ? instances.get(key) : undefined;
+        const summary = listRecord(key, value), control = bySave.get(key);
+        const instance = (control as { instanceId?: unknown } | null)?.instanceId;
+        const officialEdition = storedEdition(control);
         const theaterVersion = theaterVersions.get(key), imageVersion=imageVersions.get(key);
-        return summary.status === 'readable' ? { ...summary, ...(instance ? { instance } : {}),
+        return summary.status === 'readable' ? { ...summary, ...(typeof instance === 'string' && instance ? { instance } : {}),
+          ...(officialEdition ? { officialEdition } : {}),
           ...(typeof imageVersion==='string'?{imageVersion}:{}),
           ...(typeof theaterVersion === 'string' ? { theaterVersion } : {}) } : summary;
       });
@@ -903,12 +973,14 @@ export class SaveRepository {
       for (const saveId of saveIds) {
         const state = readState(await request(tx.objectStore('saves').get(saveId)), saveId);
         const { draft } = compatibleDraft(state, await request(tx.objectStore('drafts').get(saveId)), true);
+        const officialEdition = storedEdition(await request(tx.objectStore('saveControls').get(saveId)));
         const theaterVersion = await request<string | undefined>(tx.objectStore(theaterVersionStore).get(saveId));
         const images = includeImages ? await exportImages(tx, state, remainingBytes) : undefined;
         if (images) remainingBytes -= images.files.reduce((sum, file) => sum + file.data.length, 0);
         const imageVersion=images?await request<string>(tx.objectStore('imageVersions').get(saveId)):undefined;
         const inspection = matchInspection(state, draft, await readWorkflowInspection(tx, saveId));
         entries.push({ ...(inspection.draft || inspection.turns.length ? { inspection } : {}),
+          ...(officialEdition ? { officialEdition } : {}),
           ...(images?{images,imageVersion}:{}), summary: backupSummary(state), state, ...(draft ? { draft } : {}),
           theaters: await exportTheaters(tx, saveId), ...(theaterVersion ? { theaterVersion } : {}) });
       }
@@ -922,6 +994,7 @@ export class SaveRepository {
    */
   async compareBackup(entry: BackupSource): Promise<BackupComparison> {
     const backup = normalizeOpeningCity(GameStateSchema.parse(entry.state));
+    const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
     assertPartnerSources(backup);
     const backupDraft = compatibleDraft(backup, entry.draft).draft;
     const inspection = matchInspection(backup, backupDraft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
@@ -948,7 +1021,7 @@ export class SaveRepository {
         ? await readWorkflowInspection(tx, backup.saveId) : undefined };
     });
     const confirmation = Object.freeze({}) as BackupImportConfirmation;
-    confirmations.set(confirmation, { repository: this, saveId: backup.saveId, incoming: incomingFingerprint(backup, backupDraft, theaters, inspection), images, snapshot });
+    confirmations.set(confirmation, { repository: this, saveId: backup.saveId, incoming: incomingFingerprint(backup, backupDraft, theaters, inspection, officialEdition), images, snapshot });
     if (!snapshot.saves.length) return emptySnapshot(snapshot) ? { kind: 'new', confirmation } : {
       kind: 'overwrite-orphaned', confirmation, records: { drafts: snapshot.drafts.length, turnReceipts: snapshot.turnReceipts.length,
         turnUndo: snapshot.turnUndo.length, saveControls: snapshot.saveControls.length } };
@@ -972,7 +1045,9 @@ export class SaveRepository {
     const rawDraft = snapshot.drafts[0]?.value === undefined ? undefined : structuredClone(snapshot.drafts[0].value);
     const localDraft = rawDraft === undefined ? undefined : TurnDraftSchema.safeParse(rawDraft);
     const inspectionDifference = entry.inspection !== undefined && fingerprint(inspection) !== fingerprint(localInspection);
+    const editionDifference = (storedEdition(snapshot.saveControls[0]?.value) ?? 'v2') !== (officialEdition ?? 'v2');
     const differences = {
+      ...(editionDifference ? { officialEdition: true } : {}),
       ...(inspectionDifference ? { inspection: true } : {}),
       ...(imageDifference ? {images:true} : {}),
       ...(theaterDifference ? { theaters: true } : {}),
@@ -981,7 +1056,7 @@ export class SaveRepository {
         : !localDraft.success || backupDraft === undefined || fingerprint(localDraft.data) !== fingerprint(backupDraft),
     };
     const summary = backupSummary(local);
-    return differences.state || differences.draft || differences.theaters || differences.images || differences.inspection
+    return differences.state || differences.draft || differences.theaters || differences.images || differences.inspection || differences.officialEdition
       ? { kind: 'overwrite', local: summary, differences, confirmation }
       : { kind: 'same', local: summary, confirmation };
   }
@@ -1002,6 +1077,7 @@ export class SaveRepository {
   async importBackupWithVersion(entry: BackupSource, confirmation: BackupImportConfirmation,
     options: { overwrite?: boolean } = {}): Promise<{ state: GameState; theaterVersion?: string; imageVersion?: string }> {
     const state = normalizeOpeningCity(GameStateSchema.parse(entry.state));
+    const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
     assertPartnerSources(state);
     const { draft } = compatibleDraft(state, entry.draft);
     const inspection = matchInspection(state, draft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
@@ -1010,7 +1086,7 @@ export class SaveRepository {
     const confirmed = confirmations.get(confirmation);
     confirmations.delete(confirmation);
     requireData(confirmed?.repository === this && confirmed.saveId === state.saveId
-      && confirmed.incoming === incomingFingerprint(state, draft, theaters, inspection) && sameValue(confirmed.images, images),
+      && confirmed.incoming === incomingFingerprint(state, draft, theaters, inspection, officialEdition) && sameValue(confirmed.images, images),
       'IMPORT_CONFIRMATION_INVALID', '导入确认已失效或与所选备份不符，请重新选择文件导入。');
     requireData(emptySnapshot(confirmed.snapshot) || options.overwrite === true, 'SAVE_EXISTS', confirmed.snapshot.saves.length
       ? '本机已有这份存档，需要确认覆盖后才能导入。' : '本机留有这份存档的残留记录，需要确认覆盖后才能导入。');
@@ -1037,7 +1113,8 @@ export class SaveRepository {
           await deleteRecords(tx, state.saveId);
           await request(tx.objectStore('saves').add(stateForStorage(state)));
           // 新实例身份：此前载入的旧页面凭旧身份发起的删除、人物管理都会被拒绝；新 epoch 同时使旧记忆 lineage 失效。
-          await writeControl(tx, { ...newSaveControl(state.saveId), instanceId: `instance-${crypto.randomUUID()}` });
+          await writeControl(tx, { ...newSaveControl(state.saveId), instanceId: `instance-${crypto.randomUUID()}`,
+            ...(officialEdition ? { officialEdition } : {}) });
           if (draft) await request(tx.objectStore('drafts').put(TurnDraftSchema.parse({
             ...draftForStorage(draft), draftRevision: Math.max(draft.draftRevision, floor) + 1 })));
           if (inspection.draft || inspection.turns.length) await writeWorkflowInspection(tx, state.saveId, inspection);
@@ -1282,7 +1359,7 @@ export class SaveRepository {
         : 'invitees' in exchange.action ? exchange.action.invitees : [];
       requireData(current.turnNumber > 0 && (!draft || awaitingPlayerAction(current,draft)) &&
         contacts.every(id => !isProtagonistOnly(current.npc[id]) && current.npc[id]?.phoneContact?.status === 'known') &&
-        exchange.baseTurnId === current.journal.at(-1)?.turnId && exchange.at === current.worldClock,
+        exchange.baseTurnId === current.journal.at(-1)?.turnId && Date.parse(exchange.at) === Date.parse(current.worldClock),
         'PHONE_TARGET','当前回合或号码不能发送消息');
       const next = TurnDraftSchema.parse({ ...(draft ?? createTurnDraft(state.saveId,state.revision,'turn-'+crypto.randomUUID(),'regular','')),
         draftRevision:(draft?.draftRevision ?? 0)+1, phonePending:[...(draft?.phonePending ?? []),exchange] });

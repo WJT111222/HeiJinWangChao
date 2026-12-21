@@ -14,86 +14,96 @@
   overflow-anchor: none;
 }
 
-.app-shell-game .city-night .story-reader-frame .reader {
-  padding-inline-end: max(56px, calc((100% - var(--read)) / 2));
-}
-
-.story-navigation {
-  --story-nav-size: 36px;
-  position: absolute;
-  z-index: 2;
-  inset-inline-end: 10px;
-  inset-block-end: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 3px;
-  max-block-size: calc(100% - 22px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-
-.app-shell-game .city-night .story-navigation button {
-  display: grid;
+.app-shell-game .city-night .world-sidebar > .story-navigation {
   flex: none;
+  align-items: center;
+  gap: 4px;
+  padding-block: .5rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 901px) and (max-height: 600px) {
+  .app-shell-game .city-night .world-sidebar > .story-navigation {
+    gap: 2px;
+    padding-block: 2px;
+  }
+
+  .app-shell-game .city-night .world-sidebar .world-categories button {
+    min-height: 44px;
+    padding-block: .2rem;
+  }
+
+  .world-sidebar .world-categories .dock-seal {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+}
+
+.story-navigation button {
+  display: grid;
   place-items: center;
-  width: var(--story-nav-size);
-  height: var(--story-nav-size);
-  min-height: var(--story-nav-size);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--gold);
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.app-shell-game .city-night .world-sidebar > .story-navigation button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
   padding: 0;
   border: 1px solid var(--line-2);
   border-radius: 50%;
   background: var(--surface);
   color: var(--gold);
-  box-shadow: 0 3px 9px -6px var(--scrim);
-  transition: background .15s, border-color .15s, color .15s;
+}
+
+@media (pointer: coarse) {
+  .app-shell-game .city-night .world-sidebar > .story-navigation button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 
 .story-navigation button svg { width: 18px; height: 18px; }
-.app-shell-game .city-night .story-navigation button:disabled { color: var(--dim); opacity: .55; }
+.app-shell-game .city-night .story-navigation button:disabled { opacity: .55; }
 .app-shell-game .city-night .story-navigation button:enabled:is(:hover, :focus-visible, :active) {
   border-color: var(--line-selected);
   background: var(--selected);
   color: var(--gold-hi);
 }
 
-@media (max-width: 900px) {
-  .app-shell-game .city-night .story-reader-frame .reader { padding-inline-end: 60px; }
-  .city-night .story-reader-frame .mobile-actions-rail { margin-inline-end: 0; }
-  .story-navigation {
-    --story-nav-size: 44px;
-    gap: 5px;
-    inset-inline-end: 4px;
-    inset-block-end: 5px;
-    max-block-size: calc(100% - env(safe-area-inset-top, 0px) - 58px);
-  }
-
-  /* The keyboard reduces the visible shell, while its CSS media-query height
-     may stay the same. Share the gutter with the action area in this case. */
-  @container game-viewport (max-height: 430px) {
-    .app-shell-game:not([data-immersive]) .city-night .story-column { position: relative; }
-    .app-shell-game:not([data-immersive]) .story-reader-frame { position: static; z-index: auto; }
-    .app-shell-game:not([data-immersive]) .city-night .story-column > .composer { padding-inline-end: 60px; }
-  }
+.story-jump .story-navigation {
+  position: absolute;
+  z-index: 3;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 4px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 218px;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--scrim);
 }
-
-@media (min-width: 901px) and (pointer: coarse) {
-  .story-navigation { --story-nav-size: 44px; }
-  .app-shell-game .city-night .story-reader-frame .reader {
-    padding-inline-end: max(64px, calc((100% - var(--read)) / 2));
-  }
+.story-jump .story-navigation[hidden] { display: none; }
+.story-jump .story-navigation button {
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-radius: 8px;
+  font-size: .72rem;
+  white-space: nowrap;
 }
-
-@container game-viewport (max-height: 460px) {
-  .story-navigation {
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-2) transparent;
-  }
-}
-
-.app-shell-game[data-immersive] .city-night .story-column .story-reader-frame .reader { padding-inline-end: 60px; }
-.app-shell-game[data-immersive] .story-navigation {
-  --story-nav-size: 44px;
-  max-block-size: calc(100% - 55px);
+.story-jump[data-layout="immersive"] .story-navigation {
+  inset-block: calc(100% + 4px) auto;
+  margin-inline-end: var(--reading-margin, 20px);
 }

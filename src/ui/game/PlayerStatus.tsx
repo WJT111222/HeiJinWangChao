@@ -18,8 +18,8 @@ export function PlayerStatus({ state, equipment, onProfile, onEconomy, activePan
   activePanel?: string; systemEntry?: ReactNode;
 }) {
   const hero = state.protagonist;
-  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock);
-  const clock = state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock);
+  const age = personAge(hero, state.openingTimePending ? undefined : state.worldClock, state);
+  const clock = state.openingTimePending ? '开局时间待确认' : dateTime(state.worldClock, state.timeZone);
   const funds = balanceFields(state.economy);
   const place = state.locations[hero.locationId]?.name || '地点未确认';
   return <aside className="player-status" aria-label="主角信息">

@@ -16,11 +16,14 @@ import type { DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { requireData } from './common';
+import { confirmedClock } from './travelTime';
 import { playerFactionCommands } from './playerFaction';
 
 // 新正文沿用 Variables 命令；旧草稿及纯小说开局从已验证的结构化时间生成兼容命令。
 // 旧草稿的等值SetWorldClock兼容为同一程序命令；不同值是数据冲突，不能静默丢弃。
 export function variableCommandsForTurn(state: GameState, draft: TurnDraft, commands: readonly DomainCommand[]): DomainCommand[] {
+  requireData(draft.turnKind !== 'opening' || !commands.some(c => c.type === 'SetWorldClock' && c.arrival),
+    'TRAVEL_LOCATION', '开局时间依据开局城市确认，不接受普通回合的抵达命令。');
   if (variablesChooseOpening(draft)) return [...commands];
   const selected = openingTimeSelection(state, draft);
   if (!selected) return [...commands];
@@ -41,7 +44,11 @@ export function prepareVariableProjection(state: GameState, draft: TurnDraft, co
   commands = sceneAndEntityCommands(draft, commands, entities);
   validateTimeCommands(state,draft,commands);
   let variables = variableCommandsForTurn(state, draft, commands);
-  if (clock.pause) {
+  // A confirmed arrival already carries the required pause instant (checked above).
+  // Replacing it with a bare clock would discard its place and offset.
+  if (clock.pause && !variables.some(c => c.type === 'SetWorldClock' && c.arrival)) {
+    for (const command of variables)
+      if (command.type === 'SetWorldClock') confirmedClock(state, command.worldClock);
     variables=[{type:'SetWorldClock',commandId:`story-pause-clock:${draft.storyRevision}`,worldClock:clock.endAt,evidence:'所选Story结构化实际停止时间'},
       ...variables.filter(c=>c.type!=='SetWorldClock')];
   }

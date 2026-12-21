@@ -1,5 +1,5 @@
 import { createServer, type ServerResponse } from 'node:http';
-import { closeWorkflowSheet, openGameTools, openSettings } from './helpers/gameLayout';
+import { closeWorkflowSheet, openGameTools, openSettings, openStoryJump } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { seed, stored } from './helpers/storyReading';
@@ -53,8 +53,20 @@ test('手机沉浸阅读保留历史段落、台词、文学草稿和未发行�
       expect(await stored(page)).toEqual(before);
       return;
     }
+    // Filling two lines resizes the composer. Let the reader finish restoring its
+    // initial bottom anchor for that resize before scrolling to the history marker.
+    const height = await reader(page).evaluate(async el => {
+      await document.fonts.ready;
+      return new Promise<number>(resolve => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          requestAnimationFrame(() => resolve(el.clientHeight));
+        });
+        observer.observe(el);
+      });
+    });
     const original = await marker(page, true);
-    const height = await reader(page).evaluate(el => el.clientHeight);
+    expect(Math.abs(original - 18)).toBeLessThan(1);
     const content = await reader(page).innerText();
     await enter(page);
     await expect(input).toBeHidden();
@@ -72,7 +84,10 @@ test('手机沉浸阅读保留历史段落、台词、文学草稿和未发行�
       const box = (await exit.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(await reader(page).locator('.story-narration').first().evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(box.x + 1);
+      const viewport = (await reader(page).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.y + 1);
+      const padding = await reader(page).evaluate(el => [getComputedStyle(el).paddingLeft, getComputedStyle(el).paddingRight]);
+      expect(padding[0]).toBe(padding[1]);
       expect(await reader(page).evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
     }
     await button(page, '退出沉浸阅读').click();
@@ -297,7 +312,9 @@ test('模拟安全区和软键盘改变可视高度，正文和退出键都可�
       Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
       visualViewport!.dispatchEvent(new Event('resize'));
     }, height);
-    await expect.poll(async () => (await reader(page).boundingBox())!.height).toBe(height - 81);
+    const controls = await page.locator('.reading-controls').boundingBox();
+    expect(controls!.height).toBeLessThanOrEqual(46);
+    await expect.poll(async () => (await reader(page).boundingBox())!.height).toBe(height - 81 - controls!.height);
     const exit = (await button(page, '退出沉浸阅读').boundingBox())!;
     expect(exit.y).toBeGreaterThanOrEqual(47);
     expect(exit.x + exit.width).toBeLessThanOrEqual(378);
@@ -384,6 +401,7 @@ test('真实流式传输、变量和场外阶段都能切换，读历史时继�
         navigator.serviceWorker?.dispatchEvent(new Event('controllerchange'));
       });
       await button(page, '退出沉浸阅读').click();
+      await openStoryJump(page);
       await button(page, '回到底部').click();
       const distanceFromEnd = () => reader(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
       await expect.poll(distanceFromEnd).toBeLessThan(2);
@@ -489,7 +507,9 @@ for (const { kind, preset, narrative } of anchorCases) {
         if (preset === 'peinture-1203') await expect(page.getByTestId('stream-narrative')).toContainText('昨日的约定');
         if (preset === 'creation-corridor-086') await expect(page.getByTestId('stream-narrative')).toContainText('极其');
         await align();
+        await openStoryJump(page);
         await expect(button(page, '回到底部')).toBeEnabled();
+        await button(page, '跳转').click();
         await checkPosition();
       },
       async draft(stage) {
@@ -525,6 +545,7 @@ test('阅读锚点在主动跟随时让位于最新字符，草稿和历史都�
   await runReadingTurn(page, longText, {
     async stream() {
       await marker(page, true);
+      await openStoryJump(page);
       await button(page, '回到底部').click();
       await atEnd();
       await enter(page);

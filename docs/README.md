@@ -1,6 +1,12 @@
 # 《黑金王朝》文档索引
 
-> **项目负责人确认：V1.0 已达到正式可玩里程碑。** 本目录记录当前实现与未来任务，不等于已有 GitHub v1.0.0 Release；实际状态以最新 `main` 和已合并 PR 为准。
+## V1.5.0 · 浮生相伴，万界启程
+
+- [游玩指南](../README.md#游玩指南) ｜ [升级、备份和回退](../README.md#存档与备份) ｜ [版本记录](../CHANGELOG.md#150)
+- [发布说明](releases/v1.5.0.md) ｜ [游戏内公告](../announcements/current.json) ｜ [社区公告](releases/v1.5.0-community.md) ｜ [双端截图](releases/v1.5.0/README.md)
+- [两条集成线的联合验收](releases/v1.5.0-integration.md) ｜ [助手设计历程](AI_ASSISTANT_DESIGN.md) ｜ [助手扩展](ASSISTANT_DEVELOPMENT.md) ｜ [全球化地理资料](globalization/README.md)
+
+以下文档包含历史阶段报告。对应版本请以各篇的基准提交为准。
 
 ## 设计审查
 

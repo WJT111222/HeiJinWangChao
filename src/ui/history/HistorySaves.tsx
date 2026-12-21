@@ -202,7 +202,7 @@ export function HistorySaves({ repository, saveId, settings, summary, onClose, o
         <button aria-label="返回历史列表" disabled={busy} onClick={() => leavePreview()}><span aria-hidden="true">← </span>返回列表</button>
         <div>
           <h3 ref={previewHeading} tabIndex={-1}>{preview.node.name}{preview.node.oldTimeline && ' · 旧时间线收藏'}</h3>
-          <p>{preview.state.protagonist.name} · {dateTime(preview.state.worldClock)} · 共 {preview.state.journal.length} 回合</p>
+          <p>{preview.state.protagonist.name} · {dateTime(preview.state.worldClock, preview.state.timeZone)} · 共 {preview.state.journal.length} 回合</p>
         </div>
         <button aria-label="导出此节点" disabled={busy} onClick={() => void run(() => download(preview.node))}>导出</button>
       </header>

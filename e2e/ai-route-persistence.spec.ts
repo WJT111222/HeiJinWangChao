@@ -189,16 +189,18 @@ test('私聊回复继承现场模型，独立选择保存后可恢复',async({pa
   expect(posts).toHaveLength(0);
 });
 
-test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立选模', async ({page}) => {
+test('辅助路由共享渠道草稿，恢复默认跟随和旧标签保存后仍能找回独立选模', async ({page, context}) => {
   test.setTimeout(120000);
   const posts = await seed(page,false);
+  const old = await context.newPage();
+  await old.goto('/');
   const root = settingsOf(page);
   await openChannel(root,'story渠道');
   await root.getByLabel('渠道名称',{exact:true}).fill('本页未保存渠道');
   await aiPage(root,'routing');
   const stages = [
     ['phoneGroup','群聊回复','私聊'], ['blackbook','小黑书刷新','私聊'],
-    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'], ['diary','伴侣日记','正文'],
+    ['theater','小剧场','正文'], ['imagePrompt','生图提示词','主角与现场'], ['diary','伴侣日记','正文'], ['assistant','智能助手','正文'],
   ] as const;
   for (const [,label,target] of stages) {
     const controls = root.getByRole('group',{name:label+'模型来源'});
@@ -214,12 +216,39 @@ test('辅助路由共享渠道草稿，恢复默认跟随后仍能找回独立�
     await controls.getByRole('button',{name:'单独指定'}).click();
     await selected(page,label+'渠道','world');
   }
+  await root.getByRole('button',{name:'列表里没有？手动填写智能助手模型 ID',exact:true}).click();
+  await root.getByLabel('智能助手模型 ID',{exact:true}).fill('help-model');
   await aiPage(root,'channels');
   await openChannel(root,'本页未保存渠道');
   await expect(root.getByLabel('渠道名称',{exact:true})).toHaveValue('本页未保存渠道');
   await saveAi(root);
-  const stored = await page.evaluate(()=>JSON.parse(localStorage.getItem('heijin.ai.v1')!));
-  for (const [key] of stages) expect(stored.routes[key]).toMatchObject({mode:'independent',channelId:'world'});
+  const { stored, assistant } = await page.evaluate(() => ({
+    stored: JSON.parse(localStorage.getItem('heijin.ai.v1')!),
+    assistant: JSON.parse(localStorage.getItem('heijin.ai.assistant-route.v1')!),
+  }));
+  expect(stored.routes).not.toHaveProperty('assistant');
+  for (const [key] of stages) expect(key === 'assistant' ? assistant : stored.routes[key]).toMatchObject({mode:'independent',channelId:'world'});
+  expect(assistant.modelId).toBe('help-model');
+  expect(stored.routes.story).toEqual({channelId:'story',modelId:'story-model'});
   expect(stored.channels[0].name).toBe('本页未保存渠道');
+  // 另一页沿用主线严格 Schema，在原有设置锁内读取并保存正文模型。
+  const legacy = await old.evaluate(async () => {
+    const path = '/src/tests/fixtures/aiMainConfig.ts', lock = '/src/services/ai/settingsWriteLock.ts';
+    const { readAiConfig, saveAiConfig } = await import(path);
+    const { withAiSaveLock } = await import(lock);
+    return withAiSaveLock((publish: () => void) => {
+      const config = readAiConfig(localStorage);
+      saveAiConfig(localStorage, { ...config, routes: { ...config.routes, story: { ...config.routes.story, modelId: 'legacy-edit' } } });
+      publish();
+      return config;
+    });
+  });
+  expect(legacy).toEqual(stored);
+  await old.close();
+  await page.reload();
+  await open(page);
+  await selected(page,'正文生成模型','legacy-edit');
+  await selected(page,'智能助手渠道','world');
+  await selected(page,'智能助手模型','help-model');
   expect(posts).toHaveLength(0);
 });

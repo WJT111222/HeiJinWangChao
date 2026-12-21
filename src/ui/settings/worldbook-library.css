@@ -121,6 +121,11 @@
 .wb-official {display:grid;gap:.5rem;min-width:0}
 .wb-official h3,.worldbook-library>h3 {margin:.2rem 0}
 .wb-official .wb-detail-head {justify-content:space-between}
+.wb-edition {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;font-size:.87rem;color:var(--text)}
+.wb-restore {display:flex;align-items:center;gap:.4rem .8rem;flex-wrap:wrap;font-size:.83rem;line-height:1.65}
+.app-shell .settings-content .wb-edition .settings-segments button[aria-pressed=true] {
+  background:var(--selected);border-color:var(--gold);color:var(--head);box-shadow:inset 0 0 0 1px var(--gold)
+}
 .app-shell .settings-layout .settings-content .wb-official>.field-hint {margin:0 0 .25rem;padding:0}
 .wb-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.5rem .8rem;min-width:0}
 .wb-official-book {
@@ -185,6 +190,8 @@
   }
 }
 @media(max-width:900px){
+  .wb-edition .settings-segments {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .app-shell .settings-content .wb-edition .settings-segments button {min-height:2.75rem;padding-inline:.25rem}
   .wb-slots {grid-template-columns:minmax(0,1fr);gap:.7rem}
   .wb-official-book {padding:.55rem .8rem .15rem;gap:.4rem}
   .app-shell .settings-content .wb-official-book .toggle {background:none;border:none;padding:0;min-height:2.75rem}

@@ -14,12 +14,16 @@ export class CredentialVault {
   constructor(
     private session: Store,
     private persistent: Store,
+    private scope?: 'assistant',
   ) {}
+  private key(id: string) {
+    return keyFor(this.scope ? this.scope + '/' + id : id);
+  }
   get(id: string) {
-    return this.session.getItem(keyFor(id)) ?? this.persistent.getItem(keyFor(id)) ?? '';
+    return this.session.getItem(this.key(id)) ?? this.persistent.getItem(this.key(id)) ?? '';
   }
   remembered(id: string) {
-    return this.persistent.getItem(keyFor(id)) !== null;
+    return this.persistent.getItem(this.key(id)) !== null;
   }
   set(id: string, key: string, remember = false) {
     if (!key.trim()) {
@@ -28,22 +32,22 @@ export class CredentialVault {
     }
     const target = remember ? this.persistent : this.session;
     const other = remember ? this.session : this.persistent;
-    target.setItem(keyFor(id), key.trim());
+    target.setItem(this.key(id), key.trim());
     // 先确认目标写入成功，再移除原副本；持续拒写不能先丢掉仍可用的旧密钥。
-    if (other !== target) other.removeItem(keyFor(id));
+    if (other !== target) other.removeItem(this.key(id));
   }
   delete(id: string) {
-    this.session.removeItem(keyFor(id));
-    this.persistent.removeItem(keyFor(id));
+    this.session.removeItem(this.key(id));
+    this.persistent.removeItem(this.key(id));
   }
   /** 记下这些渠道当前在两处存储里的原始值，供保存失败时原样恢复（只在内存中短暂持有，不记录、不输出）。 */
   snapshot(ids: Iterable<string>): VaultSnapshot {
-    return [...new Set(ids)].map((id) => ({ id, session: this.session.getItem(keyFor(id)), persistent: this.persistent.getItem(keyFor(id)) }));
+    return [...new Set(ids)].map((id) => ({ id, session: this.session.getItem(this.key(id)), persistent: this.persistent.getItem(this.key(id)) }));
   }
   /** 尽力恢复原值/位置，一致项不写；原副本恢复后才清理额外副本。结果不包含凭证值。 */
   restore(snapshot: VaultSnapshot): VaultRestoreResult {
     const places = (entry: VaultSnapshot[number]) => [[this.session, entry.session], [this.persistent, entry.persistent]] as const;
-    const read = (store: Store, id: string) => { try { return store.getItem(keyFor(id)); } catch { return undefined; } };
+    const read = (store: Store, id: string) => { try { return store.getItem(this.key(id)); } catch { return undefined; } };
     const writeOriginals = (entry: VaultSnapshot[number]) => {
       let ready = true;
       // 单个位置失败也继续恢复另一位置；无法读取时不盲目重写已有副本。
@@ -52,7 +56,7 @@ export class CredentialVault {
         const current = read(store, entry.id);
         if (current === value) continue;
         if (current === undefined) { ready = false; continue; }
-        try { store.setItem(keyFor(entry.id), value); } catch { /* 最终核验决定结果。 */ }
+        try { store.setItem(this.key(entry.id), value); } catch { /* 最终核验决定结果。 */ }
         if (read(store, entry.id) !== value) ready = false;
       }
       return ready;
@@ -62,7 +66,7 @@ export class CredentialVault {
         if (value !== null) continue;
         const current = read(store, entry.id);
         if (current === undefined || current === null) continue;
-        try { store.removeItem(keyFor(entry.id)); } catch { /* 多余副本也会在最终核验中报告。 */ }
+        try { store.removeItem(this.key(entry.id)); } catch { /* 多余副本也会在最终核验中报告。 */ }
       }
     };
     const pending: VaultSnapshot = [];
@@ -89,7 +93,7 @@ export function browserCredentials(): string[] {
     configured = channelCredentials(config, vault);
   } catch { /* 配置不可读时，仍从凭据存储中提取精确匹配值。 */ }
   const secrets = new Set(configured);
-  const prefixes = configured ? [keyFor('image.'), keyFor('vertex/')] : [keyFor('')];
+  const prefixes = configured ? [keyFor('image.'), keyFor('vertex/'), keyFor('assistant/')] : [keyFor('')];
   for (const area of ['sessionStorage', 'localStorage'] as const) {
     try {
       const storage = window[area];
