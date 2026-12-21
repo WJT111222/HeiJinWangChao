@@ -16,6 +16,7 @@ import { WorldResultSchema } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
+import { balancePathAccount } from '../../executors/variableText/transactions';
 import { parseVariablePath } from '../../parsers/variableText';
 import { variableStatements } from '../../parsers/variableText/isolation';
 import type { VariableStatement } from '../../parsers/variableText/isolation';
@@ -215,7 +216,10 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
       }
     };
     scan(ast.value);
-    if (economyId && target?.kind === 'field' && target.name === 'balances') refs.push('\0currency:' + economyId);
+    if (currencyPath && target.name === 'balances') {
+      const currencyId = economyId ?? balancePathAccount(nodes)?.currencyId;
+      if (currencyId) refs.push('\0currency:' + currencyId);
+    }
   }
   if (name === 'harem') {
     atomicKeys.push('harem-transaction');
@@ -330,8 +334,12 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   if (!envelope) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
   const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
-  const hasLooseBalanceChange = statements.value.some(unit =>
-    /^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text));
+  const hasLooseBalanceChange = statements.value.some(unit => {
+    if (/^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text)) return true;
+    if (!unit.text.includes('=')) return false;
+    const nodes = variablePath(unit);
+    return nodes[2]?.kind === 'field' && balancePathAccount(nodes) !== undefined;
+  });
   const units = statements.value.map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
