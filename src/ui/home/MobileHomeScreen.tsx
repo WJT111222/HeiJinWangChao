@@ -45,7 +45,7 @@ function Ticket({save,index,selected,hasDraft,voided,focused,backup,children}:{s
         {bad?<><p className="mh-keys">存档记录 ID：{saveKeyText(save.storageKey)}</p>{save.saveId&&save.saveId!==save.storageKey&&<p className="mh-keys">内容中的存档 ID：{save.saveId}</p>}<p className="mh-bad-note">当前版本无法读取这条记录。其他存档不受影响；可先导出主存档原始数据。{rawSaveHistoryNotice}</p></>:
           <dl className="mh-info"><div><dt>{save?'保存日期':'城市'}</dt><dd>{save?time.date:<span className="mh-blank-line"/>}</dd></div><div><dt>{save?'时刻':'职业'}</dt><dd>{save?time.time:<span className="mh-blank-line"/>}</dd></div><div>{selected?<span className="mh-chop" aria-hidden="true">已检票<small>SELECTED</small></span>:<><dt>存档</dt><dd>{save?'本地':'—'}</dd></>}</div></dl>}
         {save&&!bad&&backup&&<p className={`mh-backup ${backup.tone}`}>{backup.text}</p>}
-        {!save?<><p className="mh-pitch">八座城市 · 自定义起点 · 开放人生</p>{hasDraft&&<p className="mh-draft">✎ 有尚未完成的创角资料，可继续填写</p>}</>:
+        {!save?<><p className="mh-pitch">全球城市 · 自定义起点 · 开放人生</p>{hasDraft&&<p className="mh-draft">✎ 有尚未完成的创角资料，可继续填写</p>}</>:
           !bad&&<div className="mh-mid" aria-hidden="true"><svg viewBox="0 0 320 74" preserveAspectRatio="none">{paths.map((d,k)=><path key={k} d={d} className={k%4?'':'deep'}/>)}</svg>{city&&<><span className="mh-co">{city.key==='custom'?city.meta:`${city.line.split(' · ')[1]} · ${city.meta}`}</span><span className="mh-im">{city.keywords}</span><span className="mh-em">{city.seal}</span></>}</div>}
       </div>
       {(bad||voided)&&<span className={`mh-chop mh-status-chop ${voided?'void-chop':''}`} aria-hidden="true">{voided?'作废':<>无法<br/>读取</>}</span>}
@@ -155,6 +155,6 @@ export function MobileHomeScreen(props: Props) {
     {backupReminder&&!loading&&<p className="mh-reminder" role="note">{backupReminder}</p>}
     {notice&&<p className="mh-status" role="status">{notice}{noticeAction}</p>}
     {!loading&&<TicketActions key={showTickets?effectiveKey:BLANK} save={showTickets?current:undefined} selected={current?.status==='readable'&&current.saveId===active} repository={repository} disabled={disabled||tear.torn} deleteDisabled={deleteDisabled} onActivate={showTickets?tear.activate:onCreate} onSelect={onSelect} onDelete={onDelete} onHistory={onHistory} onExport={onExport} backupExporting={backupExporting} onReport={onReport}/>}
-    <footer className="mh-foot">{notices}<p>八座城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
+    <footer className="mh-foot">{notices}<p>全球城市 · 自定义起点 · 开放人生<br/>四阶段生成 · 原子结算 · 连续回合</p></footer>
   </main>;
 }

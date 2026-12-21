@@ -38,7 +38,7 @@ async function seed(page: Page) {
   await page.reload();
 }
 
-test('主线发送方式即时生效并持久化，中文选词和生成期间的快捷键不会误发送', { tag: '@core' }, async ({ page }) => {
+test('主线发送方式即时生效并持久化，中文选词和生成期间的快捷键不会误发送', { tag: '@core' }, async ({ page, isMobile }) => {
   const actions: string[] = [];
   let release!: () => void;
   const hold = new Promise<void>(resolve => { release = resolve; });
@@ -64,10 +64,16 @@ test('主线发送方式即时生效并持久化，中文选词和生成期间�
     await expect(page.locator('.composer-workflow-action')).toHaveAttribute('data-kind', 'idle');
   };
 
-  await expect(shortcut).toBeVisible();
-  await expect(shortcut).toContainText('Ctrl + Enter');
-  const buttonBox = (await send.boundingBox())!;
-  expect((await shortcut.boundingBox())!.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height - 1);
+  if (isMobile) {
+    await expect(shortcut).toHaveCount(0);
+    await expect(input).not.toHaveAttribute('aria-describedby', /action-send-shortcut/);
+  } else {
+    await expect(shortcut).toBeVisible();
+    await expect(shortcut).toContainText('Ctrl + Enter');
+    await expect(input).toHaveAttribute('aria-describedby', /action-send-shortcut/);
+    const buttonBox = (await send.boundingBox())!;
+    expect((await shortcut.boundingBox())!.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height - 1);
+  }
   await input.fill('走向渡口');
   await input.press('Enter');
   await expect(input).toHaveValue('走向渡口\n');
@@ -93,9 +99,11 @@ test('主线发送方式即时生效并持久化，中文选词和生成期间�
   await expect(instructions).toHaveValue('保留段落\n');
   await page.getByRole('button', { name: '关闭玩家长期指令', exact: true }).click();
   await panel.getByRole('button', { name: '关闭资料界面', exact: true }).click();
-  await expect(shortcut).toHaveText('Enter 发送');
+  if (isMobile) await expect(shortcut).toHaveCount(0);
+  else await expect(shortcut).toHaveText('Enter 发送');
   await page.reload();
-  await expect(shortcut).toHaveText('Enter 发送');
+  if (isMobile) await expect(shortcut).toHaveCount(0);
+  else await expect(shortcut).toHaveText('Enter 发送');
 
   await input.fill('   ');
   await input.press('Enter');

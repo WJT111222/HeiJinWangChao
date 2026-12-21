@@ -761,26 +761,6 @@ export function GameScreen({
     return { stage, name: stageLabels[stage], text,
       visual: !enabled ? 'off' : awaitingAction ? 'done' : auto || activeStage === stage ? 'run' : text === '失败 · 可重试' ? 'fail' : status === 'ready' ? 'done' : 'idle' };
   });
-  const worldNavigation = <aside className="world-sidebar" aria-label="世界资料">
-    <h2>世界资料</h2>
-    <nav aria-label="世界资料分类">
-      {panelNames.map(name => <button key={name} aria-description={compactSidebars&&changeBadges[name]?`本回合变化 ${changeBadges[name]} 项`:undefined} data-archive-panel={name} aria-current={!compactSidebars && !desktopSettings && panel === name ? 'true' : undefined} onClick={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);if(compactSidebars)setWorldDirectoryOpen(false); setPanel(!compactSidebars && panel === name ? undefined : name); })}>
-        <span className="dock-seal" aria-hidden="true">{archivePanelHeadings[name].seal}{compactSidebars&&Boolean(changeBadges[name])&&<span className="turn-change-badge" data-change-panel={name} aria-hidden="true">{changeBadges[name]}</span>}</span>
-        <span>{name}</span>
-      </button>)}
-      <button data-archive-panel="小剧场" aria-current={!compactSidebars && panel === '小剧场' ? 'true' : undefined} onClick={() => outsideSettings(() => {
-        changeOpener.current = null;
-        setArchiveTarget(undefined);
-        if (compactSidebars) setWorldDirectoryOpen(false);
-        setPanel(!compactSidebars && panel === '小剧场' ? undefined : '小剧场');
-      })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
-    </nav>
-    {!compactSidebars && <nav className="dock-system" aria-label="系统操作">
-      <AssistantEntry onOpen={onOpenAssistant} />
-      <button data-settings-open aria-current={desktopSettings?'true':undefined} onClick={onOpenSettings}><span className="dock-seal" aria-hidden="true">设</span><span>设置</span></button>
-      <button onClick={()=>outsideSettings(onSaves)}><span className="dock-seal" aria-hidden="true">归</span><span>返回首页</span></button>
-    </nav>}
-  </aside>;
   const autoWorkflowView: WorkflowStage =
     (activeStage === 'story' || activeStage === 'entities' || activeStage === 'variables' || activeStage === 'world' ? activeStage : undefined)
     ?? progressSteps.find((step) => step.visual === 'fail')?.stage
@@ -966,6 +946,33 @@ export function GameScreen({
   const readingPosition = useReadingPosition(reader, touchReader,
     [immersive, compactSidebars, readingSize, readingMargin, readingSpacing, Boolean(streamingPreview),
       readableDraftId, draft?.storyRevision, state.turnNumber].join('/'), draft);
+  const storyNavigationProps = {
+    hasTurns: readingPosition.hasTurns,
+    hasPrevious: readingPosition.hasPrevious,
+    navigate: readingPosition.navigate,
+    scrollToEnd: readingPosition.scrollToEnd,
+  };
+  const worldNavigation = <aside className="world-sidebar" aria-label="世界资料">
+    <h2>世界资料</h2>
+    <nav className="world-categories" aria-label="世界资料分类">
+      {panelNames.map(name => <button key={name} aria-description={compactSidebars&&changeBadges[name]?`本回合变化 ${changeBadges[name]} 项`:undefined} data-archive-panel={name} aria-current={!compactSidebars && !desktopSettings && panel === name ? 'true' : undefined} onClick={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);if(compactSidebars)setWorldDirectoryOpen(false); setPanel(!compactSidebars && panel === name ? undefined : name); })}>
+        <span className="dock-seal" aria-hidden="true">{archivePanelHeadings[name].seal}{compactSidebars&&Boolean(changeBadges[name])&&<span className="turn-change-badge" data-change-panel={name} aria-hidden="true">{changeBadges[name]}</span>}</span>
+        <span>{name}</span>
+      </button>)}
+      <button data-archive-panel="小剧场" aria-current={!compactSidebars && panel === '小剧场' ? 'true' : undefined} onClick={() => outsideSettings(() => {
+        changeOpener.current = null;
+        setArchiveTarget(undefined);
+        if (compactSidebars) setWorldDirectoryOpen(false);
+        setPanel(!compactSidebars && panel === '小剧场' ? undefined : '小剧场');
+      })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
+    </nav>
+    {!compactSidebars && <StoryNavigation layout="sidebar" inert={Boolean(desktopArchive || desktopSettings || theaterActive)} {...storyNavigationProps} />}
+    {!compactSidebars && <nav className="dock-system" aria-label="系统操作">
+      <AssistantEntry onOpen={onOpenAssistant} />
+      <button data-settings-open aria-current={desktopSettings?'true':undefined} onClick={onOpenSettings}><span className="dock-seal" aria-hidden="true">设</span><span>设置</span></button>
+      <button onClick={()=>outsideSettings(onSaves)}><span className="dock-seal" aria-hidden="true">归</span><span>返回首页</span></button>
+    </nav>}
+  </aside>;
   const { follow } = readingPosition;
   useEffect(() => {
     if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
@@ -1118,6 +1125,12 @@ export function GameScreen({
       {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
         {!compactSidebars && <CitySkyline state={state} sky={sky} hour={hour} day={appearance === 'day'} timeEffects={timeEffects} />}
+        {immersive && <div className="reading-controls">
+          <StoryNavigation layout="immersive" {...storyNavigationProps} />
+          <button className="reading-exit" aria-label="退出沉浸阅读" onClick={onExitReading}>
+            <span aria-hidden="true">返</span>
+          </button>
+        </div>}
         <div className="story-reader-frame">
           <div
             className={`reader ${!view.journal.length && !draft?.story && !streamingPreview && !storyRetryWait ? 'reader-empty' : ''}`}
@@ -1251,18 +1264,11 @@ export function GameScreen({
                 ))}
             <div className="story-scroll-end" aria-hidden="true" />
           </div>
-          <StoryNavigation hasTurns={readingPosition.hasTurns} hasPrevious={readingPosition.hasPrevious}
-            navigate={readingPosition.navigate} scrollToEnd={readingPosition.scrollToEnd} />
         </div>
         {!compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact={false} />}
-        {immersive && <>
-          <button className="reading-exit" aria-label="退出沉浸阅读" onClick={onExitReading}>
-            <span aria-hidden="true">返</span>
-          </button>
-          {readingAlert && <div role="status" className="reading-alert">
-            <button onClick={onExitReading}>{workflowLabel.replace(/ · 查看详情$/, '')} · 恢复操作</button>
-          </div>}
-        </>}
+        {immersive && readingAlert && <div role="status" className="reading-alert">
+          <button onClick={onExitReading}>{workflowLabel.replace(/ · 查看详情$/, '')} · 恢复操作</button>
+        </div>}
         <div className="composer">
           {compactSidebars && sky.weather === 'rain' && <div className="atmosphere-wet" aria-hidden="true" />}
           <div className="composer-tools">
@@ -1280,11 +1286,20 @@ export function GameScreen({
                 </p>
               )}
               {compactSidebars ? (
-                <div className="workflow-disclosure mobile-workflow-line" data-open={workflowOpen} {...(workflowOpen?{open:true}:{})}>
-                  <div className="workflow-summary"><button type="button" className="workflow-toggle" ref={workflowToggle} aria-label="四阶段工作流详情" aria-expanded={workflowOpen} aria-controls="workflow-pop" onClick={()=>setWorkflowOpen(true)}>
-                    <span className="mobile-progress-segments" aria-hidden="true">{progressSteps.map(step=><i key={step.stage} data-s={step.visual}/>)}</span>
-                    <strong role="status" aria-live="polite"><span className="sr-only">四阶段 · </span>{workflowLabel}</strong><span className="more">详情 ›</span>
-                  </button>{instructionsButton}</div>
+                <div className="workflow-disclosure" data-open={workflowOpen} {...(workflowOpen?{open:true}:{})}>
+                  <div className="workflow-summary mobile-turn-toolbar">
+                    <div className="mobile-turn-progress">
+                      <span className="mobile-progress-segments" role="group" aria-label="四阶段进度">
+                        {progressSteps.map(step => <i key={step.stage} data-s={step.visual} role="img" aria-label={`${step.name} · ${step.text}`} />)}
+                      </span>
+                      <strong role="status" aria-live="polite"><span className="sr-only">四阶段 · </span>{workflowLabel}</strong>
+                    </div>
+                    <div className="mobile-turn-tools">
+                      <button type="button" className="workflow-toggle" ref={workflowToggle} aria-label="四阶段工作流详情" aria-expanded={workflowOpen} aria-controls="workflow-pop" onClick={()=>setWorkflowOpen(true)}>详情</button>
+                      {!immersive && <StoryNavigation layout="toolbar" {...storyNavigationProps} />}
+                      {instructionsButton}
+                    </div>
+                  </div>
                   {workflowOpen&&<MobileWorkflowDrawer inputRef={inputElement} onClose={closeWorkflow}><ScriptButtons/>{renderWorkflow('sheet')}</MobileWorkflowDrawer>}
                 </div>
               ) : (
@@ -1359,7 +1374,7 @@ export function GameScreen({
               </button>
             </ComposerTools>
             <label className="sr-only" htmlFor="player-input">你的行动</label>
-            <textarea id="player-input" ref={inputElement} aria-describedby={['action-send-shortcut', concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingGuidance) && 'action-recovery-guidance'].filter(Boolean).join(' ')} disabled={submitting} value={input}
+            <textarea id="player-input" ref={inputElement} aria-describedby={[!compactSidebars && 'action-send-shortcut', concurrencyBlocked && 'action-concurrency-error', (actionGuidance || openingGuidance) && 'action-recovery-guidance'].filter(Boolean).join(' ')} disabled={submitting} value={input}
               onChange={(e) => setInput(e.target.value)} rows={compactSidebars?1:2}
               onCompositionStart={() => { actionComposing.current = true; }}
               onCompositionEnd={() => { actionComposing.current = false; }}
@@ -1377,7 +1392,7 @@ export function GameScreen({
             <div className="composer-footer">
               <button className="primary" disabled={(!canCommit && !awaitingAction && !rebindAction) || busy || !input.trim()}
                 title={privateChat.busy ? '手机消息还在等回复' : undefined} onClick={() => void send()}>{submitting ? '正在结算…' : '发送'}</button>
-              <span className="kbd" id="action-send-shortcut">{enterSendsAction ? 'Enter' : 'Ctrl + Enter'}<span className="sr-only"> 发送</span></span>
+              {!compactSidebars && <span className="kbd" id="action-send-shortcut">{enterSendsAction ? 'Enter' : 'Ctrl + Enter'}<span className="sr-only"> 发送</span></span>}
             </div>
           </div>
           {!busy && openingGuidance && <div id="action-recovery-guidance" className="wf-banner" data-level="warn" role="note" aria-label="开局时间恢复">

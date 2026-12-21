@@ -3,7 +3,7 @@ import type { Server, ServerResponse } from 'node:http';
 import { test, expect } from './helpers/test';
 import type { Page, TestInfo } from '@playwright/test';
 import { expectStoryRaw } from './helpers/storyRaw';
-import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools } from './helpers/gameLayout';
+import { closeWorkflowSheet, openGameTools, openStageRaw, openWorkflowStage, workflowTrigger, openTurnTools, openStoryJump } from './helpers/gameLayout';
 
 let server: Server, response: ServerResponse | undefined, baseUrl: string, calls: number;
 let requestBody: string, expectedCalls: number;
@@ -184,6 +184,7 @@ for (const mode of ['project', 'native', 'both', 'none'] as const) {
         await reader.press('Home');
         await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(0);
       }
+      await openStoryJump(page);
       const resume = page.getByRole('navigation', { name: '正文快捷导航', exact: true })
         .getByRole('button', { name: '回到底部', exact: true });
       await expect(resume).toBeInViewport({ ratio: 1 });

@@ -81,11 +81,10 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       const rootFontSize = await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
       const column = size.width - left - Math.max(76, 5.4 * rootFontSize);
       const margin = Math.max(28, (column - 1120) / 2);
-      // A touch device can also use the wide layout. Account for the full
-      // button, both 3px rail paddings, the 10px edge inset and 4px gap.
       const buttonSize = hasTouch ? 44 : 36;
-      const expected = column - margin - Math.max(margin, buttonSize + 2 * 3 + 10 + 4);
-      const nav = page.getByRole('navigation', { name: '正文快捷导航', exact: true });
+      const expected = column - 2 * margin;
+      const sidebar = page.getByRole('complementary', { name: '世界资料' });
+      const nav = sidebar.getByRole('navigation', { name: '正文快捷导航', exact: true });
       await expect(nav).toBeInViewport({ ratio: 1 });
       await expect(nav.getByRole('button')).toHaveCount(3);
       for (const control of await nav.getByRole('button').all()) {
@@ -97,7 +96,9 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       const { story, composer } = measurements.at(-1)!;
       expect(story.x).toBeCloseTo(left + margin, 0);
       expect(rail.x - (story.x + story.width)).toBeGreaterThanOrEqual(4);
-      expect(rail.y + rail.height).toBeLessThanOrEqual(composer.y);
+      const dock = (await sidebar.boundingBox())!;
+      expect(rail.x).toBeGreaterThanOrEqual(dock.x);
+      expect(rail.x + rail.width).toBeLessThanOrEqual(dock.x + dock.width);
       expect(composer.width).toBeCloseTo(expected, 0);
       expect(measurements.at(-1)!.story.width).toBeCloseTo(expected, 0);
       expect(Math.abs(measurements.at(-1)!.story.width - measurements.at(-1)!.composer.width)).toBeLessThan(2);

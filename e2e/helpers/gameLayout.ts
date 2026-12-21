@@ -17,6 +17,12 @@ export async function openGameTools(page: Page, entering = false) {
   await openWorkflow(page);
 }
 
+export async function openStoryJump(page: Page) {
+  await page.getByTestId('story-reader').waitFor({ state: 'visible' });
+  const trigger = page.getByRole('button', { name: '跳转', exact: true });
+  if (await trigger.isVisible() && await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+}
+
 // 旧版手机端把回合按钮折进「⋯ 回合操作」；现在常驻显示。仍兼容出现折叠菜单的情况。
 export async function openTurnTools(page: Page) {
   const tools = page.getByRole('button', { name: '回合操作', exact: true });
@@ -112,5 +118,5 @@ export async function openSettings(page: Page) {
   await page.getByRole('button', { name: '设置', exact: true }).click();
 }
 
-export const workflowTrigger = (page: Page) => page.locator('details.workflow-disclosure > summary, .workflow-summary > .workflow-toggle');
+export const workflowTrigger = (page: Page) => page.locator('details.workflow-disclosure > summary, .workflow-summary .workflow-toggle');
 export const workflowSummary = (page: Page) => page.locator('details.workflow-disclosure > summary, .workflow-summary');
