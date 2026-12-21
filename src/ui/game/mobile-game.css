@@ -2,7 +2,8 @@
 .composer-secondary-actions{display:contents}
 .composer-secondary-actions[hidden]{display:none!important}
 @media(max-width:900px){
- .app-shell-game{--ease:cubic-bezier(.22,.7,.2,1);--font-title:'Noto Serif SC','Noto Serif CJK SC','Source Han Serif SC','Songti SC','STSong',serif;background:var(--bg);color:var(--text);}
+ /* Clamp rotation immediately while VisualViewport catches up with the new window. */
+ .app-shell-game{max-height:100dvh;--ease:cubic-bezier(.22,.7,.2,1);--font-title:'Noto Serif SC','Noto Serif CJK SC','Source Han Serif SC','Songti SC','STSong',serif;background:var(--bg);color:var(--text);}
  .app-shell-game>.app-header{position:absolute;inset:0 0 auto;height:0;min-height:0;padding:0;border:0;background:none;z-index:25;pointer-events:none;}
  .app-shell-game>.app-header>:not(.mobile-menu-toggle,.mobile-game-top-actions){display:none}
  .app-shell-game .mobile-menu-toggle{position:absolute;top:calc(env(safe-area-inset-top,0px) + 6px);right:12px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid var(--line-2);background:var(--glass);color:var(--gold);font-size:1.05rem;pointer-events:auto;backdrop-filter:blur(14px);}

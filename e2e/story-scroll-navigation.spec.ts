@@ -235,8 +235,10 @@ test('窄屏和平板进度与跳转不挤正文，输入增高时居中，沉�
   await page.setViewportSize({ width: 390, height: 844 });
   await seed(page, 4);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const shell = page.locator('.app-shell-game');
   for (const [width, height] of [[320,640],[375,812],[390,844],[430,932],[768,900],[740,360]]) {
     await page.setViewportSize({ width, height });
+    await expect.poll(() => shell.evaluate(el => el.getBoundingClientRect().height)).toBe(height);
     const send = button(page, '发送');
     const progress = page.locator('.mobile-turn-progress');
     const toolbar = page.locator('.mobile-turn-toolbar');
