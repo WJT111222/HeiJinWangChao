@@ -14,6 +14,12 @@ describe('三段命令目录', () => {
       const catalog = textVariableCatalog(mode, phase);
       const types = commandsForPhase(phase, mode)
         .filter(type => type !== 'RegisterContact' && (mode === 'regular' || type !== 'SetSceneDescription'));
+      if (phase === 'scene') {
+        types.push('UpdateNpc');
+        expect(catalog.entries.filter(entry => entry.commandType === 'UpdateNpc')).toEqual([
+          expect.objectContaining({ operation: 'set', path: 'npc[id].phoneContact' }),
+        ]);
+      }
       expect(new Set(catalog.entries.map(entry => entry.commandType))).toEqual(new Set(types));
     }
   });
