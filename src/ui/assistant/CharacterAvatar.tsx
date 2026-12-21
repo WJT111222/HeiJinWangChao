@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { assistantName, type CustomAssistant } from '../../assistant/character';
 import portrait from './art/fusheng.webp';
+import './character-avatar.css';
 
 // Reuse a single decoded image across all replies and release it with the last reader.
 const urls = new WeakMap<Blob, { src: string; readers: number }>();

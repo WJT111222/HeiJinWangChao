@@ -28,8 +28,8 @@ test('夜幕金印：真实已结算存档、导航、阅读与视觉验收', as
   await page.screenshot({ path: `${screenshots}/after-game-${info.project.name}.png` });
   if (mobile) {
     const nav = page.getByRole('navigation', { name: '底部导航' });
-    await expect(nav.getByRole('button')).toHaveCount(5);
-    for (const name of ['故事', '人物', '世界资料', '手机', '设置'])
+    await expect(nav.getByRole('button')).toHaveCount(6);
+    for (const name of ['故事', '人物', '世界资料', '手机', '设置', '智能助手'])
       await expect(nav.getByRole('button', { name, exact: true })).toBeVisible();
     await nav.getByRole('button', { name: '故事', exact: true }).click();
     await expect(page.getByTestId('story-reader')).toBeFocused();

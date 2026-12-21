@@ -1,4 +1,5 @@
 import { AssistantEntry } from '../ui/assistant/AssistantEntry';
+import { ActiveAssistant, useAssistantProfile } from '../ui/assistant/useAssistantProfile';
 import { MusicProvider } from '../ui/music/MusicProvider';
 import { MusicHeaderActions, MusicToggle } from '../ui/music/MusicToggle';
 import { authorizeHistoryStart } from '../ui/history/authorize';
@@ -62,27 +63,26 @@ import { useNotices } from '../ui/notices/useNotices';
 
 // Start both reads at the click, before rendering the game underneath the dialog.
 // A failed chunk is local to this launch. An unavailable local database still allows chat.
-async function loadAssistant() {
+async function loadAssistant(refresh: ReturnType<typeof useAssistantProfile>['refresh']) {
   try {
-    const [ui, initialProfile] = await Promise.all([
-      import('../ui/assistant/AssistantDialog'),
-      import('../assistant/threads').then(module => module.readAssistantProfile()).catch(() => ({ active: false })),
-    ]);
-    return { Panel: ui.AssistantDialog, initialProfile };
+    const [ui] = await Promise.all([import('../ui/assistant/AssistantDialog'), refresh()]);
+    return ui.AssistantDialog;
   } catch { return null; }
 }
 
 type AssistantLaunch = ReturnType<typeof loadAssistant>;
-function AssistantHost({ launch, ...props }: import('../ui/assistant/AssistantDialog').DialogProps & { launch: AssistantLaunch }) {
-  const [view, setView] = useState<Awaited<AssistantLaunch>>();
+function AssistantHost({ launch, ...props }: Parameters<typeof import('../ui/assistant/AssistantDialog').AssistantDialog>[0] & {
+  launch: AssistantLaunch;
+}) {
+  const [Panel, setPanel] = useState<Awaited<AssistantLaunch>>();
   useEffect(() => {
     let active = true;
-    void launch.then(result => { if (active) setView(result); });
+    void launch.then(result => { if (active) setPanel(() => result); });
     return () => { active = false; };
   }, [launch]);
-  if (view) return <view.Panel {...props} initialProfile={view.initialProfile} />;
+  if (Panel) return <Panel {...props} />;
   return <Dialog title="智能助手" closeLabel="关闭智能助手" small mobileVariant="sheet" onClose={props.onClose}>
-    <p role="status">{view === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
+    <p role="status">{Panel === null ? '助手暂时无法加载，请检查网络后重新打开。' : '正在打开助手…'}</p>
   </Dialog>;
 }
 
@@ -213,6 +213,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   // Capture only the owner at launch. A route or instance change unmounts the old
   // dialog immediately, even if its code is still loading or a reply is streaming.
   const workflowView = useRef<WorkflowView | undefined>(undefined);
+  const assistantProfile = useAssistantProfile();
   const [panel, setAssistant] = useState<{ scope: AssistantScope; launch: AssistantLaunch }>();
   const assistant = panel?.scope;
   const assistantVisible = assistant === null
@@ -227,7 +228,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     const scope = gameRoute && loaded
       ? { saveId: loaded.state.saveId, createdAt: loaded.state.createdAt, instance: loaded.instance }
       : null;
-    setAssistant({ scope, launch: loadAssistant() });
+    setAssistant({ scope, launch: loadAssistant(assistantProfile.refresh) });
   }
   const [immersive, setImmersive] = useState(false);
   useEffect(() => {
@@ -665,6 +666,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     </ArchivePanel>
   );
   return (
+    <ActiveAssistant value={assistantProfile.profile.active ? assistantProfile.profile.custom : undefined}>
     <MusicProvider save={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined}>
     <div ref={shell} data-immersive={gameRoute && immersive || undefined} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
       {(gameRoute || route === '#create') && <header className="app-header">
@@ -823,7 +825,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {panel && assistantVisible && <AssistantHost launch={panel.launch}
+      {panel && assistantVisible && <AssistantHost launch={panel.launch} controller={assistantProfile}
         key={JSON.stringify(assistant)} scope={panel.scope} repository={repository}
         actions={{
           onVariablesSaved: result => flushSync(() => variablesSaved(result)),
@@ -899,5 +901,6 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       )}
     </div>
     </MusicProvider>
+    </ActiveAssistant>
   );
 }

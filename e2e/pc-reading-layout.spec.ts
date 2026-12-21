@@ -108,7 +108,7 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       expect(brand.x + brand.width).toBeLessThan(row.x);
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);
       const system = page.getByRole('navigation', { name: '系统操作' });
-      await expect(system.locator('button > span:last-child')).toHaveText(['智能助手', '设置', '返回首页']);
+      await expect(system.locator('button > span:last-child')).toHaveText(['浮生智能助手', '设置', '返回首页']);
       await expect(system.getByRole('button', { name: '智能助手', exact: true })).toBeInViewport({ ratio: 1 });
       await system.getByRole('button', { name: '返回首页', exact: true }).scrollIntoViewIfNeeded();
       await expect(system.getByRole('button', { name: '返回首页', exact: true })).toBeInViewport({ ratio: .99 });
@@ -155,8 +155,8 @@ test('PC 阅读布局：同场景视口截图与尺寸记录', async ({ page, ha
       await expect(page.getByRole('button', { name: '打开游戏菜单' })).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.bar-city')).toBeHidden();
       const nav = page.getByRole('navigation', { name: '底部导航' });
-      await expect(nav.getByRole('button')).toHaveCount(5);
-      for (const name of ['故事', '人物', '世界资料', '手机', '设置'])
+      await expect(nav.getByRole('button')).toHaveCount(6);
+      for (const name of ['故事', '人物', '世界资料', '手机', '设置', '智能助手'])
         await expect(nav.getByRole('button', { name, exact: true })).toBeVisible();
       await nav.getByRole('button', { name: '世界资料', exact: true }).click();
       await expect(page.getByRole('navigation', { name: '世界资料分类' }).getByRole('button')).toHaveCount(10);

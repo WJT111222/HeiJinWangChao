@@ -14,7 +14,7 @@ import { DesktopComposer, PhoneComposer } from './Composer';
 import { useDesktopFeedback } from '../Feedback';
 import { Icon } from './Icon';
 import { CharacterPicker } from './CharacterPicker';
-import { useAssistantProfile } from './useAssistantProfile';
+import type { useAssistantProfile } from './useAssistantProfile';
 import './assistant.css';
 import './character.css';
 
@@ -23,8 +23,10 @@ export type DialogProps = {
   scope: AssistantScope; settings: Settings; onClose: () => void;
 };
 
-export function AssistantDialog({ initialProfile, ...props }: DialogProps & { initialProfile: AssistantProfileState }) {
-  const { profile, commit, isCurrent } = useAssistantProfile(initialProfile);
+export function AssistantDialog({ controller, ...props }: DialogProps & {
+  controller: ReturnType<typeof useAssistantProfile>;
+}) {
+  const { profile, commit, isCurrent } = controller;
   // A different character needs a fresh controller, conversation history and task authorization.
   return <AssistantChat key={profile.active ? profile.custom?.id : 'official'} {...props} profile={profile} commit={commit} isCurrent={isCurrent} />;
 }

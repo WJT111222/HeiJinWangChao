@@ -1396,8 +1396,8 @@ export function GameScreen({
         <button data-mobile-tab="world" aria-current={worldDirectoryOpen||(panel&&panel!=='手机'&&panel!=='人物档案'&&panel!=='经济与资产')?'page':undefined} onClick={() => setWorldDirectoryOpen(true)}><span className="mobile-seal" aria-hidden="true">世</span>世界资料</button>
         {compactSidebars && phoneButton(true)}
         <button data-settings-open aria-current={renderSettings?'page':undefined} onClick={onOpenSettings}><span className="mobile-seal" aria-hidden="true">设</span>设置</button>
+        {compactSidebars && !immersive && <AssistantEntry className="assistant-mobile-dock" onOpen={onOpenAssistant} />}
       </nav>
-      {compactSidebars && !immersive && <AssistantEntry className="assistant-mobile-dock" onOpen={onOpenAssistant} />}
       {phoneOpen && <GamePhone key={JSON.stringify([state.saveId,state.createdAt,instance])} state={state} view={view} mobile={compactSidebars} instance={instance ?? null} data={phone} pending={draft?.phonePending ?? []} removal={listRemoval.controls}
         blackbookAutoGenerate={settings.phone?.blackbookAutoGenerate !== false}
         moments={{
