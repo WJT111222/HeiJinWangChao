@@ -372,7 +372,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> & { SAV
       },
       NPC_LIFECYCLE: { contactNpcIds: temporary.contactNpcIds, initialCompanionId: temporary.initialCompanionId,
         ...(!temporary.initialCompanionId && temporary.initialCompanionProfiles ? { initialCompanionIds: initialCompanionIds(temporary) } : {}),
-        policy: '所有已正式建档的NPC永久保留完整人物、记忆和关系，离场、死亡或失联不是删除。contactNpcIds只是联系人登记，不推断已知电话。' },
+        policy: '所有已正式建档的NPC永久保留完整人物、记忆和关系，离场、死亡或失联不是删除。phoneContact是联系人状态，contactNpcIds是登记索引。' },
       EVENT_STAGE_RESULTS:Object.fromEntries([...Object.values(temporary.events),...Object.values(temporary.retiredEvents)]
         .filter(e=>e.eventKind==='main').map(e=>[e.id,stageResults(temporary,e.id)])),
       OFFSCREEN_STATE: {

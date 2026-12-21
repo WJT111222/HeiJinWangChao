@@ -37,7 +37,7 @@ const retirement = (state: ReturnType<typeof npcV2State>) => ({
 } as never);
 
 describe('NPC V2第一批：人物基础与内部休眠', () => {
-  it('两种NPC均保存独立电话状态和多个常驻地点，当前位置和联系人登记不变', () => {
+  it('两种NPC均保存独立联系人状态和多个常驻地点，当前位置和联系人登记不变', () => {
     const state = npcV2State();
     expect(GameStateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state);
     expect(state.npc.person.locationId).toBe('chongqing');
@@ -151,13 +151,12 @@ describe('V6 → V7与永久人物保留', () => {
     expect(() => parseWorld(JSON.stringify(worldResult([command])), state, worldDraft())).toThrow();
     expect(state).toEqual(before);
   });
-  it('旧登记仍可读取，但新登记须先有号码', () => {
+  it('旧登记命令为未添加人物设置状态并同步登记索引', () => {
     const state = npcV2State();
     const command = { type: 'RegisterContact' as const, commandId: 'register', npcId: 'person', reason: '联系登记', evidence: '联系登记' };
-    expect(() => commitCommands(state, 'register', 0, [command])).toThrow('须先获得号码');
-    const next = commitCommands({ ...state, contactNpcIds: ['person'] }, 'register', 0, [command]);
+    const next = commitCommands(state, 'register', 0, [command]);
     expect(next.contactNpcIds).toEqual(['person']);
-    expect(next.npc.person.phoneContact).toEqual({ status: 'unknown' });
+    expect(next.npc.person.phoneContact).toEqual({ status: 'known' });
     expect(next.npc.person.usualLocations).toEqual(state.npc.person.usualLocations);
   });
   it('保持现有AI创建命令协议，不提前开放V2字段写入或身份切换命令', () => {

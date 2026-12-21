@@ -313,6 +313,10 @@
       "pregnancyRestore": {
         "notes": "恢复女性成员妊娠操作，沿用现有知情与亲子结算。",
         "sha256": "befbd0f5bdd698e5668de164805389b059383dc03a1a71f784a2c77eef3a7b4a"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "34e80e279d99c5449c2f96b755441d34e4acbb0774bf12f5a61ebc040af91d30"
       }
     },
     "variableGroups/npc_ordinary/update.md": {
@@ -399,6 +403,10 @@
       "pregnancyRestore": {
         "notes": "恢复女性成员妊娠操作，沿用现有知情与亲子结算。",
         "sha256": "10c483a122b9f43e404cce27379fb055c82d59e39aea308cd46870c2724eb274"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "bf89f8f1e88b503f0761232179805dffe3a75d26febfb3b42cd06df4e411a848"
       }
     },
     "variableGroups/npc_ordinary/offscreen.md": {
@@ -506,6 +514,10 @@
       "haremGenderOpen": {
         "notes": "私密设置同时限制新写私密档案与后宫加入。",
         "sha256": "77d5bdf579b201dde2868d90a629faa0936ded89ecac0e8511ee7a0bb65ced18"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "78d9f087679f1ecddced1c960f84c7e9f5e8fee06f5aaeec764fc5195b10b069"
       }
     },
     "variableGroups/npc_special/update.md": {
@@ -583,6 +595,10 @@
       "haremGenderOpen": {
         "notes": "私密设置同时限制新写私密档案与后宫加入。",
         "sha256": "e3100d0f3c0eaa63938cf989456629d75102738d6368daa2f9ddc215c8d209b2"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "f8646940fa6021816afbe950a196855359ed8ef165e2f33edb1f0ba12c0972df"
       }
     },
     "variableGroups/npc_special/offscreen.md": {
@@ -717,6 +733,10 @@
       "legacyCleanupV10": {
         "notes": "V10 测试期清理：移除旧JSON双轨与旧存档兼容说明（RetireNpc/旧retiredNpcs/旧联系人/旧JSON候选），好感统一为 set npc[id].affinityChange={to,reason,relationshipText}（前值由程序读取）；04/05 统一为三阶段共用版本；组织 init 的 World 建档变体移出 legacy 路径。",
         "sha256": "dbb290131aa0eac876c37a81f00268f9bde7548a12a7faa31645f52c8649ccf3"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "6fc6f07d8a1d460210cb74aab95f956ccdcac79ce15eb6a94df3af497fdf00b3"
       }
     },
     "shared/06_story_output.md": {
@@ -785,6 +805,10 @@
         "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
         "notes": "开局时间示例的偏移随城市与日期确定。",
         "sha256": "3e14d086eed95a39c3f5e7ce3efb998722cc947d89ce1a178f0cf080183eace5"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "f8a0cf7ab9a8821997cbf65ce327dc52a8c72c01c6829374f1187b456d06f471"
       }
     },
     "shared/07_command_output.md": {
@@ -916,6 +940,10 @@
         "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
         "notes": "保留既有三段输出，按当地日期定钟，跨区抵达时配对写入时钟和地点。",
         "sha256": "af5357bb96ac3ca816b306b277c44f3982486ce11b2ec0d51c786995470f2727"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "1502778c8e2bfcbdfcb057d529edb9641a5a187cc7ac3e55dc813bf2bc322b30"
       }
     },
     "shared/08_world_output.md": {
@@ -2399,6 +2427,10 @@
         "roleSha256": "fb7948e1852939ce20aa5ca9916118444a3fabbbbe3c67e0883165e6798489d3",
         "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
         "sha256": "72b2710d1c500e8d1d7cacfc320cc5e12b86d84e819e76d2fe23649b10638900"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "90d754528d4675d59cd88c07e480dd3f2458a73784a6de7b2ba8083094625637"
       }
     },
     "stages/regular/entities.md": {
@@ -2427,6 +2459,10 @@
         "roleSha256": "fb7948e1852939ce20aa5ca9916118444a3fabbbbe3c67e0883165e6798489d3",
         "notes": "由负责人提供的 DOCX 对应分隔块原样前置。",
         "sha256": "0c52ee09227a674c31b698c56d096e3a8bc0ebf8389561707b8c67c16059355e"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "9fb9a1d693a40ddc6bc714528fb22821b974b53daea5b7df5ca70ac7882c339b"
       }
     },
     "shared/entity_output.md": {
@@ -2471,6 +2507,10 @@
         "baseCommit": "0154d60fa3a08492856130f9de34a09943c8bdd0",
         "notes": "统一普通与特殊人物的关系倾向参考、整回合变化尺度、特殊事件自主判断与单向关系网，改用注明前后值的示例。",
         "sha256": "2df297e4c9f9f9ad52c6acf21104832141fb520394491fff8e246f7d89036bec"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "80ae1ff288572a9d5079dab18d331a8cba5a99b676480d0fa3790149e13035cb"
       }
     },
     "shared/history_output.md": {
@@ -2523,6 +2563,10 @@
         "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
         "notes": "按各地实际警务职能建立官方机构。",
         "sha256": "f9375a8658a0d8c99b7155aa19347df99b960d9755a31bd038f81f96d1ae54a7"
+      },
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "ae5305edfabfdfc19e0bf435f5c283c7bc12a574699a2a589b93658c14fdc9da"
       }
     },
     "adventure/variables.md": {
@@ -2643,7 +2687,11 @@
       "origin": "project",
       "sourcePath": "prompts/phone/doll_chat.md",
       "sourceSha256": "e30e6fe77cdcb1d8f4ea8f0c133de57be3c49bee7e7b8fb086d7ba4e39338ffd",
-      "treatment": "verbatim"
+      "treatment": "phone-contact-registration",
+      "phoneContactRegistration": {
+        "notes": "联系人状态独立于具体联系方式；按正文或玩家指令登记，保留其余阶段职责。",
+        "sha256": "397f161e8ecd24555c89387ea11c750e2295ba558a77928ae592a14420621417"
+      }
     },
     "phone/doll_blackbook.md": {
       "origin": "project",

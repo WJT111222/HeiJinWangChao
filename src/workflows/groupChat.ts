@@ -117,7 +117,7 @@ export async function sendGroupChat(
           new Set(audience).size === audience.length &&
           action.invitees.every((id) => state.npc[id]?.phoneContact?.status === 'known'),
         'PHONE_TARGET',
-        '只能邀请拥有有效号码、尚未入群的成员',
+        '只能邀请联系方式有效、尚未入群的联系人',
       );
     const members = audience.map((id) => publicMember(state, id));
     const groupPublic = {

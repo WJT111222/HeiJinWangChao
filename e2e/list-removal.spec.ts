@@ -158,7 +158,7 @@ for (const appearance of ['night', 'day'] as const) {
     expect(posts).toEqual([]);
   });
 
-  test('从会话删除号码、会话及排期，保留列表滚动位置和人物档案 · ' + appearance, async ({ page, isMobile }) => {
+  test('从会话删除联系人、会话及排期，保留列表滚动位置和人物档案 · ' + appearance, async ({ page, isMobile }) => {
     await seed(page, appearance);
     const posts = await blockPosts(page);
     const original = await saved(page);
@@ -247,7 +247,7 @@ for (const appearance of ['night', 'day'] as const) {
     await page.reload();
     const reopened = await openMessages(page);
     await expect(reopened.getByRole('button', { name: '打开与许舟的会话', exact: true })).toBeVisible();
-    await expect(contactRow(reopened, '许舟')).toContainText('有号码');
+    await expect(contactRow(reopened, '许舟')).toContainText('已添加联系人');
     await expect(reopened.getByRole('button', { name: /许舟.*历史消息/ })).toHaveCount(0);
     expect(posts).toEqual([]);
   });
@@ -434,7 +434,7 @@ test('另一标签删除联系人后，已打开的旧会话失去发送入口',
   const dialog = other.getByRole('dialog', { name: '删除「许舟」？', exact: true });
   await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(firstPhone.getByText('尚未获得号码，不能发送', { exact: true })).toBeVisible();
+  await expect(firstPhone.getByText('未添加联系人，不能发送', { exact: true })).toBeVisible();
   await expect(firstPhone.getByRole('textbox', { name: '私聊消息' })).toHaveCount(0);
   await expect(firstPhone.getByRole('button', { name: '更多操作' })).toHaveCount(0);
   await expect(firstPhone.getByRole('region', { name: '会话记录' })).toContainText('暂无消息');

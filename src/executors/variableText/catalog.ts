@@ -3,6 +3,7 @@ import generatedSchemas from '../../services/validation/commandCatalogSchemas.js
 import { StoryPhoneInput } from '../../domain/phone';
 import { PureLoveChangesSchema, type RelationshipMode } from '../../domain/pureLove/schema';
 import { commandsForPhase } from '../../domain/stageCommands';
+import { phoneContactPath } from '../../domain/npc/contacts';
 import { describeTimeFormats } from '../../services/validation/catalogCompaction';
 import { HaremChangesSchema } from '../../domain/harem/schema';
 import { PromotionProfileSchema } from '../../domain/npc/schema';
@@ -160,7 +161,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
   })) : [];
   const forPhase = (phase: 'entities' | 'scene') => commandsForPhase(phase, mode, false, false, relationship);
   const allowed = new Set(phase ? forPhase(phase) : [...forPhase('entities'), ...forPhase('scene')]);
-  const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType));
+  const activeEntries = [...entries, ...sceneEntries].filter(entry => allowed.has(entry.commandType) || entry.path === phoneContactPath);
   return { protocol:'VARIABLE_TEXT_V1', valueSchemaDialect:'http://json-schema.org/draft-07/schema#', currencyUnit:'INTEGER_MINOR_UNITS_BY_CURRENCY_ID', limits:variableTextLimits,
     ...(phase !== 'entities' ? { organizationUpdateFields: organizationChangeFields,
     itemDetailsGuide: { categoryGroups: itemCategoryGroup, suggestedStringFields: itemDetailFields } } : {}),
@@ -194,7 +195,7 @@ export function textVariableCatalog(mode: 'opening' | 'regular' = 'regular', pha
       ...(phase !== 'entities' ? ['物品description是稳定外观/功能/背景，conditionText是当前状态；referenceValue为单件最小单位整数，伴随referenceCurrencyId；未知省略或null，不用0代替未知，独立于付款price；改参考价用{currencyId,minor}。不可交易证件不编造市价。itemDetails复用字符串附加资料，按itemDetailsGuide选适用字段，未知省略；set items[id].itemDetails替换该记录，保留仍有效的旧属性，不支持任意深层赋值。tool为工具类，weapon仍为武器；旧other不按名称猜类。questItem仅在确有任务用途时标true。'] : []),
       '同一次响应依次输出完整<thinking>、<说明>、<命令>。只执行命令块；set/add/push 路径 = JSON值；delete 路径，无操作数。以换行分隔，值可多行。不输出DomainCommand JSON、commandId、evidence、expectedRevision。',
       '可选gameState.前缀与源仓库一致，根和字段仍以本目录为准；[index]仅用于列明的普通数组，NPC/实体表必须用稳定ID。[id]替换为真实稳定ID；创建对象省略id，由路径注入。条目是有限操作入口，不是任意深层赋值。',
-      ...(phase !== 'scene' ? ['建档须有Story/正式设定明确姓名及持续关系/事件追踪价值，由AI判断；不编造无名路人姓名，不以角色称呼建档，不按次数或职业地位机械升级。specialProfile为PromoteNpc入口：升级或完善profilePending，已有休眠档案用空对象恢复；AI不得降级或覆盖玩家ordinary选择。电话/常驻地点/专属关系字段仅Variables更新，私密档案仍按原privateProfile路径和初次经历保护。'] : []),
+      ...(phase !== 'scene' ? ['建档须有Story/正式设定明确姓名及持续关系/事件追踪价值，由AI判断；不编造无名路人姓名，不以角色称呼建档，不按次数或职业地位机械升级。specialProfile为PromoteNpc入口：升级或完善profilePending，已有休眠档案用空对象恢复；AI不得降级或覆盖玩家ordinary选择。常驻地点/专属关系字段仅在人物与实体阶段更新，私密档案仍按原privateProfile路径和初次经历保护。'] : []),
       ...(phase !== 'scene' ? ['记忆内容遵守共享协议的人物原始记忆内容质量：以本人认知保留背景、经过、自身行动、结果与持续影响，不写成事件标题，不补造事实；长度仅为弹性参考，普通/特殊同标，不强迫每回合写入。'] : []),
       ...(phase !== 'scene' ? ['内联NPC初始记忆保持空；用push记忆路径新增，由程序填充当前回合、人物引用和游戏时间。knownInformation同时记录一条个人记忆。'] : []),
       ...(phase !== 'scene' ? ['所有普通/特殊NPC统一push npc[id].memories；不选择记忆层，不因special强制增加条目，无值得保存的新经历时可不写。knownInformation仍是知晓状态入口，push会同时建立唯一原始记忆，同一事实不要再重复push memories。两入口使用{text,knowledgeKind,knowledgeSource,visibility}四项。存档中的source/learnedAt只读，不是命令格式；不填id/sourceTurnIds/createdAtGameTime/affectedEntityRefs。亲历、转述和推测由模型区分，不由程序猜测补全。'] : []),

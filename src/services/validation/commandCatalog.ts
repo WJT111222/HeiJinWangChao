@@ -191,7 +191,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true, rel
         ? 'evidence为非执行的简洁说明，可自然概括；程序不解析证据JSON或审批叙述事实。'
         : 'evidence为简洁来源说明，可概括而不必逐字引用或包含关键词；每笔金额明确币种，数字为该币种整数最小单位。',
       'UpdateOrganization按organizationUpdateFields，只写有依据的现状变化。金额须配同项币种及financialBasis={at,note}，与主角账户无关。',
-      '不存在的更新操作列入 unresolved；CreateNpc/CreateOrganization 不是更新命令。RegisterContact仅保留旧联系人登记协议，不代表已掌握电话号码。所有正式NPC永久保留档案；离场、死亡、失联不删除人物。',
+      '不存在的更新操作列入 unresolved；CreateNpc/CreateOrganization 不是更新命令。RegisterContact兼容旧联系人登记指令，无需具体联系方式。所有正式NPC永久保留档案；离场、死亡、失联不删除人物。',
       'Schema描述严格结构；程序校验权限、引用、归属、金额、时间、版本与幂等。剧情及世界演化由AI判断。角色知识按人物提供，命令仅写指定对象，不自动传播。',
       '遵守TURN_TIME_POLICY：待定开局由 Variables 确定起止时间。普通回合按实际行动估时，可零耗时，不固定步长，不要求正文时间词；禁止日期非法或倒退。有效HISTORICAL_PERSPECTIVE不更新当前变量或推演当前世界，World可以RecordHistory记录回顾内容，保持当前时钟。',
     ],

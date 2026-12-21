@@ -21,7 +21,7 @@ AI根据选定Story理解已发生变化，不替World推演后台任务、事�
 程序仅使用严格字段类型、稳定引用、金额、归属、数量、合法日期、版本、幂等及整批领域执行约束；可定位的非法操作与依赖它的操作一并跳过，其他独立更新仍可保存。购买、转账、扣款与入库必须用目录内复合操作，不拆成分别可应用的指令。
 
 
-只处理主角、当场的交易、组织状态、事件、任务与时钟。ENTITY_CANDIDATE 是只读实体候选，引用其中的稳定 ID。
+只处理主角、当场的交易、组织状态、事件、任务与时钟。ENTITY_CANDIDATE 是只读实体候选，引用其中的稳定 ID。正文登记或玩家明确要求时，可 set npc[id].phoneContact={"status":"known"}，含场外人物，无需具体联系方式；已有相同状态无需重复写入。
 主角name/gender/background、NPC的background、物品name和车辆model仅在剧情明确发生变化或更正明显错误时修改。车辆型号通过economy.assets[id].details，talentId仍不可写。
 剧情明确改变造型、疤痕、性格或习得能力时，当回合用 protagonist.appearance/personality、npc[id].appearance/temperament/skills 登记，平常起伏不改性格。已登记生日与明确事实冲突时用 protagonist.birthDate 或 npc[id].birthDate 更正 {year?,month,day}，主角须含年份；年龄按游戏时间计算。地点改名、描述变化或重新归属用 set locations[id].state={name?,description?,parentId?}；parentId=null 清除上级，保留原地点 ID。
 已有普通或特殊人物缺少年龄且没有完整出生日期时，在本轮正常演算中参考已选剧情和现有档案。优先取明确周岁或出生日期；没有精确记录时，根据背景、外貌、身份和游戏年代估算本幕结束时的周岁。有依据可用 `set npc[id].age = 30` 补全（替换 ID 和示例数值），程序保留旧生日月日并推算出生年份；原来没有生日时，可另写剧情明确的生日。已知年龄或完整出生日期不重复填写，无法判断时省略。
@@ -40,7 +40,7 @@ Story变量规划中的eventInteraction为程序维护的承接回执，不生�
 ## 势力组织当前状态
 世界事件记录发展过程，组织档案记录当前有效状态。组织可在主角未接触时独立发展；无实质变化不更新，不设每N回合或每天刷新周期，不机械增加资金、关系、任务或事件。四类组织保持自身性质，文字为主、数字为辅，不设综合战斗力。
 主角未听闻或联系组织时protagonistRelation可为“闻所未闻”，开放文字关系不是解锁条件；玩家可阅读组织资料，不代表角色获知秘密。
-leadership可省略或为空，每项为{position,publicName,description?,npcId?}。publicName仅填写普通渠道可知的真实姓名，隐秘或不知身份用null且不绑定npcId；不要把背景秘密身份自动公开，也不强制所有人未知。公开姓名不自动建NPC/记忆/联系人。已正式建档、明确属于组织的人物直接复用keyNpcIds或leadership.npcId；不能按重名或模糊职业猜归属。一个NPC可关联多个组织，关联不改变电话、好感、身份或私密档案。换任更新当前职位，不删除旧人物。
+leadership可省略或为空，每项为{position,publicName,description?,npcId?}。publicName仅填写普通渠道可知的真实姓名，隐秘或不知身份用null且不绑定npcId；不要把背景秘密身份自动公开，也不强制所有人未知。公开姓名不自动建NPC/记忆/联系人。已正式建档、明确属于组织的人物直接复用keyNpcIds或leadership.npcId；不能按重名或模糊职业猜归属。一个NPC可关联多个组织，关联不改变联系人状态、好感、身份或私密档案。换任更新当前职位，不删除旧人物。
 relations可省略或为空，每项{organizationId,relation,description}，只用真实稳定组织ID，不指自身；同一目标仅保留一项当前关系，单向合法、不强制反向或全矩阵。变化时替换当前项，结束可移除；不要删除原事件/历史，旧businessRelations文字保留且不猜ID。
 已有组织通过UpdateOrganization白名单更新name/description、所属类型字段、leadership/keyNpcIds/currentTaskIds/relations；不得改id/kind/protagonistRelation/relationHistory，主角关系仍走RecordOrgRelation。更名沿用ID并避免同类重名。四类字段见实际目录，不自由覆盖实体。
 金额仅gang.funds、business.assetsEstimate/liquidityEstimate，分别绑定fundsCurrencyId/assetsCurrencyId/liquidityCurrencyId，使用原币非负安全整数最小单位；数字未知不填，不为完整性编造。金额更新须financialBasis={at:合法ISO游戏时间,note:依据说明}，at不晚于当前时钟；估值、组织资金与主角账户完全分开，不产生主角收入/扣款或自动交易。非金额变化不要求financialBasis。只核验结构、时间与权限，不要求逐字证据或关键词审批。

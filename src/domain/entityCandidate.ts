@@ -15,6 +15,7 @@ import { projectEntityChanges, type DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { commandsForPhase } from './stageCommands';
+import { isPhoneContactCommand } from './npc/contacts';
 import { effectiveTurnClock } from './timePreflight';
 import { isPregnancyChange, pregnancyAfterClock } from './pregnancy';
 import { canEnd } from './pureLove/validation';
@@ -26,7 +27,7 @@ export function contactIds(state: GameState, declared: readonly string[]) {
 }
 
 export function markStoryPeople(state:GameState, declared:readonly string[], commands:readonly DomainCommand[]) {
-  for (const id of [...declared, ...commands.flatMap(c => c.type === 'CreateNpc' ? (state.playMode?.kind !== 'adventure' || c.npc.onScene ? [c.npc.id] : []) : 'npcId' in c ? [c.npcId] : [])]) {
+  for (const id of [...declared, ...commands.flatMap(c => c.type === 'CreateNpc' ? (state.playMode?.kind !== 'adventure' || c.npc.onScene ? [c.npc.id] : []) : 'npcId' in c && !isPhoneContactCommand(c) ? [c.npcId] : [])]) {
     if (Object.hasOwn(state.npc,id)) state.npc[id].appearedInStory = true;
   }
 }
@@ -60,7 +61,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
       const mentionOnly = command.type === 'UpdateNpc' && command.changes.appearedInStory === true &&
         Object.keys(command.changes).length === 1 && !command.affinityChange && !command.activeGoals;
       commandCheck(command, people.has(command.npcId), 'ENTITY_PERSON_MISSING', '人物引用不存在');
-      commandCheck(command, ids.has(command.npcId) || mentionOnly, 'ENTITY_CONTACT_PERMISSION', '人物不在本回合接触名单中');
+      commandCheck(command, ids.has(command.npcId) || mentionOnly || isPhoneContactCommand(command), 'ENTITY_CONTACT_PERMISSION', '人物不在本回合接触名单中');
     }
     if (command.type === 'CreateNpc') {
       const person = entities.npc[command.npc.id];

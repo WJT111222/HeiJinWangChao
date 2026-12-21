@@ -20,7 +20,7 @@ const fieldNames: Readonly<Record<string, string>> = {
   birthDate: '生日', appearance: '外貌', personality: '性格', temperament: '气质', locationId: '所在地点',
   parentId: '上级地点', usualLocations: '常驻地点', lastInteractionAt: '最近互动时间', onScene: '在场状态',
   healthText: '身体状况', emotionText: '心情', relationshipText: '关系描述', affinityChange: '好感', addressing: '称呼',
-  activeGoals: '当前目标', privateProfile: '私密档案', phoneContact: '联系方式', phoneMessages: '私聊消息',
+  activeGoals: '当前目标', privateProfile: '私密档案', phoneContact: '联系人状态', phoneMessages: '私聊消息',
   memories: '个人记忆', longTermMemories: '长期记忆', knownInformation: '知晓信息', createdAtGameTime: '记忆发生时间',
   protagonistRelation: '主角与组织关系', protagonistKnown: '主角掌握的组织资料', relations: '组织关系', leadership: '领导层', operatingStatus: '经营状态', ownershipText: '所有权说明',
   affinity: '好感', affinityConfirmed: '已确认好感', recalls: '回忆',

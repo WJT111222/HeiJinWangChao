@@ -1,4 +1,4 @@
-import { hasPhoneContact } from '../../domain/npc/contacts';
+import { hasPhoneContact, phoneContactLabels } from '../../domain/npc/contacts';
 import { DialogHeading } from '../DialogHeading';
 import { Fragment, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { groupLabel, groupTypes, type GroupAction, type GroupThread } from '../../domain/phoneGroup';
@@ -108,7 +108,7 @@ export function GroupInvitation({
             }
           />
           {n.name}
-          {n.phoneContact?.status === 'invalid' ? ' · 号码已失效' : ''}
+          {n.phoneContact?.status === 'invalid' ? ` · ${phoneContactLabels.invalid}` : ''}
         </label>
       ))}
       <p className="ph-warning">

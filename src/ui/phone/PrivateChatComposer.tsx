@@ -1,3 +1,4 @@
+import { phoneContactLabels } from '../../domain/npc/contacts';
 import { useRef } from 'react';
 import { PhoneGenerationStatus } from './PhoneGenerationStatus';
 import type { usePrivateChat } from './usePrivateChat';
@@ -29,7 +30,7 @@ export function PrivateChatComposer({
     if (disabled || !value.trim()) return;
     if (await chat.send(npcId, value)) chat.edit(npcId, '');
   }
-  if (contactStatus !== 'known') return <p className="ph-foot">{contactStatus === 'invalid' ? '号码已失效，不能发送' : '尚未获得号码，不能发送'}</p>;
+  if (contactStatus !== 'known') return <p className="ph-foot">{phoneContactLabels[contactStatus ?? 'unknown']}，不能发送</p>;
   return (
     <section className="ph-compose" aria-label="私聊操作">
       {frozen && <p className="ph-warning">回合正在生成，手机只能查看。完成或放弃本回合后才能继续发消息。</p>}

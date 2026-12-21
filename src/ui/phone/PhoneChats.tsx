@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { isPrivate, type PhoneOperation, type ChatExchange } from '../../domain/phoneChat';
 import { groupLabel, type GroupThread } from '../../domain/phoneGroup';
+import { phoneContactLabels } from '../../domain/npc/contacts';
 import { chatMessages } from '../../domain/phone';
 import type { GameState } from '../../domain/state';
 import type { PlayerView } from '../panels/playerView';
@@ -128,7 +129,7 @@ export function PhoneChats({
           </span>
           <span className="ph-chat-body">
             <b>{person.name}</b>
-            <small className="ph-preview">{person.phoneContact?.status === 'invalid' ? '号码已失效' : '有号码'}</small>
+            <small className="ph-preview">{phoneContactLabels[person.phoneContact?.status ?? 'unknown']}</small>
           </span>
         </button>
       ))}
@@ -181,7 +182,7 @@ export function PhoneThread({
         </Fragment>
       ))}
       {state.npc[npcId].phoneContact?.status === 'invalid' && (
-        <p className="ph-foot">号码已失效，历史记录保留</p>
+        <p className="ph-foot">{phoneContactLabels.invalid}，历史记录保留</p>
       )}
     </section>
   );

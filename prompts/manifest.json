@@ -216,7 +216,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 2054,
+      "characters": 2055,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -226,7 +226,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "shared",
-      "contentSha256": "dbb290131aa0eac876c37a81f00268f9bde7548a12a7faa31645f52c8649ccf3",
+      "contentSha256": "6fc6f07d8a1d460210cb74aab95f956ccdcac79ce15eb6a94df3af497fdf00b3",
       "placeholders": []
     },
     {
@@ -243,7 +243,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 3553,
+      "characters": 3580,
       "version": "1.0.0-world-freedom-story-tags",
       "messageRole": "system",
       "activation": "always",
@@ -253,7 +253,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "3e14d086eed95a39c3f5e7ce3efb998722cc947d89ce1a178f0cf080183eace5",
+      "contentSha256": "f8a0cf7ab9a8821997cbf65ce327dc52a8c72c01c6829374f1187b456d06f471",
       "placeholders": [
         "minNarrativeChars"
       ]
@@ -272,7 +272,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 6714,
+      "characters": 6804,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -282,7 +282,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "af5357bb96ac3ca816b306b277c44f3982486ce11b2ec0d51c786995470f2727",
+      "contentSha256": "1502778c8e2bfcbdfcb057d529edb9641a5a187cc7ac3e55dc813bf2bc322b30",
       "placeholders": []
     },
     {
@@ -647,7 +647,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2250,
+      "characters": 2269,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -657,7 +657,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "befbd0f5bdd698e5668de164805389b059383dc03a1a71f784a2c77eef3a7b4a",
+      "contentSha256": "34e80e279d99c5449c2f96b755441d34e4acbb0774bf12f5a61ebc040af91d30",
       "placeholders": []
     },
     {
@@ -673,7 +673,7 @@
       ],
       "toggle": null,
       "domain": "npc_ordinary",
-      "characters": 2241,
+      "characters": 2260,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -683,7 +683,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "10c483a122b9f43e404cce27379fb055c82d59e39aea308cd46870c2724eb274",
+      "contentSha256": "bf89f8f1e88b503f0761232179805dffe3a75d26febfb3b42cd06df4e411a848",
       "placeholders": []
     },
     {
@@ -726,7 +726,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3556,
+      "characters": 3575,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -736,7 +736,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "77d5bdf579b201dde2868d90a629faa0936ded89ecac0e8511ee7a0bb65ced18",
+      "contentSha256": "78d9f087679f1ecddced1c960f84c7e9f5e8fee06f5aaeec764fc5195b10b069",
       "placeholders": []
     },
     {
@@ -752,7 +752,7 @@
       ],
       "toggle": null,
       "domain": "npc_special",
-      "characters": 3547,
+      "characters": 3566,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -762,7 +762,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "e3100d0f3c0eaa63938cf989456629d75102738d6368daa2f9ddc215c8d209b2",
+      "contentSha256": "f8646940fa6021816afbe950a196855359ed8ef165e2f33edb1f0ba12c0972df",
       "placeholders": []
     },
     {
@@ -2754,7 +2754,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 1674,
+      "characters": 1682,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2764,7 +2764,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "72b2710d1c500e8d1d7cacfc320cc5e12b86d84e819e76d2fe23649b10638900",
+      "contentSha256": "90d754528d4675d59cd88c07e480dd3f2458a73784a6de7b2ba8083094625637",
       "placeholders": []
     },
     {
@@ -2780,7 +2780,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 1590,
+      "characters": 1598,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "always",
@@ -2790,7 +2790,7 @@
       "orderGroup": "stage",
       "reorderable": false,
       "category": "stage",
-      "contentSha256": "0c52ee09227a674c31b698c56d096e3a8bc0ebf8389561707b8c67c16059355e",
+      "contentSha256": "9fb9a1d693a40ddc6bc714528fb22821b974b53daea5b7df5ca70ac7882c339b",
       "placeholders": []
     },
     {
@@ -2807,7 +2807,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 5683,
+      "characters": 5679,
       "version": "0.8.0-m8-p0a",
       "messageRole": "system",
       "activation": "always",
@@ -2817,7 +2817,7 @@
       "orderGroup": "output",
       "reorderable": false,
       "category": "output",
-      "contentSha256": "2df297e4c9f9f9ad52c6acf21104832141fb520394491fff8e246f7d89036bec",
+      "contentSha256": "80ae1ff288572a9d5079dab18d331a8cba5a99b676480d0fa3790149e13035cb",
       "placeholders": []
     },
     {
@@ -2910,7 +2910,7 @@
       ],
       "toggle": null,
       "domain": null,
-      "characters": 917,
+      "characters": 921,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "adventure-mode",
@@ -2920,7 +2920,7 @@
       "orderGroup": "planning",
       "reorderable": false,
       "category": "planning",
-      "contentSha256": "f9375a8658a0d8c99b7155aa19347df99b960d9755a31bd038f81f96d1ae54a7",
+      "contentSha256": "ae5305edfabfdfc19e0bf435f5c283c7bc12a574699a2a589b93658c14fdc9da",
       "placeholders": []
     },
     {
@@ -3274,7 +3274,7 @@
       "modes": [],
       "toggle": null,
       "domain": null,
-      "characters": 48,
+      "characters": 46,
       "version": "1.0.0",
       "messageRole": "system",
       "activation": "phone-action",
@@ -3284,7 +3284,7 @@
       "orderGroup": "shared",
       "reorderable": false,
       "category": "phone",
-      "contentSha256": "e30e6fe77cdcb1d8f4ea8f0c133de57be3c49bee7e7b8fb086d7ba4e39338ffd",
+      "contentSha256": "397f161e8ecd24555c89387ea11c750e2295ba558a77928ae592a14420621417",
       "placeholders": [],
       "templateId": "doll"
     },

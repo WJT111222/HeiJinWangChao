@@ -246,12 +246,13 @@ function settleContacts(before: GameState, state: GameState) {
   const old = new Set(before.contactNpcIds), next = new Set(state.contactNpcIds);
   for (const person of Object.values(state.npc)) {
     const id = person.id, prior = before.npc[id]?.phoneContact;
-    if (old.has(id) !== next.has(id)) {
-      if (next.has(id) && !person.phoneContact) person.phoneContact = { status: 'known' };
-      else if (!next.has(id) && same(person.phoneContact, prior)) delete person.phoneContact;
-    } else if (!same(person.phoneContact, prior)) {
+    if (!same(person.phoneContact, prior)) {
       if (person.phoneContact?.status === 'known' || person.phoneContact?.status === 'invalid') next.add(id);
       else next.delete(id);
+    } else if (old.has(id) !== next.has(id)) {
+      if (!next.has(id)) delete person.phoneContact;
+      else if (!person.phoneContact || person.phoneContact.status === 'unknown')
+        person.phoneContact = { ...person.phoneContact, status: 'known' };
     }
   }
   state.contactNpcIds = [...next];

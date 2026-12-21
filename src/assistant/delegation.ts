@@ -1,3 +1,4 @@
+import { phoneContactLabels } from '../domain/npc/contacts';
 import { atPath, parsePointer } from '../domain/playerVariables';
 import type { GameState } from '../domain/state';
 import type { Settings } from '../ui/settings/model';
@@ -45,7 +46,7 @@ const roots: Record<string, RegExp> = {
   locations: /城市|地点/, phone: /手机|私聊|群聊|朋友圈|小黑书/, system: /特殊系统|绑定系统/,
 };
 const fields: Record<string, RegExp> = {
-  name: /改名|更名|叫做|姓名|名字|名称/, affinity: /好感/, relationshipText: /关系/,
+  name: /改名|更名|叫做|姓名|名字|名称/, affinity: /好感/, relationshipText: /关系/, phoneContact: /联系人|通讯录|联系方式/,
 };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const mentions = (text: string, id: unknown) => typeof id === 'string' && !!id && text.toLowerCase().includes(id.toLowerCase());
@@ -60,13 +61,23 @@ function variableTarget(clause: Directive, change: Record<string, unknown>, stat
   try { parts = parsePointer(path); } catch { return false; }
   const [root, id] = parts;
   if (!root || (change.op === 'delete' && !/删除|移除|清空|去掉|删掉|delete|remove/iu.test(text))) return false;
+  const contact = root === 'npc' && parts[2] === 'phoneContact';
   const value = () => {
+    if (contact) {
+      const target = destination(clause);
+      const status = Object.entries(phoneContactLabels).find(([key, label]) => target === key || target === label)?.[0]
+        ?? (target === '失效' ? 'invalid' : undefined);
+      if (status && (parts.length === 3 || parts[3] === 'status')) {
+        const next = parts.length === 3 && record(change.value) ? change.value.status : change.value;
+        return change.op === 'set' && next === status ? true : 'mismatch';
+      }
+    }
     const allowed = variableValue(clause, change.op, change.value, atPath(state, parts));
     return allowed === undefined ? 'open' : allowed || 'mismatch';
   };
   const specified = text.match(/\/[\w~-]+(?:\/[\w~-]+)*/gu);
   if (specified) return specified.includes(path) && value();
-  const field = parts.at(-1)!;
+  const field = contact ? 'phoneContact' : parts.at(-1)!;
   const row = id && atPath(state, [root, id]);
   const subject = (id && !/^\d+$/u.test(id) && mentions(text, id))
     || (record(row) && (mentions(text, row.name) || mentions(text, row.title)));
@@ -82,7 +93,7 @@ function variableTarget(clause: Directive, change: Record<string, unknown>, stat
     if (root === 'economy' && !named(text, id) && !named(text, field) && !/资产|债务|收入|房产|车辆|负债|货币定义/.test(text))
       return false;
   }
-  const specific = ['name', 'affinity', 'relationshipText', 'age', 'appearance', 'personality', 'gender', 'quantity'];
+  const specific = ['name', 'affinity', 'relationshipText', 'age', 'appearance', 'personality', 'gender', 'quantity', 'phoneContact'];
   if (specific.some(key => named(text, key)) && !named(text, field)) return false;
   return value();
 }
@@ -166,7 +177,7 @@ export function delegation(question: string) {
       const setting = !path && (/设置|偏好|配置/.test(clause) || settingTopics.some(re => re.test(clause)));
       if (setting && !preset && !prompt && !channel && !route) add('settings_update', directive);
       if (!preset && !prompt && !route && !channel && !action && !undo.test(clause)
-        && (!setting || !/阶段/.test(clause) && /存档|变量|人物|NPC|主角|现金|余额|物品/iu.test(clause))) {
+        && (!setting || !/阶段/.test(clause) && /存档|变量|人物|NPC|主角|现金|余额|物品|联系人|通讯录|联系方式/iu.test(clause))) {
         add('variables_edit', { ...directive, text: (/他|她|该人物|这个人|其|改名/.test(clause) ? subject : '') + clause });
       }
     }

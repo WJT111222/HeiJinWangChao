@@ -1,6 +1,7 @@
 import { commandCurrencyId, commandItem } from './economy/legacy';
 import { worldCalendarClock } from './localTime';
 import { isInitialCompanion } from './npc/initialCompanions';
+import { setNpcPhoneContact } from './npc/contacts';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { z } from 'zod';
 import {
@@ -232,9 +233,9 @@ export function applyVariableCommand(
     }
     case 'UpdateNpc': {
       const npc = state.npc[command.npcId];
-      requireData(npc, 'NOT_FOUND', 'NPC 不存在');
+      requireData(Object.hasOwn(state.npc, command.npcId) && npc, 'NOT_FOUND', 'NPC 不存在');
       requireData(!isProtagonistOnly(npc) || command.changes.phoneContact === undefined,
-        'PHONE_TARGET', '仅主角可见的人物没有电话号码');
+        'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
       if (command.affinityChange) {
         const old =
           isInitialCompanion(state, npc.id) && !npc.affinityConfirmed ? null : npc.affinity;
@@ -259,7 +260,7 @@ export function applyVariableCommand(
           'NPC_TIME',
           '互动时间未发生或倒退',
         );
-      const { addressing, locationId, privateProfile, gender, detailedBackground, habits, relationshipNetwork, ...changes } = command.changes;
+      const { addressing, locationId, privateProfile, gender, detailedBackground, habits, relationshipNetwork, phoneContact, ...changes } = command.changes;
       if (detailedBackground !== undefined || habits !== undefined || relationshipNetwork !== undefined) {
         requireData(npc.kind === 'special', 'NPC_KIND', '普通人物不能写入休眠专属资料');
         if (detailedBackground !== undefined) npc.detailedBackground = detailedBackground;
@@ -295,6 +296,7 @@ export function applyVariableCommand(
       if (gender !== undefined) npc.gender = gender;
       if (addressing) npc.addressing = { ...npc.addressing, ...addressing };
       Object.assign(npc, changes);
+      if (phoneContact) setNpcPhoneContact(state, npc, phoneContact);
       // null 是命令层的显式清除，正式 NPC 仍使用原 Schema 的可选地点。
       if (locationId === null) {
         delete npc.locationId;

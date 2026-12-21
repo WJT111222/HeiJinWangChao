@@ -121,7 +121,7 @@ for (const appearance of ['night', 'day'] as const) {
     await entry.click();
     await phone.getByRole('button', { name: '信息' }).click();
     await expect(phone.locator('.ph-chat-row .ph-chat-body > b')).toHaveText(['程望', '方宁', '顾远', '林安', '许舟']);
-    await expect(phone.getByText('号码已失效')).toBeVisible();
+    await expect(phone.getByText('联系方式失效')).toBeVisible();
     await expect(phone.getByRole('button', { name: /查看.*档案|删除联系人|通讯录|聊天|朋友圈|小黑书/ })).toHaveCount(0);
     await capture('contacts');
     await phone.getByRole('button', { name: '打开与顾远的会话' }).click();
@@ -185,7 +185,7 @@ test('信息页先按时间合并待结算私聊、私聊和群聊，再按姓�
     '方宁', '程望', '江边工作群', '许舟', '顾远', '林安',
   ]);
   await expect(phone.locator('.ph-chat-row .ph-preview')).toHaveText([
-    '[待结算] 待结算消息', '我到了', '建立了「江边工作群」', '旧约定', '号码已失效', '有号码',
+    '[待结算] 待结算消息', '我到了', '建立了「江边工作群」', '旧约定', '联系方式失效', '已添加联系人',
   ]);
   const newest = phone.getByRole('button', { name: /程望.*我到了/ });
   await expect(newest.locator('.ph-dot')).toBeVisible();
