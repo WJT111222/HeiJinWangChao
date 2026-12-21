@@ -1,4 +1,4 @@
-import { ClockInputSchema, projectedClock } from '../../domain/travelTime';
+import { ClockInputSchema, normalizeClockInput, projectedClock } from '../../domain/travelTime';
 import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
 import { projectStoredEntities } from '../../domain/entityCandidate';
@@ -73,6 +73,39 @@ function lookup(command: ParsedVariableCommand): { mapping: Mapping; id?: string
     if (mapping && ['npc', 'npcProfile', 'locationState', 'memory', 'item', 'itemState'].includes(mapping.kind) && IdSchema.safeParse(middle.id).success) return { mapping, id: middle.id };
   }
 }
+const locationInput = LocationSchema.omit({ id: true, timeZone: true });
+
+/** Read the same batch's geographic basis without applying any state changes. */
+export function clockDestination(base: GameState, ast: readonly ParsedVariableCommand[]) {
+  let destination = base.protagonist.locationId;
+  const locations = { ...base.locations };
+  for (const entry of ast) {
+    if (entry.operation !== 'set') continue;
+    const command = normalizeSourcePath(entry);
+    const [root, field] = command.path.nodes;
+    if (root.name === 'protagonist') {
+      if (!field || command.path.nodes.length === 2 && field.kind === 'field' && field.name === 'locationId') {
+        const changes = variableCommandSchemas[0].shape.changes.safeParse(field ? { locationId: entry.value } : entry.value);
+        if (changes.success && changes.data.locationId !== undefined) destination = changes.data.locationId;
+      }
+    } else if (root.name === 'locations') {
+      const target = lookup(command);
+      if (!target?.id) continue;
+      const { id, mapping } = target;
+      if (mapping.kind === 'location' && !Object.hasOwn(locations, id)) {
+        const place = locationInput.safeParse(entry.value);
+        if (place.success) locations[id] = { ...place.data, id };
+      }
+      if (mapping.kind === 'locationState' && Object.hasOwn(locations, id)) {
+        const changes = LocationChangesSchema.safeParse(entry.value);
+        if (changes.success && changes.data.parentId !== undefined)
+          locations[id] = { ...locations[id], parentId: changes.data.parentId ?? undefined };
+      }
+    }
+  }
+  return { state: { ...base, locations }, destination };
+}
+
 function priorCommand(state: GameState, turnId: string, commandId: string) {
   const record = state.appliedCommands.find((entry) => entry.turnId === turnId && entry.commandId === commandId);
   if (!record) return undefined;
@@ -128,12 +161,12 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (!(error instanceof DataError || error instanceof z.ZodError)) throw error;
     return failed('domain_validation_failed', null, [], aggregateDomainDiagnostic(error));
   }
-  let hasTextClock = false;
+  const textClocks = new Map<number, z.output<typeof ClockInputSchema>>();
+  let geographicBasis: ReturnType<typeof clockDestination> | undefined;
   const openingClock = systemCommands.find((command) => command.type === 'SetWorldClock');
   for (let i = 0; i < ast.length; i++) {
     const entry = normalizeSourcePath(ast[i]);
     if (lookup(entry)?.mapping.kind !== 'clock') continue;
-    hasTextClock = true;
     const origin = { commandIndex: i + 1, source: entry.source };
     if (entry.operation !== 'set') return failed('unsupported_operation', origin);
     const time = ClockInputSchema.safeParse(entry.value);
@@ -141,17 +174,28 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (draft.turnKind === 'opening' && typeof time.data !== 'string') return failed('domain_validation_failed', origin, [], {
       validationRule: 'domain_schema', domainRule: 'travel_location', valuePath: 'worldClock', commandType: 'SetWorldClock',
     });
-    const at = typeof time.data === 'string' ? time.data : time.data.at;
+    let input = time.data;
+    if (typeof input !== 'string' && input.timeZone === base.timeZone) {
+      const prior = priorCommand(current, draft.turnId, `text-v1:s${draft.storyRevision}:c${i + 1}`);
+      const { at, ...arrival } = input;
+      // Preserve an already recorded arrival when recompiling exactly the same command.
+      if (!(prior?.type === 'SetWorldClock' && prior.worldClock === at && fingerprint(prior.arrival) === fingerprint(arrival))) {
+        geographicBasis ??= clockDestination(base, ast);
+        input = normalizeClockInput(geographicBasis.state, input, geographicBasis.destination);
+      }
+    }
+    textClocks.set(i, input);
+    const at = typeof input === 'string' ? input : input.at;
     // 兼容旧草稿：已有程序开局命令时，等值文本不重复写入。
     if (openingClock && Date.parse(at) !== Date.parse(openingClock.worldClock)) return failed('domain_validation_failed', origin, [], {
       validationRule: 'domain_schema', domainRule: 'opening_clock_conflict', valuePath: 'worldClock', commandType: 'SetWorldClock',
     });
     clock = openingClock?.worldClock ?? projectedClock(at, base.timeZone,
-      typeof time.data === 'string' ? undefined : time.data);
+      typeof input === 'string' ? undefined : input);
   }
   // 变量的显式时钟优先。只在整批没有声明时复用已选正文，与其他程序命令一样没有文本行号。
   const startId = storyOpeningStartId(draft.storyRevision);
-  if (draft.turnKind === 'opening' && context.phase !== 'entities' && !hasTextClock && variablesChooseOpening(draft)
+  if (draft.turnKind === 'opening' && context.phase !== 'entities' && !textClocks.size && variablesChooseOpening(draft)
       && (current.openingTimePending || priorCommand(current, draft.turnId, startId))) {
     const window = validStoryOpeningWindow(draft, openingTimeZone(current));
     if (window) {
@@ -293,16 +337,15 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
         mapped = { ...common, type: 'UpdateLocation', locationId: id, expectedRevision: context.expectedRevision, changes: changes.data };
       } else if (mapping.kind === 'clock') {
         if (openingClock) continue;
-        const time = ClockInputSchema.safeParse(command.value);
-        if (!time.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, time.error));
-        if (typeof time.data === 'string') mapped = { ...common, type: 'SetWorldClock', worldClock: time.data };
+        const input = textClocks.get(i)!;
+        if (typeof input === 'string') mapped = { ...common, type: 'SetWorldClock', worldClock: input };
         else {
-          const { at, ...arrival } = time.data;
+          const { at, ...arrival } = input;
           mapped = { ...common, type: 'SetWorldClock', worldClock: at, arrival };
         }
       } else if (mapping.kind === 'location') {
         if (!id) return failed('unsupported_path', origin);
-        const location = LocationSchema.omit({ id: true, timeZone: true }).safeParse(command.value);
+        const location = locationInput.safeParse(command.value);
         if (!location.success) return failed('type_mismatch', origin, [], diagnosticForSchema(command, location.error));
         mapped = { ...common, type: 'CreateLocation', location: { ...location.data, id } };
       } else if (mapping.kind === 'item' || mapping.kind === 'itemState') {
