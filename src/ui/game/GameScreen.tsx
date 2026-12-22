@@ -785,7 +785,7 @@ export function GameScreen({
   const settledContent = useMemo(() => view.journal.map((entry, index) => (
     <div key={entry.turnId} className="settled-story-content">
       <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-      <StoryReading narrative={entry.narrative} protagonistName={state.protagonist.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
+      <StoryReading narrative={entry.narrative} protagonistName={state.protagonist.name} protagonistId={state.protagonist.id} npcs={view.npc} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
       <StoryWordCount narrative={entry.narrative} />
       <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
       {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
@@ -1198,7 +1198,7 @@ export function GameScreen({
                     : partialCount?.closed
                       ? '正文已写完，只差结尾的记录标签 · 点「续写正文」补齐，或按「发送」重新生成'
                       : '正文未写完 · 点「续写正文」从断点接着写，或按「发送」重新生成'}</span>
-                {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
+                {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} protagonistId={hero.id} npcs={view.npc} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
                   : <p className="field-hint">模型还在写创作提纲时就中断了，{storyContinuable ? '续写会从提纲处接着往下写。' : '没有可阅读的正文。'}</p>}
                 {!partialCount?.closed && <p className="story-partial-end" aria-hidden="true">……</p>}
                 <div className="story-partial-actions" role="group" aria-label="未写完的正文">
@@ -1223,7 +1223,7 @@ export function GameScreen({
               <article data-reading-turn={draft.turnId} className="story-entry glass latest">
                 <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
                 <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
-                <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
+                <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} protagonistId={hero.id} npcs={view.npc} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
                 <PresetThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
                 <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
               </article>

@@ -5,6 +5,7 @@ import { phoneContactLabels } from '../../domain/npc/contacts';
 import { chatMessages } from '../../domain/phone';
 import type { GameState } from '../../domain/state';
 import type { PlayerView } from '../panels/playerView';
+import { ImageAvatar } from '../images/ImageGallery';
 import { contactGroups, phoneDateTime } from './phoneView';
 
 const receipts = { delivered: '已送达', read: '已读', read_unanswered: '已读未回' };
@@ -99,7 +100,9 @@ export function PhoneChats({
             onClick={() => open(id)}
           >
             <span className="ph-avatar" aria-hidden="true">
-              {Array.from(p.name)[0]}
+              <ImageAvatar kind="npc" id={id} interactive={false}>
+                {Array.from(p.name)[0]}
+              </ImageAvatar>
             </span>
             <span className="ph-chat-body">
               <b>{p.name}</b> <small>{label && label !== '其他' ? label : '私聊'}</small>
@@ -125,7 +128,9 @@ export function PhoneChats({
           onClick={() => open(person.id)}
         >
           <span className="ph-avatar" aria-hidden="true">
-            {Array.from(person.name)[0]}
+            <ImageAvatar kind="npc" id={person.id} interactive={false}>
+              {Array.from(person.name)[0]}
+            </ImageAvatar>
           </span>
           <span className="ph-chat-body">
             <b>{person.name}</b>

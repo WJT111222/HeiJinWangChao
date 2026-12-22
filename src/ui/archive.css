@@ -121,8 +121,8 @@
 .app-shell-game .city-night .archive .npc-detail-heading{position:sticky;top:0;z-index:3;padding:1.3rem 0 0;background:linear-gradient(180deg,rgba(9,11,11,.98) 88%,rgba(9,11,11,.9))}
 .app-shell-game .city-night .archive .nd-hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1.2rem;align-items:center}
 .app-shell-game .city-night .archive .nd-portrait{position:relative;width:4.4rem;height:4.4rem}
-.app-shell-game .city-night .archive .nd-portrait .seal{width:100%;height:100%;font-size:1.9rem;border-radius:50%}
-.app-shell-game .city-night .archive .nd-portrait::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:1px solid color-mix(in srgb,var(--tint) 45%,transparent)}
+.app-shell-game .city-night .archive .nd-portrait .seal{width:100%;height:100%;font-size:1.9rem;border-radius:50%;overflow:hidden}
+.app-shell-game .city-night .archive .nd-portrait::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:1px solid color-mix(in srgb,var(--tint) 45%,transparent);pointer-events:none}
 .app-shell-game .city-night .archive .nd-name{min-width:0}
 .app-shell-game .city-night .archive .nd-name h3{font-size:1.85rem;letter-spacing:.16em;display:inline;outline:none}
 .app-shell-game .city-night .archive .nd-name .pill{margin-left:.7rem;vertical-align:.5em}

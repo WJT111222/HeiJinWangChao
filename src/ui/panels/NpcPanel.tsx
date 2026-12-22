@@ -2,7 +2,7 @@ import { ListRemovalButton } from '../ListRemoval';
 import type { ListRemovalControls } from '../game/useListRemoval';
 import type { ReactNode } from 'react';
 import { useImages } from '../images/ImageScope';
-import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
+import { ImageAvatar, ImageEntry, NpcAvatarEntry, Portraits } from '../images/ImageGallery';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Detail, Empty } from '../Dialog';
 import { dateTime } from './playerView';
@@ -172,7 +172,10 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
             <div className="npc-detail-title"><div><span className="avatar"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span><span className="tag">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="tag">{dollVisibility}</span>}<h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
           </header>}
           {!desktop&&<nav className="paper-section-nav" aria-label="人物资料分节" ref={mobileNav}>{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind==='special'?[['special','特殊人物资料']]:[]),['known','已知信息'],['memory','记忆与总结']].map(([key,label])=><button key={key} aria-current={activeSection===key?'true':undefined} aria-controls={`${anchorId}-${key}`} onClick={()=>{const pane=detail.current?.closest<HTMLElement>('.modal-body'),target=document.getElementById(`${anchorId}-${key}`);if(pane&&target)pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(mobileNav.current?.offsetHeight??0)-8,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});setActiveSection(key);}}>{label}</button>)}</nav>}
-          <ImageEntry kind="npc" id={selected.id} home={familyMemberId === selected.id}/>
+          <div className="npc-image-actions">
+            <NpcAvatarEntry id={selected.id} />
+            <ImageEntry kind="npc" id={selected.id} home={familyMemberId === selected.id}/>
+          </div>
           <section className="npc-section" data-npc-section="profile" id={`${anchorId}-profile`}><h4>人物档案</h4>
             <Portraits kind="npc" id={selected.id} home={familyMemberId === selected.id}/>
             <dl>

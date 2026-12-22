@@ -110,6 +110,7 @@ export const metaSchema = z.strictObject({
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
   current: z.boolean(),
   album: z.string().max(256).optional(),
+  source: z.enum(['upload', 'generated']).optional(),
 });
 export type Picture = z.infer<typeof metaSchema>;
 export const anchorSchema = z.strictObject({ target: targetSchema, text: z.string().max(4000) });

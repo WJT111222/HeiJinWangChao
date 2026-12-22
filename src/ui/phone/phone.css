@@ -287,10 +287,12 @@
 .ph-avatar {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   width: 34px;
   height: 34px;
   border-radius: 50%;
   border: 1px solid var(--line);
+  overflow: hidden;
   font-family: var(--font-title);
 }
 [data-phone-entry] {

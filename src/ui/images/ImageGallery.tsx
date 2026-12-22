@@ -15,6 +15,7 @@ import {
 import type { Kind, Picture, Slot, Target } from '../../services/images/model';
 import { cancelJob, enqueue } from '../../services/images/queue';
 import { convertText } from '../../services/images/protocol';
+import { prepareAvatarBytes } from '../../services/images/avatarImage';
 import { maxPictureBytes } from '../../services/images/raster';
 import { terminal } from '../../services/images/library';
 import { useImages } from './ImageScope';
@@ -120,7 +121,9 @@ function ImageEditor({
   }
   async function upload(f: File) {
     if (f.size > maxPictureBytes) throw new Error('单张图片上限为 16 MiB');
-    await view.lib.save(view.scope, t, slot, new Uint8Array(await f.arrayBuffer()));
+    const raw = new Uint8Array(await f.arrayBuffer());
+    const bytes = slot === 'avatar' ? await prepareAvatarBytes(raw) : raw;
+    await view.lib.save(view.scope, t, slot, bytes, undefined, undefined, 'upload');
   }
   return (
     <>
@@ -297,11 +300,22 @@ export function Gallery({
 type Subject = { id: string; kind: Kind };
 type Actor = { id: string; kind: 'player' | 'npc' };
 
-export function ImageAvatar({ id, kind, children }: Actor & { children?: ReactNode }) {
+export function ImageAvatar({
+  id,
+  kind,
+  children,
+  interactive = true,
+}: Actor & { children?: ReactNode; interactive?: boolean }) {
   const view = useImages();
   const p = view?.current(kind, id, 'avatar');
   return view && p ? (
-    <PictureThumb key={p.id} resources={view.resources} p={p} fallback={children} />
+    <PictureThumb
+      key={p.id}
+      resources={view.resources}
+      p={p}
+      fallback={children}
+      interactive={interactive}
+    />
   ) : (
     children
   );
@@ -332,8 +346,102 @@ export function Portraits({ id, kind, home = false }: Actor & { home?: boolean }
 
 export function ImageEntry(props: Subject & { home?: boolean }) {
   const view = useImages();
-  return view ? <EnabledEntry key={props.id} {...props} view={view} /> : null;
+  return view?.aiEnabled ? <EnabledEntry key={props.id} {...props} view={view} /> : null;
 }
+
+function NpcAvatarDialog({ view, t }: { view: ImageView; t: Target }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const active = view.current('npc', t.id, 'avatar');
+  const rows = view.library.pictures
+    .filter((p) => sameSubject(p.target, t) && p.slot === 'avatar' && (view.aiEnabled || p.source === 'upload'))
+    .reverse();
+
+  function report(op: Promise<unknown>) {
+    setError('');
+    setBusy(true);
+    void op
+      .catch((e) => setError(e instanceof Error ? e.message : '头像操作失败'))
+      .finally(() => setBusy(false));
+  }
+
+  async function upload(f: File) {
+    if (f.size > maxPictureBytes) throw new Error('单张图片上限为 16 MiB');
+    const raw = new Uint8Array(await f.arrayBuffer());
+    const bytes = await prepareAvatarBytes(raw);
+    await view.lib.save(view.scope, t, 'avatar', bytes, undefined, undefined, 'upload');
+  }
+
+  return (
+    <div className="image-tools npc-avatar-dialog">
+      <div className="npc-avatar-summary">
+        <span className="npc-avatar-preview" aria-hidden="true">
+          {active ? (
+            <PictureThumb key={active.id} resources={view.resources} p={active} fallback={Array.from(t.title)[0]} />
+          ) : (
+            Array.from(t.title)[0]
+          )}
+        </span>
+        <div>
+          <strong>{active ? '当前使用自定义头像' : '当前使用默认文字头像'}</strong>
+          <small>支持 PNG、JPEG、WebP、GIF，自动居中裁切并随当前存档备份。</small>
+        </div>
+      </div>
+      <div className="image-actions">
+        <label className="npc-avatar-upload">
+          上传本地头像
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) report(upload(file));
+            }}
+          />
+        </label>
+        {active && (
+          <button type="button" disabled={busy} onClick={() => report(view.lib.edit(view.scope, active.id, 'clear'))}>
+            恢复默认头像
+          </button>
+        )}
+      </div>
+      {(error || view.error) && <p role="alert">{error || view.error}</p>}
+      {!rows.length && <p className="muted">还没有为这位人物上传过头像。</p>}
+      {rows.map((p) => (
+        <PictureRow key={p.id} view={view} p={p} report={report} />
+      ))}
+    </div>
+  );
+}
+
+export function NpcAvatarEntry({ id }: { id: string }) {
+  const view = useImages();
+  const [open, setOpen] = useState(false);
+  if (!view) return null;
+  const current = view.current('npc', id, 'avatar');
+  const t = open ? targetFor(view.state, 'npc', id) : undefined;
+  return (
+    <>
+      <button type="button" className="link-btn npc-avatar-entry" onClick={() => setOpen(true)}>
+        {current ? '更换头像' : '自定义头像'}
+      </button>
+      {t && (
+        <Dialog
+          tone="paper"
+          seal="像"
+          eyebrow="NPC AVATAR"
+          title={t.title + ' · 头像'}
+          onClose={() => setOpen(false)}
+        >
+          <NpcAvatarDialog key={id} view={view} t={t} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 function EnabledEntry({ kind, id, home, view }: Subject & { home?: boolean; view: ImageView }) {
   const [open, setOpen] = useState(false);
   const t = open ? targetFor(view.state, kind, id) : undefined;

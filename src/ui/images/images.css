@@ -190,3 +190,37 @@
 .pf-photo:has(.thumb-avatar)::before {
   pointer-events: none;
 }
+
+.thumb-avatar {
+  overflow: hidden;
+}
+.thumb-avatar img {
+  border-radius: inherit;
+}
+.npc-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-block: 0.35rem;
+}
+.npc-avatar-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.npc-avatar-preview {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  overflow: hidden;
+  font-size: 1.35rem;
+}
+.npc-avatar-upload {
+  display: inline-grid;
+  gap: 0.35rem;
+}

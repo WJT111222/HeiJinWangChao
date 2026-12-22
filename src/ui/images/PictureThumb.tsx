@@ -80,11 +80,13 @@ export function PictureThumb({
   p,
   variant = p.slot,
   fallback,
+  interactive = true,
 }: {
   resources: PictureResources;
   p: Picture;
   variant?: string;
   fallback?: ReactNode;
+  interactive?: boolean;
 }) {
   const root = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false),
@@ -100,18 +102,22 @@ export function PictureThumb({
     <>
       <span ref={root} className={'picture-thumb thumb-' + variant} data-unavailable={broken || undefined}>
         {loaded?.url && !broken ? (
-          <button
-            type="button"
-            aria-label={'预览' + slots[p.slot] + ' · ' + p.target.title}
-            onClick={() => setOpen(true)}
-          >
+          interactive ? (
+            <button
+              type="button"
+              aria-label={'预览' + slots[p.slot] + ' · ' + p.target.title}
+              onClick={() => setOpen(true)}
+            >
+              <img alt={p.target.title} src={loaded.url} decoding="async" onError={() => setFailed(true)} />
+            </button>
+          ) : (
             <img alt={p.target.title} src={loaded.url} decoding="async" onError={() => setFailed(true)} />
-          </button>
+          )
         ) : (
           fallback
         )}
       </span>
-      {open && <FullPicture resources={resources} p={p} close={() => setOpen(false)} />}
+      {interactive && open && <FullPicture resources={resources} p={p} close={() => setOpen(false)} />}
     </>
   );
 }

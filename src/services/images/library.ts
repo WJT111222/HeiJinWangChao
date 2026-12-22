@@ -289,7 +289,15 @@ export class ImageLibrary {
       return { s, c };
     });
   }
-  async save(scope: Scope, t: Target, slot: Slot, bytes: Uint8Array, signal?: AbortSignal, job?: Job) {
+  async save(
+    scope: Scope,
+    t: Target,
+    slot: Slot,
+    bytes: Uint8Array,
+    signal?: AbortSignal,
+    job?: Job,
+    source?: Picture['source'],
+  ) {
     if (!slotOptions(t.kind).includes(slot)) throw new Error('图片用途与目标不符');
     const mime = checkDimensions(bytes);
     if (typeof createImageBitmap === 'function') {
@@ -305,6 +313,7 @@ export class ImageLibrary {
       scope,
       async (tx, s, c) => {
         if (!validTarget(s, t)) throw new Error('来源回合或档案已失效');
+        const resolvedSource = job ? 'generated' : source;
         const picture: Picture = {
           id: crypto.randomUUID(),
           target: t,
@@ -313,6 +322,7 @@ export class ImageLibrary {
           bytes: bytes.length,
           mime,
           created: new Date().toISOString(),
+          ...(resolvedSource ? { source: resolvedSource } : {}),
         };
         for (const old of c.pictures)
           if (old.slot === slot && sameSubject(old.target, t) && validTarget(s, old.target))
@@ -331,7 +341,7 @@ export class ImageLibrary {
       signal,
     );
   }
-  async edit(scope: Scope, id: string, action: 'use' | 'delete' | 'album', title?: string) {
+  async edit(scope: Scope, id: string, action: 'use' | 'clear' | 'delete' | 'album', title?: string) {
     return this.write(scope, async (tx, s, c) => {
       const m = c.pictures.find((p) => p.id === id);
       if (!m) throw new Error('图片已删除');
@@ -340,6 +350,10 @@ export class ImageLibrary {
         for (const p of c.pictures)
           if (p.slot === m.slot && sameSubject(p.target, m.target) && validTarget(s, p.target))
             p.current = p.id === id;
+      } else if (action === 'clear') {
+        for (const p of c.pictures)
+          if (p.slot === m.slot && sameSubject(p.target, m.target) && validTarget(s, p.target))
+            p.current = false;
       } else if (action === 'delete') {
         c.pictures = c.pictures.filter((p) => p.id !== id);
         await request(tx.objectStore('imageFiles').delete([s.saveId, id]));
