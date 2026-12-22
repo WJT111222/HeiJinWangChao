@@ -4,8 +4,16 @@ import type { GameState } from '../../domain/state';
 import { readControl, SnapshotSchema } from '../storage/turnUndo';
 import { legacyBirthdayAnchor, migrateSave } from '../storage/migrations';
 import { request, transaction } from '../storage/idb';
-import { collectionSchema, emptyCollection, person, sameSubject, slotOptions, validTarget } from './model';
-import type { Collection, Picture, Scope, Slot, Target } from './model';
+import {
+  collectionSchema,
+  emptyCollection,
+  person,
+  pictureSourceSchema,
+  sameSubject,
+  slotOptions,
+  validTarget,
+} from './model';
+import type { Collection, Picture, PictureSource, Scope, Slot, Target } from './model';
 import { checkDimensions, decode, encode } from './raster';
 
 export const imageStores = ['imageCollections', 'imageFiles', 'imageJobs', 'imageVersions'] as const;
@@ -85,6 +93,52 @@ export function parseImages(raw: unknown, s: Pick<GameState, 'saveId' | 'created
 async function collection(tx: IDBTransaction, id: string): Promise<Collection> {
   return (await request(tx.objectStore('imageCollections').get(id))) ?? emptyCollection();
 }
+export type ImageSources = Record<string, PictureSource>;
+export function stripPictureSource(picture: Picture): Picture {
+  if (!('source' in picture)) return picture;
+  const copy = { ...picture };
+  delete copy.source;
+  return copy;
+}
+export function collectImageSources(
+  pictures: readonly Picture[],
+  external?: unknown,
+): ImageSources | undefined {
+  const validIds = new Set(pictures.map((p) => p.id));
+  const sources: ImageSources = {};
+  if (external && typeof external === 'object' && !Array.isArray(external)) {
+    for (const [id, raw] of Object.entries(external)) {
+      if (!validIds.has(id)) continue;
+      const parsed = pictureSourceSchema.safeParse(raw);
+      if (parsed.success) sources[id] = parsed.data;
+    }
+  }
+  for (const p of pictures) {
+    if (p.source !== undefined) sources[p.id] = p.source;
+  }
+  return Object.keys(sources).length ? sources : undefined;
+}
+export function applyImageSources(images: PortableImages, external?: unknown): PortableImages {
+  const sources = collectImageSources(images.pictures, external);
+  return {
+    ...images,
+    pictures: images.pictures.map((p) => {
+      const source = sources?.[p.id];
+      if (source !== undefined) return p.source === source ? p : { ...p, source };
+      return 'source' in p ? stripPictureSource(p) : p;
+    }),
+  };
+}
+export function normalizeBackupImages(
+  entry: { images?: unknown; imageSources?: unknown },
+  s: Pick<GameState, 'saveId' | 'createdAt'>,
+): PortableImages | undefined {
+  if (entry.images === undefined) return undefined;
+  return applyImageSources(parseImages(entry.images, s), entry.imageSources);
+}
+export async function exportImageSources(tx: IDBTransaction, id: string): Promise<ImageSources | undefined> {
+  return collectImageSources((await collection(tx, id)).pictures);
+}
 export async function exportImages(
   tx: IDBTransaction,
   s: GameState,
@@ -100,7 +154,8 @@ export async function exportImages(
   return {
     saveId: s.saveId,
     createdAt: s.createdAt,
-    ...data,
+    pictures: data.pictures.map(stripPictureSource),
+    anchors: data.anchors,
     files: rows.map(({ id, data }) => ({ id, data })),
   };
 }
@@ -289,7 +344,15 @@ export class ImageLibrary {
       return { s, c };
     });
   }
-  async save(scope: Scope, t: Target, slot: Slot, bytes: Uint8Array, signal?: AbortSignal, job?: Job) {
+  async save(
+    scope: Scope,
+    t: Target,
+    slot: Slot,
+    bytes: Uint8Array,
+    signal?: AbortSignal,
+    job?: Job,
+    source?: Picture['source'],
+  ) {
     if (!slotOptions(t.kind).includes(slot)) throw new Error('图片用途与目标不符');
     const mime = checkDimensions(bytes);
     if (typeof createImageBitmap === 'function') {
@@ -305,6 +368,7 @@ export class ImageLibrary {
       scope,
       async (tx, s, c) => {
         if (!validTarget(s, t)) throw new Error('来源回合或档案已失效');
+        const resolvedSource = job ? 'generated' : source;
         const picture: Picture = {
           id: crypto.randomUUID(),
           target: t,
@@ -313,6 +377,7 @@ export class ImageLibrary {
           bytes: bytes.length,
           mime,
           created: new Date().toISOString(),
+          ...(resolvedSource ? { source: resolvedSource } : {}),
         };
         for (const old of c.pictures)
           if (old.slot === slot && sameSubject(old.target, t) && validTarget(s, old.target))
@@ -331,7 +396,7 @@ export class ImageLibrary {
       signal,
     );
   }
-  async edit(scope: Scope, id: string, action: 'use' | 'delete' | 'album', title?: string) {
+  async edit(scope: Scope, id: string, action: 'use' | 'clear' | 'delete' | 'album', title?: string) {
     return this.write(scope, async (tx, s, c) => {
       const m = c.pictures.find((p) => p.id === id);
       if (!m) throw new Error('图片已删除');
@@ -340,6 +405,10 @@ export class ImageLibrary {
         for (const p of c.pictures)
           if (p.slot === m.slot && sameSubject(p.target, m.target) && validTarget(s, p.target))
             p.current = p.id === id;
+      } else if (action === 'clear') {
+        for (const p of c.pictures)
+          if (p.slot === m.slot && sameSubject(p.target, m.target) && validTarget(s, p.target))
+            p.current = false;
       } else if (action === 'delete') {
         c.pictures = c.pictures.filter((p) => p.id !== id);
         await request(tx.objectStore('imageFiles').delete([s.saveId, id]));

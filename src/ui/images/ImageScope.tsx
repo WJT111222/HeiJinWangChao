@@ -15,6 +15,7 @@ export interface ImageView extends Snapshot {
   lib: ImageLibrary;
   state: GameState;
   scope: Scope;
+  aiEnabled: boolean;
   error: string;
   resources: PictureResources;
   current: (kind: Kind, id: string, slot: Slot) => Picture | undefined;
@@ -32,37 +33,36 @@ export function ImageScope({
   instance?: string;
   children: ReactNode;
 }) {
-  const enabled = useImageEnabled();
+  const aiEnabled = useImageEnabled();
   const { saveId, createdAt } = state;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState('');
   const resources = useMemo(
     () => new PictureResources(lib, saveId, instance),
-    [lib, saveId, createdAt, instance, enabled],
+    [lib, saveId, createdAt, instance, aiEnabled],
   );
   useEffect(() => () => resources.clear(), [resources]);
   const current = useMemo(() => {
     const index = new Map<string, Picture>();
-    if (enabled && snapshot) {
+    if (snapshot) {
       const turns = new Set(state.journal.map((j) => j.turnId));
-      for (const p of snapshot.library.pictures)
-        if (p.current && validTarget(state, p.target, turns))
+      for (const p of snapshot.library.pictures) {
+        if (!p.current) continue;
+        const localNpcAvatar = p.target.kind === 'npc' && p.slot === 'avatar' && p.source === 'upload';
+        if ((aiEnabled || localNpcAvatar) && validTarget(state, p.target, turns))
           index.set(JSON.stringify([p.target.kind, p.target.id, p.slot]), p);
+      }
     }
     return (kind: Kind, id: string, slot: Slot) => index.get(JSON.stringify([kind, id, slot]));
-  }, [state, snapshot, enabled]);
+  }, [state, snapshot, aiEnabled]);
   const revision = state.revision,
     turnId = state.journal.at(-1)?.turnId;
   useEffect(() => {
-    if (!enabled) return;
+    if (!aiEnabled) return;
     void recover(lib, { saveId, createdAt, instance }).catch(() => {});
     return () => stopLocal(saveId);
-  }, [lib, saveId, createdAt, instance, enabled]);
+  }, [lib, saveId, createdAt, instance, aiEnabled]);
   useEffect(() => {
-    if (!enabled) {
-      setSnapshot(undefined);
-      return;
-    }
     let disposed = false,
       seq = 0;
     const scope = { saveId, createdAt, instance };
@@ -110,22 +110,20 @@ export function ImageScope({
       window.removeEventListener('storage', changed);
       window.removeEventListener('focus', timeline);
     };
-  }, [enabled, lib, resources, saveId, createdAt, instance, revision, turnId]);
-  const view = useMemo<ImageView | undefined>(
-    () =>
-      enabled
-        ? {
-            lib,
-            resources,
-            current,
-            state,
-            scope: { saveId, createdAt, instance },
-            library: snapshot?.library ?? emptyCollection(),
-            jobs: snapshot?.jobs ?? [],
-            error,
-          }
-        : undefined,
-    [enabled, lib, resources, current, state, saveId, createdAt, instance, snapshot, error],
+  }, [lib, resources, saveId, createdAt, instance, revision, turnId]);
+  const view = useMemo<ImageView>(
+    () => ({
+      lib,
+      resources,
+      current,
+      state,
+      scope: { saveId, createdAt, instance },
+      aiEnabled,
+      library: snapshot?.library ?? emptyCollection(),
+      jobs: snapshot?.jobs ?? [],
+      error,
+    }),
+    [lib, resources, current, state, saveId, createdAt, instance, aiEnabled, snapshot, error],
   );
   return <Context.Provider value={view}>{children}</Context.Provider>;
 }

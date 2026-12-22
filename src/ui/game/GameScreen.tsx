@@ -780,18 +780,85 @@ export function GameScreen({
   }, [repository, state.saveId, inspectionBasis, state.revision, instance, inspectionDraftRevision]);
   const workflowInspection = inspectionView?.repository === repository && inspectionView.basis === inspectionBasis
     ? inspectionView.data : undefined;
+  const storySpeakers = useMemo(() => {
+    const npcs = view.npc.map((person) => ({
+      id: person.id,
+      name: person.name,
+      aliases: person.aliases,
+      formerNames: person.authoredProfile?.name ? [person.authoredProfile.name] : undefined,
+    }));
+    const formerNames = new Set(
+      [
+        ...(state.memories.formerNpcMemories ?? []).map((entry) => entry.name.trim()),
+        ...(state.phone.formerDirectThreads ?? []).map((entry) => entry.name.trim()),
+      ].filter(Boolean),
+    );
+    const byTurn = new Map<string, Set<string>>();
+    const addTurnNpc = (turnId: string, npcId: string) => {
+      let set = byTurn.get(turnId);
+      if (!set) {
+        set = new Set();
+        byTurn.set(turnId, set);
+      }
+      set.add(npcId);
+    };
+    for (const entry of state.journal) {
+      for (const ref of entry.relatedActorRefs) {
+        if (ref.kind === 'npc') addTurnNpc(entry.turnId, ref.id);
+      }
+    }
+    for (const person of Object.values(state.npc)) {
+      for (const memory of person.memories) {
+        for (const turnId of memory.sourceTurnIds) addTurnNpc(turnId, person.id);
+      }
+    }
+    for (const [npcId, summaries] of Object.entries(state.memories.npcSummaries)) {
+      for (const summary of summaries) {
+        for (const turnId of summary.sourceTurnIds) addTurnNpc(turnId, npcId);
+      }
+    }
+    for (const memory of [...state.memories.short, ...state.memories.medium, ...state.memories.long]) {
+      for (const turnId of memory.sourceTurnIds) {
+        for (const ref of memory.affectedEntityRefs) {
+          if (ref.kind === 'npc') addTurnNpc(turnId, ref.id);
+        }
+      }
+    }
+    return { npcs, formerNames, byTurn };
+  }, [view.npc, state]);
+  const draftNpcIds = useMemo(() => {
+    const ids = new Set<string>();
+    const commands = [
+      ...(draft?.entities?.result.commands ?? []),
+      ...(draft?.variables?.result.commands ?? []),
+    ];
+    for (const command of commands) {
+      if (command.type === 'CreateNpc') ids.add(command.npc.id);
+      else if ('npcId' in command && typeof command.npcId === 'string') ids.add(command.npcId);
+    }
+    return ids;
+  }, [draft]);
   // Switching archive tabs or typing an action does not change earlier chapters.
   // Keep the reader mounted and let image controls receive their context updates.
   const settledContent = useMemo(() => view.journal.map((entry, index) => (
     <div key={entry.turnId} className="settled-story-content">
       <CityChapter number={index + 1} state={state} scene={state.journal[index]?.scene} desktop={!compactSidebars} />
-      <StoryReading narrative={entry.narrative} protagonistName={state.protagonist.name} presetId={state.journal[index]?.storyPresetId} depth={2 * (view.journal.length - 1 - index)} />
+      <StoryReading
+        narrative={entry.narrative}
+        protagonistName={state.protagonist.name}
+        protagonistId={state.protagonist.id}
+        npcs={storySpeakers.npcs}
+        turnNpcIds={storySpeakers.byTurn.get(entry.turnId)}
+        formerNames={storySpeakers.formerNames}
+        presetId={state.journal[index]?.storyPresetId}
+        depth={2 * (view.journal.length - 1 - index)}
+      />
       <StoryWordCount narrative={entry.narrative} />
       <SettlementNotice settlement={state.journal[index] && inspectSettlement(state.journal[index], workflowInspection)} />
       {state.system && <SystemTurnNotice records={systemNotices.get(entry.turnId)} system={state.system} dollName={dollName} />}
       <ImageEntry kind="story" id={entry.turnId}/>
     </div>
-  )), [view.journal, state, compactSidebars, workflowInspection, systemNotices, dollName]);
+  )), [view.journal, state, compactSidebars, workflowInspection, systemNotices, dollName, storySpeakers]);
   const reviewDraft = useMemo(() => validDraft && draft ? inspectDraft(draft, workflowInspection?.draft) : undefined,
     [draft, validDraft, workflowInspection]);
   const lastSettled = awaitingAction || !validDraft ? state.journal.at(-1) : undefined;
@@ -1198,7 +1265,7 @@ export function GameScreen({
                     : partialCount?.closed
                       ? '正文已写完，只差结尾的记录标签 · 点「续写正文」补齐，或按「发送」重新生成'
                       : '正文未写完 · 点「续写正文」从断点接着写，或按「发送」重新生成'}</span>
-                {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
+                {partialNarrative ? <StoryReading narrative={partialNarrative} protagonistName={hero.name} protagonistId={hero.id} npcs={storySpeakers.npcs} turnNpcIds={draftNpcIds} formerNames={storySpeakers.formerNames} presetId={draft?.storyPartial?.writing?.source === 'preset' ? draft.storyPartial.writing.id : undefined} />
                   : <p className="field-hint">模型还在写创作提纲时就中断了，{storyContinuable ? '续写会从提纲处接着往下写。' : '没有可阅读的正文。'}</p>}
                 {!partialCount?.closed && <p className="story-partial-end" aria-hidden="true">……</p>}
                 <div className="story-partial-actions" role="group" aria-label="未写完的正文">
@@ -1223,7 +1290,7 @@ export function GameScreen({
               <article data-reading-turn={draft.turnId} className="story-entry glass latest">
                 <CityChapter number={state.turnNumber + 1} state={state} scene={draftScene} status="draft" desktop={!compactSidebars} />
                 <span className="tag preview-tag">正文草稿 · 世界状态尚未确认</span>
-                <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
+                <StoryReading narrative={draft.story.narrative} protagonistName={hero.name} protagonistId={hero.id} npcs={storySpeakers.npcs} turnNpcIds={draftNpcIds} formerNames={storySpeakers.formerNames} presetId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
                 <PresetThinking saveId={draft.saveId} turnId={draft.turnId} writingId={draft.storyWriting?.source === 'preset' ? draft.storyWriting.id : undefined} />
                 <StoryWordCount narrative={draft.story.narrative} minimum={draft.storyWriting?.source === 'native' ? draft.storyWriting.min : undefined} />
               </article>

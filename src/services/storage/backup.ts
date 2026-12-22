@@ -1,7 +1,7 @@
 import { draftForStorage, matchInspection, stateForStorage, WorkflowInspectionSchema, type WorkflowInspection } from '../../domain/updateInspection';
-import { parseImages } from '../images/library';
+import { collectImageSources, normalizeBackupImages, stripPictureSource } from '../images/library';
 import { isMomentCommand } from '../../domain/phoneMoments';
-import type { PortableImages } from '../images/library';
+import type { ImageSources, PortableImages } from '../images/library';
 import { validatePendingChat } from '../../domain/phone';
 import { z } from 'zod';
 import { DataError } from '../../domain/common';
@@ -33,6 +33,7 @@ export interface BackupEntry {
   /** Local export snapshot metadata. The portable backup omits it. */
   theaterVersion?: string;
   images?: PortableImages;
+  imageSources?: ImageSources;
   imageVersion?: string;
   /** Optional portable UI diagnostics outside the strict V14 state and draft. */
   inspection?: WorkflowInspection;
@@ -55,7 +56,7 @@ export type BackupChecksumStatus = 'valid' | 'mismatch' | 'unverified';
 
 /** 已读入并逐份校验后的备份条目；单份存档损坏不影响同文件的其他存档。 */
 export type ParsedBackupEntry =
-  | { ok: true; title: string; state: GameState; officialEdition?: OfficialEdition; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; theaters?: TheaterRecord[]; inspection?: WorkflowInspection }
+  | { ok: true; title: string; state: GameState; officialEdition?: OfficialEdition; draft?: TurnDraft; draftDropped?: string; images?: PortableImages; imageSources?: ImageSources; theaters?: TheaterRecord[]; inspection?: WorkflowInspection }
   | { ok: false; title: string; error: string; code: string };
 export interface ParsedBackup {
   app: string;
@@ -78,6 +79,7 @@ const EnvelopeSchema = z.object({
     draft: z.unknown().optional(),
     theaters: z.unknown().optional(),
     images: z.unknown().optional(),
+    imageSources: z.unknown().optional(),
     inspection: z.unknown().optional(),
   })).min(1).max(maxBackupEntries),
   checksum: z.string().max(100).optional(),
@@ -166,13 +168,23 @@ export async function serializeBackup(entries: readonly BackupEntry[], app: stri
       candidate?.result.worldCommands.some(command => command.type === 'SeedTopic')));
   const needsCollectionFormat = entries.some(entry => entry.theaters !== undefined || entry.images ||
     entry.draft?.phonePending?.length || Object.values(entry.state.phone.threads).some(thread => thread.messages.some(message => message.source === 'chat')));
-  const saves = entries.map(entry => ({ summary: entry.summary, state: stateForStorage(entry.state),
-    ...(entry.officialEdition !== undefined ? { officialEdition: officialEditionSchema.parse(entry.officialEdition) } : {}),
-    ...(entry.images ? {images:entry.images} : {}),
-    ...(entry.draft ? { draft: draftForStorage(entry.draft) } : {}),
-    ...(entry.inspection ? { inspection: entry.inspection } : {}),
-    ...(entry.theaters !== undefined ? { theaters: parseTheaters(entry.theaters, entry.state.saveId) } : {}),
-  }));
+  const saves = entries.map(entry => {
+    const imageSources = entry.images
+      ? collectImageSources(entry.images.pictures, entry.imageSources)
+      : undefined;
+    const images = entry.images
+      ? { ...entry.images, pictures: entry.images.pictures.map(stripPictureSource) }
+      : undefined;
+    return {
+      summary: entry.summary, state: stateForStorage(entry.state),
+      ...(entry.officialEdition !== undefined ? { officialEdition: officialEditionSchema.parse(entry.officialEdition) } : {}),
+      ...(images ? { images } : {}),
+      ...(imageSources ? { imageSources } : {}),
+      ...(entry.draft ? { draft: draftForStorage(entry.draft) } : {}),
+      ...(entry.inspection ? { inspection: entry.inspection } : {}),
+      ...(entry.theaters !== undefined ? { theaters: parseTheaters(entry.theaters, entry.state.saveId) } : {}),
+    };
+  });
   const serializedSaves = JSON.stringify(saves);
   const exportTooLarge = () => new DataError('BACKUP_TOO_LARGE', '备份文件超过可导入的容量上限。请分别导出，原存档保持完整。');
   if (utf8ByteLength(serializedSaves, maxBackupBytes) > maxBackupBytes) throw exportTooLarge();
@@ -235,13 +247,15 @@ export async function parseBackup(text: string, maxBytes = maxBackupBytes): Prom
         catch { return { ok: false, title, error: '小剧场数据无法校验，本份存档未导入。', code: 'THEATER_BACKUP' }; }
       }
       let images: PortableImages | undefined;
-      if(save.images!==undefined){
-        try { if(envelope.data.version < 3) throw new Error(); images=parseImages(save.images,state); }
-        catch { return {ok:false,title,error:'图片资源或关联校验失败，本份存档未导入。',code:'IMAGE_BACKUP'}; }
+      let imageSources: ImageSources | undefined;
+      if (save.images !== undefined) {
+        try { if (envelope.data.version < 3) throw new Error(); images = normalizeBackupImages(save, state); }
+        catch { return { ok: false, title, error: '图片资源或关联校验失败，本份存档未导入。', code: 'IMAGE_BACKUP' }; }
+        imageSources = images ? collectImageSources(images.pictures) : undefined;
       }
       const diagnostics = WorkflowInspectionSchema.safeParse(save.inspection);
       const inspection = diagnostics.success ? matchInspection(state, draft, diagnostics.data) : undefined;
-      return { ok: true, ...(officialEdition ? { officialEdition } : {}), ...(inspection ? { inspection } : {}), ...(images?{images}:{}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
+      return { ok: true, ...(officialEdition ? { officialEdition } : {}), ...(inspection ? { inspection } : {}), ...(images ? { images } : {}), ...(imageSources ? { imageSources } : {}), title: state.title, state, ...(draft ? { draft } : {}), ...(dropped ? { draftDropped: dropped } : {}),
         ...(theaters ? { theaters } : {}) };
     } catch (error) {
       const code = error instanceof DataError ? error.code : 'CORRUPT_SAVE';
