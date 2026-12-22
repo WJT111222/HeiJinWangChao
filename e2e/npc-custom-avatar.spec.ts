@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/test';
+import { openSettings } from './helpers/gameLayout';
 import { openArchive } from './helpers/mobileArchives';
 import type { Page } from '@playwright/test';
 
@@ -22,15 +23,23 @@ async function seedSave(page: Page, mobile: boolean) {
     s.title = '头像验收';
     s.openingTimePending = undefined;
     s.openingInitializationPending = undefined;
-    s.turnNumber = 1;
-    s.revision = 1;
+    s.turnNumber = 3;
+    s.revision = 3;
     s.npc['npc-a'] = {
-      ...npc(),
+      ...npc('npc-a'),
       id: 'npc-a',
       name: '沈宁',
       aliases: ['阿宁'],
-      onScene: true,
+      onScene: false,
       phoneContact: { status: 'known' },
+    };
+    // Same-name NPC who is currently onScene=true, testing that historical chapters never follow current onScene.
+    s.npc['npc-b'] = {
+      ...npc('npc-b'),
+      id: 'npc-b',
+      name: '沈宁',
+      aliases: [],
+      onScene: true,
     };
     recordPhone(
       s,
@@ -49,6 +58,30 @@ async function seedSave(page: Page, mobile: boolean) {
           turnKind: 'opening',
           narrative: '【沈宁】“到路口记得给我发消息。”\n【旁白】江风吹过站台。',
           summary: '在路口告别。',
+          variableGuide: [],
+        },
+      },
+      {
+        turnId: 'turn-2',
+        revision: 2,
+        relatedActorRefs: [{ kind: 'npc', id: 'npc-b' }],
+        scene: { worldClock: s.worldClock, locationId: 'chongqing' },
+        story: {
+          turnKind: 'regular',
+          narrative: '【沈宁】“我是后来刚认识的同名同事。”',
+          summary: '遇见同名同事。',
+          variableGuide: [],
+        },
+      },
+      {
+        turnId: 'turn-3',
+        revision: 3,
+        relatedActorRefs: [],
+        scene: { worldClock: s.worldClock, locationId: 'chongqing' },
+        story: {
+          turnKind: 'regular',
+          narrative: '【沈宁】“身份未绑定时回退文字头像。”',
+          summary: '未绑定人物回合。',
           variableGuide: [],
         },
       },
@@ -78,7 +111,7 @@ async function seedSave(page: Page, mobile: boolean) {
   return rectPngBase64;
 }
 
-test('无需开启文生图即可上传、裁切、恢复并删除当前存档 NPC 头像，且同步显示在档案、对话与手机中', async ({
+test('无需开启文生图即可管理当前存档 NPC 头像、独立调整图片备份选项，且历史对白不因同名或在场状态串用', async ({
   page,
   isMobile,
 }) => {
@@ -88,7 +121,7 @@ test('无需开启文生图即可上传、裁切、恢复并删除当前存档 N
   await expect(page.locator('.image-entry')).toHaveCount(0);
 
   const npcDialog = await openArchive(page, 'NPC');
-  await npcDialog.getByRole('button', { name: '查看人物：沈宁', exact: true }).click();
+  await npcDialog.locator('[data-npc-id="npc-a"]').click();
   await expect(npcDialog.locator('.image-entry')).toHaveCount(0);
   await npcDialog.getByRole('button', { name: '自定义头像', exact: true }).click();
 
@@ -122,18 +155,24 @@ test('无需开启文生图即可上传、裁切、恢复并删除当前存档 N
   if (isMobile) {
     await npcDialog.getByRole('button', { name: '← 返回人物名录', exact: true }).click();
   }
-  await expect(npcDialog.locator('.illustrated-person .thumb-avatar img')).toBeVisible();
+  await expect(npcDialog.locator('.illustrated-person .thumb-avatar img')).toHaveCount(1);
   if (isMobile) {
     await npcDialog.getByRole('button', { name: '关闭资料界面', exact: true }).click();
   } else {
     await page.keyboard.press('Escape');
   }
 
-  // Story dialogue bubble displays the uploaded NPC avatar.
-  const storyAvatarImg = page.locator('.story-dialogue .story-avatar .thumb-avatar img');
-  await expect(storyAvatarImg).toBeVisible();
+  // Historical chapters match by reliable turn identity (turn-1 -> npc-a even though onScene=false),
+  // while turn-2 (npc-b) and turn-3 (ambiguous unlinked) stay on default letter avatars.
+  const settledEntries = page.locator('.settled-story-content');
+  await settledEntries.nth(0).scrollIntoViewIfNeeded();
+  await expect(settledEntries.nth(0).locator('.story-dialogue .story-avatar .thumb-avatar img')).toBeVisible();
+  await settledEntries.nth(1).scrollIntoViewIfNeeded();
+  await expect(settledEntries.nth(1).locator('.story-dialogue .story-avatar .thumb-avatar img')).toHaveCount(0);
+  await settledEntries.nth(2).scrollIntoViewIfNeeded();
+  await expect(settledEntries.nth(2).locator('.story-dialogue .story-avatar .thumb-avatar img')).toHaveCount(0);
 
-  // Phone private chat row displays the uploaded NPC avatar and stays clickable without nested buttons.
+  // Phone private chat row displays npc-a's uploaded avatar and stays clickable without nested buttons.
   await page.locator('[data-phone-entry]:visible').click();
   const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
   await expect(phone).toBeVisible();
@@ -146,30 +185,83 @@ test('无需开启文生图即可上传、裁切、恢复并删除当前存档 N
   await expect(phone.getByText('到路口给我发消息。')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Persists across reload and exports in save backup.
+  // Image backup option is independent from AI text-to-image toggle and persists immediately when AI is OFF.
+  await openSettings(page);
+  await page.getByRole('button', { name: '文生图', exact: true }).click();
+  await expect(page.getByLabel('启用文生图')).not.toBeChecked();
+  await expect(page.getByRole('combobox', { name: '图片模型', exact: true })).toHaveCount(0);
+  const includeImagesBox = page.getByLabel('普通存档备份包含图片（取消可导出轻量备份）');
+  await expect(includeImagesBox).toBeVisible();
+  await expect(includeImagesBox).toBeChecked();
+  await includeImagesBox.uncheck();
+  await expect(page.getByText('设置已保存')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Lightweight backup honors includeImages=false while keeping AI off; re-enabling includes avatar again.
+  const lightCheck = await page.evaluate(async () => {
+    const cfgPath = '/src/services/images/config.ts';
+    const repoPath = '/src/services/storage/saveRepository.ts';
+    const [{ config }, { SaveRepository }] = await Promise.all([import(cfgPath), import(repoPath)]);
+    const repo = await SaveRepository.open();
+    try {
+      const [light] = await repo.exportBackup(['save-avatar'], config().includeImages);
+      return { includeImages: config().includeImages, enabled: config().enabled, hasImages: Boolean(light.images) };
+    } finally {
+      repo.close();
+    }
+  });
+  expect(lightCheck).toEqual({ includeImages: false, enabled: false, hasImages: false });
+
+  await openSettings(page);
+  await page.getByRole('button', { name: '文生图', exact: true }).click();
+  await expect(page.getByLabel('普通存档备份包含图片（取消可导出轻量备份）')).not.toBeChecked();
+  await page.getByLabel('普通存档备份包含图片（取消可导出轻量备份）').check();
+  await expect(page.getByText('设置已保存')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Persists across reload and exports compatible backup (no `source` inside strict images.pictures, preserves uploadedAvatarIds).
   await page.goto('/#game/save-avatar');
   await page.reload();
   await expect(page.getByTestId('story-reader')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.story-dialogue .story-avatar .thumb-avatar img')).toBeVisible();
+  await settledEntries.nth(0).scrollIntoViewIfNeeded();
+  await expect(settledEntries.nth(0).locator('.story-dialogue .story-avatar .thumb-avatar img')).toBeVisible();
   const backupCheck = await page.evaluate(async () => {
+    const cfgPath = '/src/services/images/config.ts';
     const repoPath = '/src/services/storage/saveRepository.ts';
-    const { SaveRepository } = await import(repoPath);
+    const backupPath = '/src/services/storage/backup.ts';
+    const [{ config }, { SaveRepository }, { serializeBackup, parseBackup }] = await Promise.all([
+      import(cfgPath),
+      import(repoPath),
+      import(backupPath),
+    ]);
     const repo = await SaveRepository.open();
     try {
-      const [backup] = await repo.exportBackup(['save-avatar']);
+      const [backup] = await repo.exportBackup(['save-avatar'], config().includeImages);
+      const serialized = await serializeBackup([backup], 'heijinwangchao');
+      const parsed = await parseBackup(serialized);
+      const entry = parsed.entries[0];
       return {
         count: backup.images?.files.length ?? 0,
-        source: backup.images?.pictures[0]?.source,
+        exportedSource: backup.images?.pictures[0]?.source ?? null,
+        uploadedAvatarIdsLen: backup.uploadedAvatarIds?.length ?? 0,
+        parsedOk: entry.ok,
+        restoredSource: entry.ok ? entry.images?.pictures[0]?.source : undefined,
       };
     } finally {
       repo.close();
     }
   });
-  expect(backupCheck).toEqual({ count: 1, source: 'upload' });
+  expect(backupCheck).toEqual({
+    count: 1,
+    exportedSource: null,
+    uploadedAvatarIdsLen: 1,
+    parsedOk: true,
+    restoredSource: 'upload',
+  });
 
   // Recovery path: revert to default text avatar, re-select from history, then delete permanently.
   const reopenedNpc = await openArchive(page, 'NPC');
-  await reopenedNpc.getByRole('button', { name: '查看人物：沈宁', exact: true }).click();
+  await reopenedNpc.locator('[data-npc-id="npc-a"]').click();
   await reopenedNpc.getByRole('button', { name: '更换头像', exact: true }).click();
   const reopenedAvatar = page.getByRole('dialog', { name: '沈宁 · 头像', exact: true });
   await reopenedAvatar.getByRole('button', { name: '恢复默认头像', exact: true }).click();
@@ -186,6 +278,8 @@ test('无需开启文生图即可上传、裁切、恢复并删除当前存档 N
   await expect(reopenedNpc.getByRole('button', { name: '自定义头像', exact: true })).toBeVisible();
   if (isMobile) {
     await reopenedNpc.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  } else {
+    await page.keyboard.press('Escape');
   }
   await expect(page.locator('.story-dialogue .story-avatar .thumb-avatar img')).toHaveCount(0);
 });

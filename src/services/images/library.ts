@@ -85,6 +85,32 @@ export function parseImages(raw: unknown, s: Pick<GameState, 'saveId' | 'created
 async function collection(tx: IDBTransaction, id: string): Promise<Collection> {
   return (await request(tx.objectStore('imageCollections').get(id))) ?? emptyCollection();
 }
+export function stripPictureSource(picture: Picture): Picture {
+  if (picture.source === undefined) return picture;
+  const copy = { ...picture };
+  delete copy.source;
+  return copy;
+}
+export function uploadedNpcAvatarIds(pictures: readonly Picture[]): string[] {
+  return pictures
+    .filter((p) => p.source === 'upload' && p.target.kind === 'npc' && p.slot === 'avatar')
+    .map((p) => p.id);
+}
+export function applyUploadedAvatarIds(images: PortableImages, ids?: readonly string[]): PortableImages {
+  if (!ids?.length) return images;
+  const idSet = new Set(ids);
+  return {
+    ...images,
+    pictures: images.pictures.map((p) =>
+      idSet.has(p.id) && p.target.kind === 'npc' && p.slot === 'avatar'
+        ? { ...p, source: 'upload' as const }
+        : p,
+    ),
+  };
+}
+export async function exportUploadedAvatarIds(tx: IDBTransaction, id: string): Promise<string[]> {
+  return uploadedNpcAvatarIds((await collection(tx, id)).pictures);
+}
 export async function exportImages(
   tx: IDBTransaction,
   s: GameState,
@@ -100,7 +126,8 @@ export async function exportImages(
   return {
     saveId: s.saveId,
     createdAt: s.createdAt,
-    ...data,
+    pictures: data.pictures.map(stripPictureSource),
+    anchors: data.anchors,
     files: rows.map(({ id, data }) => ({ id, data })),
   };
 }

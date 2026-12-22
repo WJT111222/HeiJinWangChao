@@ -177,6 +177,7 @@ export function ImageSettings({ repository, openRouting, onDirtyChange }: {
     [gallery, setGallery] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [pendingEnabled, setPendingEnabled] = useState<boolean>();
+  const [pendingIncludeImages, setPendingIncludeImages] = useState<boolean>();
   const c = editor.draft;
   const dirty = keyDirty || JSON.stringify(c) !== JSON.stringify(editor.saved);
   useLayoutEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
@@ -231,6 +232,25 @@ export function ImageSettings({ repository, openRouting, onDirtyChange }: {
   </>;
   return (
     <div className="image-tools">
+      <fieldset>
+        <legend>图片备份</legend>
+        <label className="image-check">
+          <input
+            type="checkbox"
+            checked={pendingIncludeImages ?? c.includeImages}
+            disabled={pendingIncludeImages !== undefined}
+            onChange={(e) => {
+              const includeImages = e.target.checked;
+              setPendingIncludeImages(includeImages);
+              void persist(editor.saved, { ...editor.saved, includeImages }).finally(() =>
+                setPendingIncludeImages(undefined),
+              );
+            }}
+          />
+          普通存档备份包含图片（取消可导出轻量备份）
+        </label>
+        <small>对本地自定义头像及文生图均生效；关闭文生图时仍可独立调整。</small>
+      </fieldset>
       <label className="image-check">
         <input
           type="checkbox"
@@ -470,14 +490,6 @@ export function ImageSettings({ repository, openRouting, onDirtyChange }: {
               </label>
             ))}
           </fieldset>
-          <label className="image-check">
-            <input
-              type="checkbox"
-              checked={c.includeImages}
-              onChange={(e) => set({ ...c, includeImages: e.target.checked })}
-            />
-            普通存档备份包含图片（取消可导出轻量备份）
-          </label>
           {editor.conflicts.length > 0 && (
             <div role="alert">
               <p>其他页面也修改了以下设置。请逐项选择要保留的值，再保存设置。</p>

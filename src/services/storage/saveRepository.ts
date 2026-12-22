@@ -59,7 +59,7 @@ import { unreadableSaveSummary } from './saveManagement';
 import type { RawSaveExport, RawSaveRecord, SaveSummary } from './saveManagement';
 import { advanceTheaterVersion, clearTheaters, createTheaterStores, createTheaterVersionStore, exportTheaters,
   notifyTheaterChange, putTheater, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
-import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, checkImageStores, clearImages, exportImages, parseImages, restoreImages } from '../images/library';
+import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, checkImageStores, clearImages, exportImages, exportUploadedAvatarIds, applyUploadedAvatarIds, parseImages, restoreImages } from '../images/library';
 import type { PortableImages } from '../images/library';
 import { parseTheaters } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
@@ -126,7 +126,7 @@ const emptySnapshot = (snapshot: LocalSnapshot) => snapshotStores.every((name) =
 const incomingFingerprint = (state: GameState, draft: TurnDraft | undefined, theaters: TheaterRecord[] | undefined, inspection: WorkflowInspection,
   officialEdition: OfficialEdition | undefined) =>
   fingerprint({ state, draft: draft ?? null, theaters: theaters ?? null, inspection, officialEdition });
-type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'inspection' | 'officialEdition'>;
+type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'uploadedAvatarIds' | 'inspection' | 'officialEdition'>;
 const replacedMessage = '这份存档已被替换（例如在其他标签导入了备份），本次没有修改。请刷新后重新操作。';
 
 const ReceiptSchema = z.strictObject({
@@ -977,11 +977,14 @@ export class SaveRepository {
         const theaterVersion = await request<string | undefined>(tx.objectStore(theaterVersionStore).get(saveId));
         const images = includeImages ? await exportImages(tx, state, remainingBytes) : undefined;
         if (images) remainingBytes -= images.files.reduce((sum, file) => sum + file.data.length, 0);
+        const uploadedAvatarIds = images ? await exportUploadedAvatarIds(tx, saveId) : undefined;
         const imageVersion=images?await request<string>(tx.objectStore('imageVersions').get(saveId)):undefined;
         const inspection = matchInspection(state, draft, await readWorkflowInspection(tx, saveId));
         entries.push({ ...(inspection.draft || inspection.turns.length ? { inspection } : {}),
           ...(officialEdition ? { officialEdition } : {}),
-          ...(images?{images,imageVersion}:{}), summary: backupSummary(state), state, ...(draft ? { draft } : {}),
+          ...(images?{images,imageVersion}:{}),
+          ...(uploadedAvatarIds?.length ? { uploadedAvatarIds } : {}),
+          summary: backupSummary(state), state, ...(draft ? { draft } : {}),
           theaters: await exportTheaters(tx, saveId), ...(theaterVersion ? { theaterVersion } : {}) });
       }
       return entries;
@@ -999,7 +1002,13 @@ export class SaveRepository {
     const backupDraft = compatibleDraft(backup, entry.draft).draft;
     const inspection = matchInspection(backup, backupDraft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
     const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, backup.saveId);
-    const images=entry.images===undefined?undefined:parseImages(entry.images,backup);
+    const uploadedAvatarIds = entry.uploadedAvatarIds === undefined ? undefined : z.array(IdSchema).safeParse(entry.uploadedAvatarIds);
+    const images = entry.images === undefined
+      ? undefined
+      : applyUploadedAvatarIds(
+          parseImages(entry.images, backup),
+          uploadedAvatarIds?.success ? uploadedAvatarIds.data : undefined,
+        );
     const { snapshot, theaterDifference, imageDifference, localInspection } = await inspectionTransaction(this.database, [...workflowTimelineStores, oracleStore, ...theaterStores,...imageStores], 'readonly', async tx => {
       const snapshot = await readSnapshot(tx, backup.saveId);
       const theaterDifference = theaters !== undefined && fingerprint(await exportTheaters(tx, backup.saveId)) !== fingerprint(
