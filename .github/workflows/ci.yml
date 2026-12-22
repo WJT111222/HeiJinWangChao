@@ -1,30 +1,24 @@
-# 自动测试（GitHub Actions；公开仓库免费）。只读权限，不使用任何 Secrets，不部署、不发布。
-#
-# 什么时候跑什么：
-# - PR 每次推送：检查、单元测试与构建 + 双端核心关卡。
-# - 合并 / 推送到 main：检查 + 双端核心关卡。全量 e2e 维持参考项，纯文档改动跳过。
-# - 每天北京时间 03:17：在 main 上跑一次检查 + 全量 e2e。
-# - 手动：Actions →「自动测试」→ Run workflow，可选任意分支（包括 PR 分支），并选择是否同时跑 e2e。
+# 自动测试（第一级常规必过关卡 + 第二级按依赖影响范围触发的专项验收 + 统一合并汇总关卡）
+# 只读权限，不使用任何 Secrets，不调用真实付费 API，不部署、不发布。
 name: 自动测试
 
 on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
-      e2e:
-        description: 同时运行端到端测试（全量约 30 分钟）
-        type: boolean
-        default: true
+      mode:
+        description: 调度范围（all-specialists 执行第一级+全部专项；tier1-only 仅第一级；impact 按当前变更分析）
+        type: choice
+        options: [all-specialists, tier1-only, impact]
+        default: all-specialists
       specs:
-        description: 只跑指定的 e2e 文件（空格分隔，如 e2e/game.spec.ts e2e/time-preflight.spec.ts）；留空跑全量
+        description: 只跑指定的 e2e 文件（空格分隔，如 e2e/game.spec.ts）；留空按调度模式执行
         type: string
         default: ''
       project:
-        description: 只跑电脑端或手机端
+        description: 定向 specs 运行时选择视口端
         type: choice
         options: [all, desktop, mobile]
         default: all
@@ -32,49 +26,123 @@ on:
 permissions:
   contents: read
 
-# 同一个 PR 或分支推送新提交时，取消还没跑完的旧一轮，只测最新的。
+# 同一 PR 或分支推送新提交时自动取消未完成的旧任务，避免占满并发队列。
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: 检查、单元测试与构建（npm run check）
+  plan:
+    name: 变更影响分析与测试调度
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.impact.outputs.docs_only }}
+      fallback: ${{ steps.impact.outputs.fallback }}
+      run_tier1: ${{ steps.impact.outputs.run_tier1 }}
+      run_storage: ${{ steps.impact.outputs.run_storage }}
+      run_cross_tab: ${{ steps.impact.outputs.run_cross_tab }}
+      run_ui_webkit: ${{ steps.impact.outputs.run_ui_webkit }}
+      run_worldbook: ${{ steps.impact.outputs.run_worldbook }}
+      run_worldbook_webkit: ${{ steps.impact.outputs.run_worldbook_webkit }}
+      run_assistant: ${{ steps.impact.outputs.run_assistant }}
+      run_gameplay: ${{ steps.impact.outputs.run_gameplay }}
+      run_images: ${{ steps.impact.outputs.run_images }}
+      run_custom_e2e: ${{ steps.impact.outputs.run_custom_e2e }}
+      expected_jobs: ${{ steps.impact.outputs.expected_jobs }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
 
-      - name: 安装依赖
-        run: npm ci
+      - name: 计算静态依赖闭包与三级验收调度计划
+        id: impact
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          CI_DISPATCH_MODE: ${{ inputs.mode }}
+          CI_DISPATCH_SPECS: ${{ inputs.specs }}
+        run: |
+          if [ -n "$CI_BASE_REF" ] && [ -n "$CI_BASE_SHA" ] && ! git cat-file -e "${CI_BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=200 origin "$CI_BASE_REF" || true
+          fi
+          node scripts/ci-impact.mjs
 
-      # 依次运行：文件名检查、lint、Vitest 单元测试、命令目录检查、类型检查、Vite 构建
+  # ───────────────────────── 第一级：常规 PR 必须执行 ─────────────────────────
+
+  docs-check:
+    name: 轻量文档与目录校验
+    needs: plan
+    if: needs.plan.outputs.docs_only == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: none
+
+      - name: 补丁空白、文件名、命令目录与代码规范校验
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git diff --check "${BASE_SHA}...${HEAD_SHA}"
+          fi
+          npm run filenames:check
+          npm run catalog:check
+          npm run lint
+
+  check:
+    name: 检查、单元测试与构建（npm run check）
+    needs: plan
+    if: needs.plan.outputs.run_tier1 == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: none
+
+      - name: 补丁空白检查
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git diff --check "${BASE_SHA}...${HEAD_SHA}"
+          fi
+
+      # 依次运行：文件名检查、lint、派系提示词同步校验、提示词预算、全量 Vitest 单元及集成测试、命令目录检查、类型检查、Vite 生产构建
       - name: npm run check
         run: npm run check
 
   core:
     name: 核心关卡（电脑端和手机端）
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    needs: plan
+    if: needs.plan.outputs.run_tier1 == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/setup-ci
         with:
-          node-version: 24
-          cache: npm
-
-      - name: 安装依赖
-        run: npm ci
-
-      - name: 安装 Chromium 浏览器
-        run: npx playwright install --with-deps chromium
+          browser: chromium
 
       - name: 运行双端核心关卡
         run: npm run test:e2e:core
@@ -88,121 +156,391 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # 推送到 main 时判断这次是否只改了说明文档；只改文档就不跑 e2e。
-  # 注意：单元测试会读取部分 docs 文件（例如 docs/OUTPUT_CONTRACT.md），所以「检查」始终运行，不受此影响。
-  scope:
-    name: 判断是否需要端到端测试
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      e2e: ${{ steps.diff.outputs.e2e }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
+  # ───────────────────────── 第二级：按影响范围触发专项验收 ─────────────────────────
 
-      - id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
-        run: |
-          if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "无法确定改动范围，按需要 e2e 处理"; echo "e2e=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          changed=$(git diff --name-only "$BEFORE" "$AFTER")
-          echo "本次改动的文件："; echo "$changed"
-          code=$(echo "$changed" | grep -vE '^(docs/|announcements/)|^[^/]+\.md$' || true)
-          if [ -n "$code" ]; then echo "e2e=true" >> "$GITHUB_OUTPUT"; else echo "只改了说明文档，跳过 e2e"; echo "e2e=false" >> "$GITHUB_OUTPUT"; fi
-
-  # 全量 e2e 单机要两个多小时，拆成 8 组在 8 台机器上同时跑（Playwright 内置分片），每组约八分之一。
-  #
-  # 【暂时仅供参考】main 上现有一批 e2e 失败（首次在 GitHub 上全量运行时发现，待单独清理）。
-  # 在清理完成前，e2e 失败不会让这一项显示红叉：结果照常记录，失败数会以黄色警告和本次运行的「Summary」页列出。
-  # 清理完成后，删除下方 test:e2e 步骤的 continue-on-error 一行，即恢复为正式把关。
-  e2e:
-    name: 端到端测试 第 ${{ matrix.shard }}/8 组（仅供参考）
-    needs: scope
-    if: >-
-      always() && (
-        github.event_name == 'schedule' ||
-        (github.event_name == 'workflow_dispatch' && inputs.e2e) ||
-        (github.event_name == 'push' && needs.scope.outputs.e2e == 'true')
-      )
+  storage-upgrade:
+    name: 专项：历史数据库升级（${{ matrix.browser }}）
+    needs: plan
+    if: needs.plan.outputs.run_storage == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: ${{ matrix.browser }}
+
+      - name: 生产构建
+        run: npm run build
+
+      - name: 历史数据库全版本升级验收
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
+
+      - name: 首次访问与核心历史库五轮快速验证
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
+
+      - name: 上传失败证据
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: storage-upgrade-${{ matrix.browser }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  storage-recovery:
+    name: 专项：存档备份与只读恢复（Chromium 双端）
+    needs: plan
+    if: needs.plan.outputs.run_storage == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      # 自动剔除已在 core 必过关卡中执行过的 @core 用例，避免同浏览器重复执行
+      - name: 运行存档恢复、备份升级与历史收藏回归
+        run: |
+          npx playwright test \
+            e2e/save-list-read-recovery.spec.ts \
+            e2e/unreadable-saves.spec.ts \
+            e2e/v10-save-reset.spec.ts \
+            e2e/save-backup-upgrade.spec.ts \
+            e2e/backup-ui.spec.ts \
+            e2e/history-saves.spec.ts \
+            --grep-invert @core --retries=0 --forbid-only
+
+      - name: 上传失败证据
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: storage-recovery-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  cross-tab:
+    name: 专项：跨标签同步与设置保护（Chromium 双端）
+    needs: plan
+    if: needs.plan.outputs.run_cross_tab == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      # 合并原设置关闭保护、跨标签阶段设置与跨标签删除凭据保护；当同轮已触发 storage-recovery 或 worldbook-chromium 时自动跳过已覆盖子集
+      - name: 运行跨标签与未保存设置保护回归
+        env:
+          STORAGE_RUNNING: ${{ needs.plan.outputs.run_storage }}
+          WORLDBOOK_RUNNING: ${{ needs.plan.outputs.run_worldbook }}
+        run: |
+          set -euo pipefail
+          npm run test:e2e -- e2e/settings-readability.spec.ts --workers=1 --grep '运行偏好未保存时 Escape|未保存运行设置时离开存档|旧显示设置可读'
+          npm run test:e2e -- e2e/settings-stage-sync.spec.ts --workers=1 --grep '跨标签保存叙事视角'
+          if [ "$STORAGE_RUNNING" != "true" ]; then
+            npm run test:e2e -- e2e/backup-ui.spec.ts --workers=1 --grep '跨标签手动编辑以后旧删除确认'
+          fi
+          if [ "$WORLDBOOK_RUNNING" != "true" ]; then
+            npm run test:e2e -- e2e/worldbook-library-tabs.spec.ts --workers=1 --grep '多标签页世界书旧删除确认'
+          fi
+
+      - name: 上传失败证据
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cross-tab-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  ui-webkit:
+    name: 专项：${{ matrix.name }}（iPhone WebKit）
+    needs: plan
+    if: needs.plan.outputs.run_ui_webkit == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 系统面板、提示词编辑与正文阅读
+            config: interface
+          - name: 国际创角与跨回合
+            config: international
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: webkit
+
+      - name: 运行 iPhone WebKit 界面专项
+        env:
+          GLOBAL_UI_SHOTS: artifacts/international-webkit
+        run: npx playwright test -c playwright.${{ matrix.config }}.config.ts --workers=1 --retries=0
+
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'international'
+        with:
+          name: international-webkit
+          path: artifacts/international-webkit
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: ${{ matrix.config }}-webkit-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  worldbook-chromium:
+    name: 专项：世界书与请求契约（Chromium 双端）
+    needs: plan
+    if: needs.plan.outputs.run_worldbook == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: 用本地 HTTP Mock 对照多书最终请求证据
+        env:
+          WORLDBOOK_MULTI_HTTP_EVIDENCE: ${{ runner.temp }}/worldbook-http.json
+        run: npm run test -- src/tests/worldbook-multi-library.test.ts
+
+      - name: 运行世界书与设置联动 Chromium 双端定向
+        run: |
+          npm run test:e2e -- --retries=0 --forbid-only \
+            e2e/worldbook-multi.spec.ts \
+            e2e/main-worldbooks.spec.ts \
+            e2e/worldbook-story.spec.ts \
+            e2e/worldbook-library-tabs.spec.ts \
+            e2e/worldbook-rollback-compat.spec.ts \
+            e2e/worldbook-version.spec.ts \
+            e2e/settings-worldbook-variables.spec.ts \
+            e2e/peinture-settings.spec.ts:276
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: worldbook-evidence-chromium
+          path: |
+            test-results/
+            ${{ runner.temp }}/worldbook-http.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  worldbook-webkit:
+    name: 专项：世界书多书（iPhone WebKit）
+    needs: plan
+    # 当 ui-webkit 已运行时，其 interface 配置已 100% 包含以下 4 个 WebKit 用例文件，自动去重避免同环境重复运行
+    if: needs.plan.outputs.run_worldbook_webkit == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: webkit
+
+      - name: 运行世界书 iPhone WebKit 定向
+        run: |
+          npm run test:e2e -- -c playwright.interface.config.ts --project=mobile-webkit --workers=1 --retries=0 \
+            e2e/worldbook-multi.spec.ts \
+            e2e/main-worldbooks.spec.ts \
+            e2e/worldbook-story.spec.ts \
+            e2e/worldbook-version.spec.ts
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: worldbook-webkit-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  assistant-webkit:
+    name: 专项：浮生、API 设置与会话隔离（iPhone WebKit）
+    needs: plan
+    if: needs.plan.outputs.run_assistant == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: webkit
+
+      - name: 运行浮生与 API 设置 WebKit 专项
+        run: npx playwright test -c playwright.assistant-webkit.config.ts --workers=1 --retries=0 --forbid-only
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: assistant-webkit-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  gameplay:
+    name: 专项：回合事务、并发结算与记忆调度（Chromium 双端）
+    needs: plan
+    if: needs.plan.outputs.run_gameplay == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      # 连续十回合 @core 用例已在 core 中覆盖；此处只跑非 @core 的事务失败重试、双击跨标签并发及记忆调度专项
+      - name: 运行回合提交事务与记忆调度专项
+        run: |
+          set -euo pipefail
+          npm run test:e2e -- e2e/continuous-turns.spec.ts --workers=1 --grep '提交事务中途失败|快速双击与另一标签'
+          npm run test:e2e -- e2e/memory-summary-safety.spec.ts e2e/memory-settings-scheduling.spec.ts --retries=0 --forbid-only
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: gameplay-browser-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  images:
+    name: 专项：图片系统与自定义头像（Chromium 双端）
+    needs: plan
+    if: needs.plan.outputs.run_images == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: 运行图片生成、资源挂载、配置同步与自定义头像回归
+        run: |
+          npm run test:e2e -- \
+            e2e/npc-custom-avatar.spec.ts \
+            e2e/image-generation.spec.ts \
+            e2e/image-placements.spec.ts \
+            e2e/image-finalization.spec.ts \
+            --retries=0 --forbid-only
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: images-browser-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  custom-e2e:
+    name: 手动定向端到端测试
+    needs: plan
+    if: needs.plan.outputs.run_custom_e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: 运行指定 spec 文件
+        env:
+          SPECS: ${{ inputs.specs }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          set -euo pipefail
+          args=(--retries=0 --forbid-only)
+          if [ -n "$PROJECT" ] && [ "$PROJECT" != all ]; then args+=(--project="$PROJECT"); fi
+          for spec in $SPECS; do
+            [[ "$spec" =~ ^e2e/[A-Za-z0-9._/-]+\.spec\.ts(:[0-9]+)?$ ]] || { echo "不接受的文件：$spec"; exit 2; }
+            args+=("$spec")
+          done
+          npm run test:e2e -- "${args[@]}"
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: custom-e2e-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ───────────────────────── 统一合并保护汇总关卡 ─────────────────────────
+
+  gate:
+    name: CI 验收汇总
+    if: always()
+    needs:
+      - plan
+      - docs-check
+      - check
+      - core
+      - storage-upgrade
+      - storage-recovery
+      - cross-tab
+      - ui-webkit
+      - worldbook-chromium
+      - worldbook-webkit
+      - assistant-webkit
+      - gameplay
+      - images
+      - custom-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
 
-      - name: 安装依赖
-        run: npm ci
-
-      - name: 安装 Chromium 浏览器
-        run: npx playwright install --with-deps chromium
-
-      # playwright.config.ts 会自动启动开发服务器（CI 环境下不复用已有服务器）
-      - name: npm run test:e2e（第 ${{ matrix.shard }}/8 组）
-        id: e2e
-        continue-on-error: true
+      - name: 核验所有必跑关卡状态（失败、取消、超时或意外跳过均阻断合并）
         env:
-          SPECS: ${{ inputs.specs }}
-          PROJECT: ${{ inputs.project }}
-        run: |
-          set -o pipefail
-          args=(--shard=${{ matrix.shard }}/8)
-          if [ -n "$PROJECT" ] && [ "$PROJECT" != all ]; then args+=(--project="$PROJECT"); fi
-          # 文件名只允许 e2e/ 下的 .spec.ts，防止把任意参数传给 Playwright。
-          for spec in $SPECS; do
-            [[ "$spec" =~ ^e2e/[A-Za-z0-9._/-]+\.spec\.ts(:[0-9]+)?$ ]] || { echo "不接受的文件：$spec"; exit 2; }
-            args+=("$spec")
-          done
-          npm run test:e2e -- "${args[@]}" 2>&1 | tee e2e-output.txt
-
-      - name: 汇总本组结果
-        if: always() && steps.e2e.outcome != 'skipped'
-        env:
-          SHARD: ${{ matrix.shard }}
-          OUTCOME: ${{ steps.e2e.outcome }}
-        run: |
-          counts=$(grep -E '^ +[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)' e2e-output.txt | sed -E 's/^ +//' | awk 'NR>1{printf "，"} {printf "%s", $0}')
-          {
-            echo "### 端到端测试 第 ${SHARD}/8 组：${counts:-没有读到汇总}"
-            if [ "$OUTCOME" = failure ]; then
-              echo ""
-              echo "失败的用例（仅供参考，不影响本项结果）："
-              echo '```'
-              awk '/^ +[0-9]+ failed$/{f=1;next} f&&/^ +\[/{print;next} f{exit}' e2e-output.txt | sed -E 's/ (─)+ *$//; s/^ +//'
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$OUTCOME" = failure ]; then echo "::warning title=端到端测试 第 ${SHARD}/8 组（仅供参考）::${counts}"; fi
-
-      # 每个失败用例的页面结构快照（error-context.md）直接打印到日志，方便不下载附件就能定位原因。
-      - name: 打印失败时的页面快照
-        if: always() && steps.e2e.outcome == 'failure'
-        run: |
-          find test-results -name error-context.md 2>/dev/null | sort | head -60 | while read -r file; do
-            echo "::group::$(dirname "$file" | sed 's#^test-results/##')"
-            head -c 6000 "$file"; echo
-            echo "::endgroup::"
-          done
-
-      - name: 失败时上传测试记录与截图
-        if: always() && steps.e2e.outcome == 'failure'
-        uses: actions/upload-artifact@v6
-        with:
-          name: playwright-results-${{ matrix.shard }}
-          path: |
-            test-results/
-            playwright-report/
-          retention-days: 7
-          if-no-files-found: ignore
+          CI_PLAN_RESULT: ${{ needs.plan.result }}
+          CI_EXPECTED_JOBS: ${{ needs.plan.outputs.expected_jobs }}
+          CI_JOB_RESULTS: >-
+            {
+              "docs-check": "${{ needs.docs-check.result }}",
+              "check": "${{ needs.check.result }}",
+              "core": "${{ needs.core.result }}",
+              "storage-upgrade": "${{ needs.storage-upgrade.result }}",
+              "storage-recovery": "${{ needs.storage-recovery.result }}",
+              "cross-tab": "${{ needs.cross-tab.result }}",
+              "ui-webkit": "${{ needs.ui-webkit.result }}",
+              "worldbook-chromium": "${{ needs.worldbook-chromium.result }}",
+              "worldbook-webkit": "${{ needs.worldbook-webkit.result }}",
+              "assistant-webkit": "${{ needs.assistant-webkit.result }}",
+              "gameplay": "${{ needs.gameplay.result }}",
+              "images": "${{ needs.images.result }}",
+              "custom-e2e": "${{ needs.custom-e2e.result }}"
+            }
+        run: node scripts/ci-gate.mjs

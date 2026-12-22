@@ -1,0 +1,354 @@
+# 全量与发布验收（第三级：每日定时 main 回归、正式发版前完整验收、大型功能集成及任意分支/提交手动全量测试）
+# 完整保留八分片浏览器回归、三轮重复稳定性与连续回合、生产构建历史数据库五轮升级、全量 iPhone WebKit 及国际创角五轮矩阵。
+name: 全量与发布验收
+
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 指定验收的完整 40 位提交 SHA（留空则验收所选分支最新提交）
+        required: false
+        type: string
+        default: ''
+      include_globalization:
+        description: 同时执行国际创角双端连续五轮与七套文学预设五协议出站矩阵
+        required: false
+        type: boolean
+        default: true
+      strict_shards:
+        description: 将八分片全量浏览器回归设为硬阻断（日常定时默认记录报告不阻断，正式发版可勾选）
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-regression-${{ inputs.commit || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: 校验目标版本与生成第三级验收清单
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      target_ref: ${{ steps.target.outputs.target_ref }}
+      expected_jobs: ${{ steps.target.outputs.expected_jobs }}
+    steps:
+      - name: 校验指定提交并输出必过任务集合
+        id: target
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+          DEFAULT_SHA: ${{ github.sha }}
+          INCLUDE_GLOBAL: ${{ inputs.include_globalization }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_COMMIT" ]; then
+            if [[ ! "$INPUT_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              echo "::error::commit 必须是完整的 40 位 Git 提交 SHA。"
+              exit 1
+            fi
+            ref="$INPUT_COMMIT"
+          else
+            ref="$DEFAULT_SHA"
+          fi
+          echo "target_ref=${ref}" >> "$GITHUB_OUTPUT"
+          if [ "$INCLUDE_GLOBAL" = "false" ]; then
+            echo 'expected_jobs=["full-check","e2e-shards","repeat-stability","storage-upgrade-5x","webkit-full"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'expected_jobs=["full-check","e2e-shards","repeat-stability","storage-upgrade-5x","webkit-full","international-5x"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  full-check:
+    name: 全量工程检查、提示词基线与构建
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: none
+
+      - name: 运行 npm run check 与 prompts:check
+        run: |
+          npm run check
+          npm run prompts:check
+
+  e2e-shards:
+    name: 端到端测试 第 ${{ matrix.shard }}/8 组
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: npm run test:e2e（第 ${{ matrix.shard }}/8 组）
+        id: e2e
+        continue-on-error: ${{ inputs.strict_shards != true }}
+        run: |
+          set -o pipefail
+          npm run test:e2e -- --shard=${{ matrix.shard }}/8 2>&1 | tee e2e-output.txt
+
+      - name: 汇总本组结果
+        if: always() && steps.e2e.outcome != 'skipped'
+        env:
+          SHARD: ${{ matrix.shard }}
+          OUTCOME: ${{ steps.e2e.outcome }}
+        run: |
+          counts=$(grep -E '^ +[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)' e2e-output.txt | sed -E 's/^ +//' | awk 'NR>1{printf "，"} {printf "%s", $0}')
+          {
+            echo "### 端到端测试 第 ${SHARD}/8 组：${counts:-没有读到汇总}"
+            if [ "$OUTCOME" = failure ]; then
+              echo ""
+              echo "失败的用例："
+              echo '```'
+              awk '/^ +[0-9]+ failed$/{f=1;next} f&&/^ +\[/{print;next} f{exit}' e2e-output.txt | sed -E 's/ (─)+ *$//; s/^ +//'
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" = failure ]; then echo "::warning title=端到端测试 第 ${SHARD}/8 组::${counts}"; fi
+
+      - name: 打印失败时的页面快照
+        if: always() && steps.e2e.outcome == 'failure'
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | head -60 | while read -r file; do
+            echo "::group::$(dirname "$file" | sed 's#^test-results/##')"
+            head -c 6000 "$file"; echo
+            echo "::endgroup::"
+          done
+
+      - name: 失败时上传测试记录与截图
+        if: always() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-results-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  repeat-stability:
+    name: 三轮重复稳定性（${{ matrix.suite }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: 存档恢复与并发
+            specs: e2e/save-list-read-recovery.spec.ts e2e/unreadable-saves.spec.ts e2e/v10-save-reset.spec.ts e2e/save-backup-upgrade.spec.ts e2e/backup-ui.spec.ts e2e/history-saves.spec.ts
+            grep: ''
+          - suite: 记忆调度与跨标签
+            specs: e2e/memory-summary-safety.spec.ts e2e/memory-settings-scheduling.spec.ts
+            grep: ''
+          - suite: 连续十回合与事务并发
+            specs: e2e/continuous-turns.spec.ts
+            grep: '连续正式游玩十回合|提交事务中途失败|快速双击与另一标签'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: 连续三轮双端稳定性验收
+        env:
+          SPECS: ${{ matrix.specs }}
+          GREP: ${{ matrix.grep }}
+        run: |
+          set -euo pipefail
+          read -r -a specs <<< "$SPECS"
+          extra=()
+          if [ -n "$GREP" ]; then extra+=(--workers=1 --grep "$GREP"); fi
+          for round in 1 2 3; do
+            echo "::group::Round $round"
+            npx playwright test "${specs[@]}" "${extra[@]}" --retries=0 --forbid-only --output="test-results/round-$round"
+            echo "::endgroup::"
+          done
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: repeat-stability-${{ strategy.job-index }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  storage-upgrade-5x:
+    name: 生产构建历史数据库升级五轮（${{ matrix.browser }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: ${{ matrix.browser }}
+
+      - run: npm run build
+      - run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
+      - name: 五轮验证首次访问与历史升级
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: storage-upgrade-5x-${{ matrix.browser }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  webkit-full:
+    name: 全量 iPhone WebKit 验收（${{ matrix.name }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 系统面板、提示词编辑与正文阅读
+            config: playwright.interface.config.ts
+          - name: 国际创角与跨回合
+            config: playwright.international.config.ts
+          - name: 浮生、API 设置与会话隔离
+            config: playwright.assistant-webkit.config.ts
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: webkit
+
+      - run: npx playwright test -c ${{ matrix.config }} --workers=1 --retries=0 --forbid-only
+        env:
+          GLOBAL_UI_SHOTS: artifacts/international-webkit
+
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'playwright.international.config.ts'
+        with:
+          name: tier3-international-webkit
+          path: artifacts/international-webkit
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: tier3-webkit-${{ strategy.job-index }}-failures
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  international-5x:
+    name: 国际创角五轮与七套预设出站矩阵（${{ matrix.project }}）
+    needs: prepare
+    if: github.event_name == 'schedule' || inputs.include_globalization != false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+
+      - name: 真实选城、手填、开局包与跨境旅行连续五轮
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/five.json
+          GLOBAL_UI_SHOTS: artifacts/images
+        run: |
+          npx playwright test e2e/international-selector.spec.ts e2e/international-journey.spec.ts e2e/opening-packs.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --repeat-each=5 --forbid-only \
+            --grep '@core|跨地区同名|冒险模式取消换城|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
+
+      - name: 七套文学预设与五种协议出站矩阵
+        if: success() || failure()
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/literary.json
+        run: |
+          npx playwright test e2e/global-worldbook-literary.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --forbid-only --reporter=list,json --output=artifacts/literary
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: international-${{ matrix.project }}
+          path: artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  full-gate:
+    name: 第三级全量验收汇总
+    if: always()
+    needs:
+      - prepare
+      - full-check
+      - e2e-shards
+      - repeat-stability
+      - storage-upgrade-5x
+      - webkit-full
+      - international-5x
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: 汇总第三级全量验收状态
+        env:
+          CI_GATE_TITLE: 第三级全量与发布验收汇总
+          CI_PLAN_RESULT: ${{ needs.prepare.result }}
+          CI_EXPECTED_JOBS: ${{ needs.prepare.outputs.expected_jobs }}
+          CI_JOB_RESULTS: >-
+            {
+              "full-check": "${{ needs.full-check.result }}",
+              "e2e-shards": "${{ needs.e2e-shards.result }}",
+              "repeat-stability": "${{ needs.repeat-stability.result }}",
+              "storage-upgrade-5x": "${{ needs.storage-upgrade-5x.result }}",
+              "webkit-full": "${{ needs.webkit-full.result }}",
+              "international-5x": "${{ needs.international-5x.result }}"
+            }
+        run: node scripts/ci-gate.mjs
