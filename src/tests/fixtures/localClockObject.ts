@@ -29,3 +29,13 @@ export function localClockGame() {
   };
   return state;
 }
+
+export const reportedClock = { at: '2026-10-18T09:55:00+08:00', timeZone: zone, locationId: home, elapsedSeconds: 780 };
+
+export function legacyClockGame() {
+  const state = localClockGame();
+  delete state.timeZone;
+  delete state.locations.shanghai.timeZone;
+  state.worldClock = '2026-10-18T09:42:00+08:00';
+  return state;
+}

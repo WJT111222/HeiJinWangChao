@@ -5,9 +5,9 @@ import type { JsonRepairOptions } from './jsonSyntax';
 import { dollVariableResult, effectiveDollDraft } from '../../domain/systemFlow/dollCommands';
 import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate';
 import { EntityDependencyError } from '../../domain/entityDependencyError';
-import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, rejectedEntityIds } from '../../domain/entityCandidate';
+import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, projectStoredEntities, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
-import { ClockInputSchema, locationZone, normalizeClockInput } from '../../domain/travelTime';
+import { currentSceneZone, locationZone, normalizeClockInput, readClockInput } from '../../domain/travelTime';
 import { IdSchema } from '../../domain/common';
 import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
@@ -422,18 +422,21 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     return path[0].name === 'worldClock';
   });
   const required = new Set(clocks);
+  let clockBase = state;
   let geographicBasis: ReturnType<typeof clockDestination> | undefined;
   for (const unit of clocks) {
     const ast = unit.input.ast;
     if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
     normalizeClockCandidate(ast);
-    const parsed = ClockInputSchema.safeParse(ast.value);
-    if (!parsed.success) throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
-    if (typeof parsed.data === 'string') continue;
-    if (draft.turnKind === 'regular' && parsed.data.timeZone === state.timeZone) {
-      geographicBasis ??= clockDestination(state, units.flatMap(unit => unit.input.ast ? [unit.input.ast] : []));
-      if (typeof normalizeClockInput(geographicBasis.state, parsed.data, geographicBasis.destination) === 'string') continue;
+    if (!geographicBasis && draft.turnKind === 'regular' && ast.value && typeof ast.value === 'object') {
+      try { clockBase = projectStoredEntities(state, draft); }
+      catch { /* The compiler reports an invalid entity candidate in the existing diagnostic path. */ }
+      geographicBasis = clockDestination(clockBase, units.flatMap(unit => unit.input.ast ? [unit.input.ast] : []));
     }
+    const parsed = readClockInput(ast.value, geographicBasis?.destination === clockBase.protagonist.locationId);
+    if (!parsed.success) throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+    if (typeof parsed.data === 'string' || geographicBasis &&
+        typeof normalizeClockInput(clockBase, parsed.data, geographicBasis.destination, geographicBasis.locations) === 'string') continue;
     // Isolation may retry a bare basis before re-adding unrelated updates.
     // Keep the actual move and newly declared destination (including parents)
     // with the arrival clock on every trial, including the final projection.
@@ -450,7 +453,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   }
   if (!entityStage && hero?.value) {
     const destination = locationZone(state, hero.value);
-    if (destination && destination !== state.timeZone) required.add(hero.unit);
+    if (destination && destination !== currentSceneZone(state)) required.add(hero.unit);
   }
   const invalid = [...required].find(unit => unit.invalid || !unit.input.ast);
   if (invalid) {

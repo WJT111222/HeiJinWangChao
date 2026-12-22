@@ -1,4 +1,5 @@
-import { ClockInputSchema, normalizeClockInput, projectedClock } from '../../domain/travelTime';
+import { normalizeClockInput, projectedClock, readClockInput } from '../../domain/travelTime';
+import type { ClockInputSchema } from '../../domain/travelTime';
 import { z } from 'zod';
 import { entityDeclarationOrder } from './declarationOrder';
 import { projectStoredEntities } from '../../domain/entityCandidate';
@@ -104,7 +105,7 @@ export function clockDestination(base: GameState, ast: readonly ParsedVariableCo
       }
     }
   }
-  return { state: { ...base, locations }, destination };
+  return { locations, destination };
 }
 
 function priorCommand(state: GameState, turnId: string, commandId: string) {
@@ -170,21 +171,23 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (lookup(entry)?.mapping.kind !== 'clock') continue;
     const origin = { commandIndex: i + 1, source: entry.source };
     if (entry.operation !== 'set') return failed('unsupported_operation', origin);
-    const time = ClockInputSchema.safeParse(entry.value);
+    let stationary = false;
+    let recordedArrival = false;
+    if (draft.turnKind === 'regular' && entry.value && typeof entry.value === 'object') {
+      geographicBasis ??= clockDestination(base, ast);
+      stationary = geographicBasis.destination === base.protagonist.locationId;
+      const prior = priorCommand(current, draft.turnId, `text-v1:s${draft.storyRevision}:c${i + 1}`);
+      // A replay starts at the already settled location. Keep the original command fingerprint.
+      recordedArrival = prior?.type === 'SetWorldClock' && !!prior.arrival &&
+        fingerprint(entry.value) === fingerprint({ at: prior.worldClock, ...prior.arrival });
+    }
+    const time = readClockInput(entry.value, stationary && !recordedArrival);
     if (!time.success) return failed('type_mismatch', origin, [], diagnosticForSchema(entry, time.error));
     if (draft.turnKind === 'opening' && typeof time.data !== 'string') return failed('domain_validation_failed', origin, [], {
       validationRule: 'domain_schema', domainRule: 'travel_location', valuePath: 'worldClock', commandType: 'SetWorldClock',
     });
-    let input = time.data;
-    if (typeof input !== 'string' && input.timeZone === base.timeZone) {
-      const prior = priorCommand(current, draft.turnId, `text-v1:s${draft.storyRevision}:c${i + 1}`);
-      const { at, ...arrival } = input;
-      // Preserve an already recorded arrival when recompiling exactly the same command.
-      if (!(prior?.type === 'SetWorldClock' && prior.worldClock === at && fingerprint(prior.arrival) === fingerprint(arrival))) {
-        geographicBasis ??= clockDestination(base, ast);
-        input = normalizeClockInput(geographicBasis.state, input, geographicBasis.destination);
-      }
-    }
+    const input = geographicBasis && !recordedArrival
+      ? normalizeClockInput(base, time.data, geographicBasis.destination, geographicBasis.locations) : time.data;
     textClocks.set(i, input);
     const at = typeof input === 'string' ? input : input.at;
     // 兼容旧草稿：已有程序开局命令时，等值文本不重复写入。
