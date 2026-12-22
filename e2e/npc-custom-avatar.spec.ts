@@ -219,45 +219,132 @@ test('无需开启文生图即可管理当前存档 NPC 头像、独立调整图
   await expect(page.getByText('设置已保存')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Persists across reload and exports compatible backup (no `source` inside strict images.pictures, preserves uploadedAvatarIds).
+  // Mixed-source backup round-trip: self-compare, direct exported object overwrite, file serialization overwrite, and browser reload recovery.
   await page.goto('/#game/save-avatar');
   await page.reload();
   await expect(page.getByTestId('story-reader')).toBeVisible({ timeout: 20_000 });
   await settledEntries.nth(0).scrollIntoViewIfNeeded();
   await expect(settledEntries.nth(0).locator('.story-dialogue .story-avatar .thumb-avatar img')).toBeVisible();
-  const backupCheck = await page.evaluate(async () => {
+  const backupCheck = await page.evaluate(async (pngBase64) => {
     const cfgPath = '/src/services/images/config.ts';
     const repoPath = '/src/services/storage/saveRepository.ts';
     const backupPath = '/src/services/storage/backup.ts';
-    const [{ config }, { SaveRepository }, { serializeBackup, parseBackup }] = await Promise.all([
-      import(cfgPath),
-      import(repoPath),
-      import(backupPath),
-    ]);
+    const modelPath = '/src/services/images/model.ts';
+    const rasterPath = '/src/services/images/raster.ts';
+    const [{ config }, { SaveRepository }, { serializeBackup, readBackupFile }, { targetFor }, { decode }] =
+      await Promise.all([
+        import(cfgPath),
+        import(repoPath),
+        import(backupPath),
+        import(modelPath),
+        import(rasterPath),
+      ]);
     const repo = await SaveRepository.open();
     try {
+      const { state, instance } = await repo.loadGame('save-avatar');
+      const scope = { saveId: state.saveId, createdAt: state.createdAt, instance };
+      const rawBytes = decode(pngBase64);
+      const playerTarget = targetFor(state, 'player', state.protagonist.id)!;
+      const storyTarget = targetFor(state, 'story', 'turn-1')!;
+      const placeTarget = targetFor(state, 'place', 'chongqing')!;
+
+      // Add manual upload (player bust), AI generated (story illustration), and legacy unknown-source (place location)
+      await repo.images.save(scope, playerTarget, 'bust', rawBytes, undefined, undefined, 'upload');
+      const aiJob = {
+        id: 'e2e-story-job',
+        saveId: state.saveId,
+        target: storyTarget,
+        slot: 'illustration',
+        phase: '等待',
+        message: '',
+        time: 1,
+        automatic: false,
+        scope,
+      };
+      await repo.images.enqueue(aiJob);
+      await repo.images.phase(aiJob, '图片保存');
+      await repo.images.save(scope, storyTarget, 'illustration', rawBytes, undefined, aiJob);
+      await repo.images.save(scope, placeTarget, 'location', rawBytes);
+
       const [backup] = await repo.exportBackup(['save-avatar'], config().includeImages);
+      const selfCompareBefore = (await repo.compareBackup(backup)).kind;
+
+      // Modify local images, then overwrite-import directly using the exported BackupEntry object
+      const currentPics = (await repo.images.read('save-avatar')).library.pictures;
+      const npcAvatarId = currentPics.find((p: { target: { kind: string } }) => p.target.kind === 'npc')!.id;
+      await repo.images.edit(scope, npcAvatarId, 'clear');
+      const diffCompare = await repo.compareBackup(backup);
+      await repo.importBackup(backup, diffCompare.confirmation, { overwrite: true });
+      const selfCompareAfterDirect = (await repo.compareBackup(backup)).kind;
+
+      // Modify again, then overwrite-import from serialized .heijin.json file
       const serialized = await serializeBackup([backup], 'heijinwangchao');
-      const parsed = await parseBackup(serialized);
+      const afterDirectLoad = await repo.loadGame('save-avatar');
+      await repo.images.edit(
+        { saveId: state.saveId, createdAt: state.createdAt, instance: afterDirectLoad.instance },
+        npcAvatarId,
+        'delete',
+      );
+      const parsed = await readBackupFile(
+        new File([serialized], 'avatar.heijin.json', { type: 'application/json' }),
+      );
       const entry = parsed.entries[0];
+      if (!entry.ok) throw new Error(entry.code);
+      const fileCompare = await repo.compareBackup(entry);
+      await repo.importBackup(entry, fileCompare.confirmation, { overwrite: true });
+
       return {
         count: backup.images?.files.length ?? 0,
-        exportedSource: backup.images?.pictures[0]?.source ?? null,
-        uploadedAvatarIdsLen: backup.uploadedAvatarIds?.length ?? 0,
-        parsedOk: entry.ok,
-        restoredSource: entry.ok ? entry.images?.pictures[0]?.source : undefined,
+        allStrippedInExport: backup.images?.pictures.every((p: Record<string, unknown>) => !Object.hasOwn(p, 'source')) ?? false,
+        imageSourcesCount: Object.keys(backup.imageSources ?? {}).length,
+        selfCompareBefore,
+        diffKind: diffCompare.kind,
+        selfCompareAfterDirect,
+        checksum: parsed.checksum,
+        fileCompareKind: fileCompare.kind,
       };
     } finally {
       repo.close();
     }
-  });
+  }, rectPngBase64);
   expect(backupCheck).toEqual({
-    count: 1,
-    exportedSource: null,
-    uploadedAvatarIdsLen: 1,
-    parsedOk: true,
-    restoredSource: 'upload',
+    count: 4,
+    allStrippedInExport: true,
+    imageSourcesCount: 3,
+    selfCompareBefore: 'same',
+    diffKind: 'overwrite',
+    selfCompareAfterDirect: 'same',
+    checksum: 'valid',
+    fileCompareKind: 'overwrite',
   });
+
+  // Reload browser after file overwrite import and verify both rendered avatar (with AI disabled) and all 4 stored source states.
+  await page.reload();
+  await expect(page.getByTestId('story-reader')).toBeVisible({ timeout: 20_000 });
+  await settledEntries.nth(0).scrollIntoViewIfNeeded();
+  await expect(settledEntries.nth(0).locator('.story-dialogue .story-avatar .thumb-avatar img')).toBeVisible();
+  const reloadedSources = await page.evaluate(async () => {
+    const repoPath = '/src/services/storage/saveRepository.ts';
+    const { SaveRepository } = await import(repoPath);
+    const repo = await SaveRepository.open();
+    try {
+      const { library } = await repo.images.read('save-avatar');
+      return library.pictures.map((p: { target: { kind: string }; slot: string; source?: string }) => ({
+        kind: p.target.kind,
+        slot: p.slot,
+        hasSource: Object.hasOwn(p, 'source'),
+        source: p.source ?? null,
+      }));
+    } finally {
+      repo.close();
+    }
+  });
+  expect(reloadedSources).toEqual([
+    { kind: 'npc', slot: 'avatar', hasSource: true, source: 'upload' },
+    { kind: 'player', slot: 'bust', hasSource: true, source: 'upload' },
+    { kind: 'story', slot: 'illustration', hasSource: true, source: 'generated' },
+    { kind: 'place', slot: 'location', hasSource: false, source: null },
+  ]);
 
   // Recovery path: revert to default text avatar, re-select from history, then delete permanently.
   const reopenedNpc = await openArchive(page, 'NPC');

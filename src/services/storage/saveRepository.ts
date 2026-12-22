@@ -59,7 +59,7 @@ import { unreadableSaveSummary } from './saveManagement';
 import type { RawSaveExport, RawSaveRecord, SaveSummary } from './saveManagement';
 import { advanceTheaterVersion, clearTheaters, createTheaterStores, createTheaterVersionStore, exportTheaters,
   notifyTheaterChange, putTheater, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
-import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, checkImageStores, clearImages, exportImages, exportUploadedAvatarIds, applyUploadedAvatarIds, parseImages, restoreImages } from '../images/library';
+import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, checkImageStores, clearImages, exportImages, exportImageSources, normalizeBackupImages, restoreImages } from '../images/library';
 import type { PortableImages } from '../images/library';
 import { parseTheaters } from '../../domain/theater/record';
 import type { TheaterRecord } from '../../domain/theater/record';
@@ -126,7 +126,25 @@ const emptySnapshot = (snapshot: LocalSnapshot) => snapshotStores.every((name) =
 const incomingFingerprint = (state: GameState, draft: TurnDraft | undefined, theaters: TheaterRecord[] | undefined, inspection: WorkflowInspection,
   officialEdition: OfficialEdition | undefined) =>
   fingerprint({ state, draft: draft ?? null, theaters: theaters ?? null, inspection, officialEdition });
-type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'uploadedAvatarIds' | 'inspection' | 'officialEdition'>;
+type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'imageSources' | 'inspection' | 'officialEdition'>;
+function normalizeBackupSource(entry: BackupSource) {
+  const state = normalizeOpeningCity(GameStateSchema.parse(entry.state));
+  const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
+  assertPartnerSources(state);
+  const { draft } = compatibleDraft(state, entry.draft);
+  const inspection = matchInspection(state, draft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
+  const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, state.saveId);
+  const images = normalizeBackupImages(entry, state);
+  return {
+    state,
+    officialEdition,
+    draft,
+    inspection,
+    theaters,
+    images,
+    incoming: incomingFingerprint(state, draft, theaters, inspection, officialEdition),
+  };
+}
 const replacedMessage = '这份存档已被替换（例如在其他标签导入了备份），本次没有修改。请刷新后重新操作。';
 
 const ReceiptSchema = z.strictObject({
@@ -977,13 +995,13 @@ export class SaveRepository {
         const theaterVersion = await request<string | undefined>(tx.objectStore(theaterVersionStore).get(saveId));
         const images = includeImages ? await exportImages(tx, state, remainingBytes) : undefined;
         if (images) remainingBytes -= images.files.reduce((sum, file) => sum + file.data.length, 0);
-        const uploadedAvatarIds = images ? await exportUploadedAvatarIds(tx, saveId) : undefined;
+        const imageSources = images ? await exportImageSources(tx, saveId) : undefined;
         const imageVersion=images?await request<string>(tx.objectStore('imageVersions').get(saveId)):undefined;
         const inspection = matchInspection(state, draft, await readWorkflowInspection(tx, saveId));
         entries.push({ ...(inspection.draft || inspection.turns.length ? { inspection } : {}),
           ...(officialEdition ? { officialEdition } : {}),
           ...(images?{images,imageVersion}:{}),
-          ...(uploadedAvatarIds?.length ? { uploadedAvatarIds } : {}),
+          ...(imageSources ? { imageSources } : {}),
           summary: backupSummary(state), state, ...(draft ? { draft } : {}),
           theaters: await exportTheaters(tx, saveId), ...(theaterVersion ? { theaterVersion } : {}) });
       }
@@ -996,19 +1014,7 @@ export class SaveRepository {
    * 生成仅供本次确认的一次性凭据；不写入、不迁移任何记录。
    */
   async compareBackup(entry: BackupSource): Promise<BackupComparison> {
-    const backup = normalizeOpeningCity(GameStateSchema.parse(entry.state));
-    const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
-    assertPartnerSources(backup);
-    const backupDraft = compatibleDraft(backup, entry.draft).draft;
-    const inspection = matchInspection(backup, backupDraft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
-    const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, backup.saveId);
-    const uploadedAvatarIds = entry.uploadedAvatarIds === undefined ? undefined : z.array(IdSchema).safeParse(entry.uploadedAvatarIds);
-    const images = entry.images === undefined
-      ? undefined
-      : applyUploadedAvatarIds(
-          parseImages(entry.images, backup),
-          uploadedAvatarIds?.success ? uploadedAvatarIds.data : undefined,
-        );
+    const { state: backup, officialEdition, draft: backupDraft, inspection, theaters, images, incoming } = normalizeBackupSource(entry);
     const { snapshot, theaterDifference, imageDifference, localInspection } = await inspectionTransaction(this.database, [...workflowTimelineStores, oracleStore, ...theaterStores,...imageStores], 'readonly', async tx => {
       const snapshot = await readSnapshot(tx, backup.saveId);
       const theaterDifference = theaters !== undefined && fingerprint(await exportTheaters(tx, backup.saveId)) !== fingerprint(
@@ -1030,7 +1036,7 @@ export class SaveRepository {
         ? await readWorkflowInspection(tx, backup.saveId) : undefined };
     });
     const confirmation = Object.freeze({}) as BackupImportConfirmation;
-    confirmations.set(confirmation, { repository: this, saveId: backup.saveId, incoming: incomingFingerprint(backup, backupDraft, theaters, inspection, officialEdition), images, snapshot });
+    confirmations.set(confirmation, { repository: this, saveId: backup.saveId, incoming, images, snapshot });
     if (!snapshot.saves.length) return emptySnapshot(snapshot) ? { kind: 'new', confirmation } : {
       kind: 'overwrite-orphaned', confirmation, records: { drafts: snapshot.drafts.length, turnReceipts: snapshot.turnReceipts.length,
         turnUndo: snapshot.turnUndo.length, saveControls: snapshot.saveControls.length } };
@@ -1085,17 +1091,11 @@ export class SaveRepository {
 
   async importBackupWithVersion(entry: BackupSource, confirmation: BackupImportConfirmation,
     options: { overwrite?: boolean } = {}): Promise<{ state: GameState; theaterVersion?: string; imageVersion?: string }> {
-    const state = normalizeOpeningCity(GameStateSchema.parse(entry.state));
-    const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
-    assertPartnerSources(state);
-    const { draft } = compatibleDraft(state, entry.draft);
-    const inspection = matchInspection(state, draft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
-    const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, state.saveId);
-    const images=entry.images===undefined?undefined:parseImages(entry.images,state);
+    const { state, officialEdition, draft, inspection, theaters, images, incoming } = normalizeBackupSource(entry);
     const confirmed = confirmations.get(confirmation);
     confirmations.delete(confirmation);
     requireData(confirmed?.repository === this && confirmed.saveId === state.saveId
-      && confirmed.incoming === incomingFingerprint(state, draft, theaters, inspection, officialEdition) && sameValue(confirmed.images, images),
+      && confirmed.incoming === incoming && sameValue(confirmed.images, images),
       'IMPORT_CONFIRMATION_INVALID', '导入确认已失效或与所选备份不符，请重新选择文件导入。');
     requireData(emptySnapshot(confirmed.snapshot) || options.overwrite === true, 'SAVE_EXISTS', confirmed.snapshot.saves.length
       ? '本机已有这份存档，需要确认覆盖后才能导入。' : '本机留有这份存档的残留记录，需要确认覆盖后才能导入。');

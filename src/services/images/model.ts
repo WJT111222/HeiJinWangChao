@@ -101,6 +101,8 @@ export function validTarget(s: GameState, t: Target, turnIds?: ReadonlySet<strin
 export const sameSubject = (a: Target, b: Target) =>
   a.kind === b.kind && a.id === b.id && a.identity === b.identity;
 export const slotSchema = z.enum(['avatar', 'bust', 'full', 'home', 'illustration', 'location', 'object']);
+export const pictureSourceSchema = z.enum(['upload', 'generated']);
+export type PictureSource = z.infer<typeof pictureSourceSchema>;
 export const metaSchema = z.strictObject({
   id: IdSchema,
   target: targetSchema,
@@ -110,7 +112,7 @@ export const metaSchema = z.strictObject({
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
   current: z.boolean(),
   album: z.string().max(256).optional(),
-  source: z.enum(['upload', 'generated']).optional(),
+  source: pictureSourceSchema.optional(),
 });
 export type Picture = z.infer<typeof metaSchema>;
 export const anchorSchema = z.strictObject({ target: targetSchema, text: z.string().max(4000) });

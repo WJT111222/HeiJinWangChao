@@ -4,8 +4,16 @@ import type { GameState } from '../../domain/state';
 import { readControl, SnapshotSchema } from '../storage/turnUndo';
 import { legacyBirthdayAnchor, migrateSave } from '../storage/migrations';
 import { request, transaction } from '../storage/idb';
-import { collectionSchema, emptyCollection, person, sameSubject, slotOptions, validTarget } from './model';
-import type { Collection, Picture, Scope, Slot, Target } from './model';
+import {
+  collectionSchema,
+  emptyCollection,
+  person,
+  pictureSourceSchema,
+  sameSubject,
+  slotOptions,
+  validTarget,
+} from './model';
+import type { Collection, Picture, PictureSource, Scope, Slot, Target } from './model';
 import { checkDimensions, decode, encode } from './raster';
 
 export const imageStores = ['imageCollections', 'imageFiles', 'imageJobs', 'imageVersions'] as const;
@@ -85,31 +93,51 @@ export function parseImages(raw: unknown, s: Pick<GameState, 'saveId' | 'created
 async function collection(tx: IDBTransaction, id: string): Promise<Collection> {
   return (await request(tx.objectStore('imageCollections').get(id))) ?? emptyCollection();
 }
+export type ImageSources = Record<string, PictureSource>;
 export function stripPictureSource(picture: Picture): Picture {
-  if (picture.source === undefined) return picture;
+  if (!('source' in picture)) return picture;
   const copy = { ...picture };
   delete copy.source;
   return copy;
 }
-export function uploadedNpcAvatarIds(pictures: readonly Picture[]): string[] {
-  return pictures
-    .filter((p) => p.source === 'upload' && p.target.kind === 'npc' && p.slot === 'avatar')
-    .map((p) => p.id);
+export function collectImageSources(
+  pictures: readonly Picture[],
+  external?: unknown,
+): ImageSources | undefined {
+  const validIds = new Set(pictures.map((p) => p.id));
+  const sources: ImageSources = {};
+  if (external && typeof external === 'object' && !Array.isArray(external)) {
+    for (const [id, raw] of Object.entries(external)) {
+      if (!validIds.has(id)) continue;
+      const parsed = pictureSourceSchema.safeParse(raw);
+      if (parsed.success) sources[id] = parsed.data;
+    }
+  }
+  for (const p of pictures) {
+    if (p.source !== undefined) sources[p.id] = p.source;
+  }
+  return Object.keys(sources).length ? sources : undefined;
 }
-export function applyUploadedAvatarIds(images: PortableImages, ids?: readonly string[]): PortableImages {
-  if (!ids?.length) return images;
-  const idSet = new Set(ids);
+export function applyImageSources(images: PortableImages, external?: unknown): PortableImages {
+  const sources = collectImageSources(images.pictures, external);
   return {
     ...images,
-    pictures: images.pictures.map((p) =>
-      idSet.has(p.id) && p.target.kind === 'npc' && p.slot === 'avatar'
-        ? { ...p, source: 'upload' as const }
-        : p,
-    ),
+    pictures: images.pictures.map((p) => {
+      const source = sources?.[p.id];
+      if (source !== undefined) return p.source === source ? p : { ...p, source };
+      return 'source' in p ? stripPictureSource(p) : p;
+    }),
   };
 }
-export async function exportUploadedAvatarIds(tx: IDBTransaction, id: string): Promise<string[]> {
-  return uploadedNpcAvatarIds((await collection(tx, id)).pictures);
+export function normalizeBackupImages(
+  entry: { images?: unknown; imageSources?: unknown },
+  s: Pick<GameState, 'saveId' | 'createdAt'>,
+): PortableImages | undefined {
+  if (entry.images === undefined) return undefined;
+  return applyImageSources(parseImages(entry.images, s), entry.imageSources);
+}
+export async function exportImageSources(tx: IDBTransaction, id: string): Promise<ImageSources | undefined> {
+  return collectImageSources((await collection(tx, id)).pictures);
 }
 export async function exportImages(
   tx: IDBTransaction,
