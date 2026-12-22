@@ -15,28 +15,45 @@ type Clock = Extract<DomainCommand, { type: 'SetWorldClock' }>;
 
 /** Use only confirmed geographic ancestors. A hierarchy may be incomplete
  * during projection, before the ordinary location checks have run. */
-export function locationZone(state: GameState, id: string): string | undefined {
+export function locationZone(state: Pick<GameState, 'locations' | 'openingCityProfile'>, id: string, useCityIdentity = false): string | undefined {
+  let cityZone: string | undefined;
   const visited = new Set<string>();
   while (Object.hasOwn(state.locations, id) && !visited.has(id)) {
     const place = state.locations[id];
     if (place.timeZone) return place.timeZone;
+    if (useCityIdentity) cityZone ??= openingCityTimeZone(id, state.openingCityProfile);
     if (!place.parentId) break;
     visited.add(id);
     id = place.parentId;
   }
+  return cityZone;
 }
 
-/** Same-zone objects may just describe a clock. Keep explicit, valid arrivals
- * and leave a confirmed change of zone to the existing travel checks. */
-export function normalizeClockInput(state: GameState, input: z.output<typeof ClockInputSchema>, destination: string) {
-  if (typeof input === 'string' || input.timeZone !== state.timeZone) return input;
-  if (destination !== state.protagonist.locationId) {
-    const zone = locationZone(state, destination);
-    if (zone && zone !== state.timeZone) return input;
-    if (input.locationId === destination && matchesTimeZone(input.at, input.timeZone) &&
-        (input.elapsedSeconds === undefined || Date.parse(input.at) - Date.parse(state.worldClock) === input.elapsedSeconds * 1000))
-      return input;
-  }
+/** A legacy city's confirmed identity can supply geographic context without writing it to the save. */
+export function currentSceneZone(state: GameState) {
+  return state.timeZone ?? locationZone(state, state.protagonist.locationId, true) ??
+    openingCityTimeZone(state.openingCityId, state.openingCityProfile);
+}
+
+export function readClockInput(value: unknown, stationary: boolean) {
+  if (stationary && value && typeof value === 'object' && 'at' in value && typeof value.at === 'string')
+    return ClockInputSchema.safeParse(value.at);
+  return ClockInputSchema.safeParse(value);
+}
+
+/** Keep confirmed zone changes and existing valid arrivals. An ordinary
+ * legacy move within one zone continues to use the saved clock convention. */
+export function normalizeClockInput(state: GameState, input: z.output<typeof ClockInputSchema>,
+  destination: string, locations: GameState['locations']) {
+  if (typeof input === 'string') return input;
+  if (destination === state.protagonist.locationId) return input.at;
+
+  const origin = currentSceneZone(state);
+  const target = locationZone({ locations, openingCityProfile: state.openingCityProfile }, destination, !state.timeZone);
+  if ((target ?? input.timeZone) !== origin) return input;
+  if (origin === input.timeZone && input.locationId === destination && matchesTimeZone(input.at, input.timeZone) &&
+      (input.elapsedSeconds === undefined || Date.parse(input.at) - Date.parse(state.worldClock) === input.elapsedSeconds * 1000))
+    return input;
   return input.at;
 }
 
@@ -101,9 +118,12 @@ export function confirmSceneZone(before: GameState, scene: GameState, commands: 
       Date.parse(scene.worldClock) - Date.parse(before.worldClock) === arrival.elapsedSeconds * 1000,
       'TRAVEL_DURATION', '抵达时刻与本回合实际耗时不符。');
   }
-  const destination = to !== from ? locationZone(scene, to) : undefined;
-  if (destination)
-    requireData(destination === scene.timeZone, 'TRAVEL_LOCATION', '目的地已有时区，请一并提供正确抵达时钟。');
+  const destination = to !== from ? locationZone(scene, to, !!arrival && !before.timeZone) : undefined;
+  if (destination) {
+    requireData(destination === (scene.timeZone ?? currentSceneZone(before)), 'TRAVEL_LOCATION', '目的地已有时区，请一并提供正确抵达时钟。');
+    // Entering an explicitly zoned endpoint must keep its zone consistent with the saved scene.
+    if (!scene.timeZone && endpoint?.timeZone) scene.timeZone = endpoint.timeZone;
+  }
   if (before.turnNumber === 0 && before.timeZone && scene.locations[from])
     scene.locations[from].timeZone ??= before.timeZone;
   if (arrival && endpoint) endpoint.timeZone = arrival.timeZone;

@@ -33,7 +33,7 @@ async function travel(clock: typeof arrival) {
 }
 
 it.each([
-  ['未写入主角位置', arrival, undefined, 'travel_location'],
+  ['未写入主角位置且普通时钟偏移错误', arrival, undefined, 'clock_offset'],
   ['将主角写入另一地点', arrival, 'cabin', 'travel_location'],
   ['目标地点不存在', { ...arrival, locationId: 'unknown' }, 'unknown', 'travel_location'],
   ['抵达耗时比实际少一秒', { ...arrival, elapsedSeconds: 43199 }, 'la', 'travel_duration'],
