@@ -15,7 +15,7 @@ import { projectEntityChanges, type DomainCommand } from './commands';
 import type { TurnDraft } from './drafts';
 import type { GameState } from './state';
 import { commandsForPhase } from './stageCommands';
-import { isPhoneContactCommand } from './npc/contacts';
+import { isPhoneContactCommand, phoneRegistrations } from './npc/contacts';
 import { effectiveTurnClock } from './timePreflight';
 import { isPregnancyChange, pregnancyAfterClock } from './pregnancy';
 import { canEnd } from './pureLove/validation';
@@ -27,9 +27,15 @@ export function contactIds(state: GameState, declared: readonly string[]) {
 }
 
 export function markStoryPeople(state:GameState, declared:readonly string[], commands:readonly DomainCommand[]) {
-  for (const id of [...declared, ...commands.flatMap(c => c.type === 'CreateNpc' ? (state.playMode?.kind !== 'adventure' || c.npc.onScene ? [c.npc.id] : []) : 'npcId' in c && !isPhoneContactCommand(c) ? [c.npcId] : [])]) {
-    if (Object.hasOwn(state.npc,id)) state.npc[id].appearedInStory = true;
+  const registered = phoneRegistrations(commands);
+  const appeared = new Set(declared);
+  for (const command of commands) {
+    if (command.type === 'CreateNpc') {
+      const { id, onScene } = command.npc;
+      if (onScene || state.playMode?.kind !== 'adventure' && !registered.has(id)) appeared.add(id);
+    } else if ('npcId' in command && !isPhoneContactCommand(command)) appeared.add(command.npcId);
   }
+  for (const id of appeared) if (Object.hasOwn(state.npc, id)) state.npc[id].appearedInStory = true;
 }
 
 export function checkEntityCommands(state: GameState, draft: TurnDraft, declared: readonly string[], commands: readonly DomainCommand[],
@@ -37,6 +43,7 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
   const ids = contactIds(state, [...declared, ...(draft.phoneFreeze ? draft.phonePending ?? [] : []).flatMap(participants)]);
   const allowed = new Set(commandsForPhase('entities', draft.turnKind, false, false, state.relationshipMode));
   const people = new Set(Object.keys(state.npc));
+  const registered = phoneRegistrations(commands);
   function commandCheck(command: DomainCommand | undefined, valid: boolean, code: string, message: string) {
     if (valid) return;
     const error = new DataError(code, message);
@@ -56,7 +63,8 @@ export function checkEntityCommands(state: GameState, draft: TurnDraft, declared
       requireData(!people.has(command.npc.id), 'DUPLICATE_ID', '新建人物 ID 重复');
       people.add(command.npc.id);
       const objective = state.playMode?.kind === 'adventure' && !command.npc.onScene;
-      commandCheck(command, ids.has(command.npc.id) || objective, 'ENTITY_CONTACT_PERMISSION', '新人物须列入本回合接触名单');
+      const offsceneContact = !command.npc.onScene && registered.has(command.npc.id);
+      commandCheck(command, ids.has(command.npc.id) || objective || offsceneContact, 'ENTITY_CONTACT_PERMISSION', '新人物须列入本回合接触名单');
     } else if ('npcId' in command) {
       const mentionOnly = command.type === 'UpdateNpc' && command.changes.appearedInStory === true &&
         Object.keys(command.changes).length === 1 && !command.affinityChange && !command.activeGoals;

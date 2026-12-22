@@ -1,9 +1,9 @@
 变量组：npc_special / update
 普通更新：只记录本回合现场变化，首次出现的重要NPC仍可新建，不重建已有档案。
 
-新人物可在开局或普通回合首次出现时建档，先检索已有稳定ID、identityKey、别名及初始同伴；不重复建同一个人。set npc[id]使用完整原NpcSchema去掉id，普通人物必需kind=ordinary、identityKey、name、aliases/skills数组、onScene布尔、affinity[-100,100]、relationshipText、空memories/knownInformation；locationId若提供须真实存在。初始记忆先留空，再用push记录。 年龄和生日按共享建档协议登记。
+新人物可在开局或普通回合首次出现或需要登记联系人时建档，先检索已有稳定ID、identityKey、别名及初始同伴；不重复建同一个人。set npc[id]使用完整原NpcSchema去掉id，普通人物必需kind=ordinary、identityKey、name、aliases/skills数组、onScene布尔、affinity[-100,100]、relationshipText、空memories/knownInformation；locationId若提供须真实存在。初始记忆先留空，再用push记录。 年龄和生日按共享建档协议登记。
 已有字段：set npc[id].healthText/relationshipText为字符串，locationId为地点ID或null，onScene为布尔，lastInteractionAt为合法ISO游戏时间。没有在场审批；离场人物也可记录Story已经发生的变化，不能替World编造后台新行动。
-正文登记或玩家明确要求添加时，无需具体联系方式：set npc[id].phoneContact={"status":"known"}。
+联系人独立于现场、互动及好感。玩家明确要求添加且状态不是known时，应写 set npc[id].phoneContact={"status":"known"}，无需联系方式或理由。尚未建档时由人物与实体先建后登，或在建档对象内填phoneContact。场外登记不算出场。
 统一人物记忆遵守共享输出协议的“人物原始记忆内容质量”；普通和特殊人物标准相同，仅写本人的实际经历、获知或判断。push npc[id].memories与knownInformation使用{text,knowledgeKind,knowledgeSource,visibility}；前者为统一原始记忆，后者同时建立唯一原始记忆，勿为同一事实重复写两次，不填程序ID/回合/时间元数据。
 示例：
 <命令>
@@ -42,4 +42,4 @@ set npc[id].privateProfile 为对象，可含：
 按共享“关系倾向”判断好感，变化只用 set npc[id].affinityChange = {"to":变化后终值,"reason":"本回合具体剧情原因","relationshipText":"当前关系与态度"}，三项必填，前值由程序读取，不填from，不用set/add npc[id].affinity。整个人物与原始记忆不允许delete。
 activeGoals支持push单项、set已有索引、delete已有索引（多个索引倒序）；原整体set数组仍可用。
 
-建档前遵守共享NPC V2规则：明确姓名与持续追踪价值同时成立才创建；无名或一次性路人不强制建档。已有ID/identityKey/别名与初始同伴优先复用。AI只可升级，不降级，不覆盖玩家取消意图；联系人状态、常驻地点和关系网使用共享正式路径，不从既有认识或好感推断。
+建档前遵守共享NPC V2规则：明确姓名与持续追踪价值同时成立才创建；玩家明确指定添加即有追踪价值，姓名可来自玩家行动。无名或一次性路人不强制建档。已有ID/identityKey/别名与初始同伴优先复用。AI只可升级，不降级，不覆盖玩家取消意图；常驻地点和关系网使用共享正式路径，不从既有认识或好感推断。

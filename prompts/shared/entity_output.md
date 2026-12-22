@@ -20,10 +20,10 @@ SAVE_STATE.npc[id]内knownInformation的source/learnedAt是只读存档字段，
 push npc[lin].knownInformation = {"text":"得知值班安排","knowledgeKind":"reported","knowledgeSource":"当面告知","visibility":"npc_private"}
 </命令>
 ## NPC V2 建档与重要性
-正式NPC只有ordinary/special。仅当Story或正式设定已经明确姓名，且有合理后续接触、持续关系或事件追踪价值时才建档；不能为一个小混混、茶楼服务员、黑衣保镖、黄毛青年或某个路人编造姓名来建档，也不用角色称呼冒充姓名。一次性服务和无名群众可留在正文，损失、受伤、情报和事件照常记录，不为保存剧情强制建NPC。人物后来获得姓名和持续关系才建档，不猜合先前不同路人。先检索稳定ID、identityKey、姓名/别名、初始同伴与正式引用，改名/职业或重要性变化均复用原身份。
+正式NPC只有ordinary/special。仅当Story或正式设定已经明确姓名，且有合理后续接触、持续关系或事件追踪价值时才建档（玩家明确指定添加即有追踪价值，姓名可来自玩家行动）；不能为一个小混混、茶楼服务员、黑衣保镖、黄毛青年或某个路人编造姓名来建档，也不用角色称呼冒充姓名。一次性服务和无名群众可留在正文，损失、受伤、情报和事件照常记录，不为保存剧情强制建NPC。人物后来获得姓名和持续关系才建档，不猜合先前不同路人。先检索稳定ID、identityKey、姓名/别名、初始同伴与正式引用，改名/职业或重要性变化均复用原身份。
 AI判断持续价值，不设次数、好感、职位阈值；新人物可直接ordinary/special，已有ordinary可升级，AI不得降级special。NPC_IMPORTANCE中的playerPreference=ordinary表示玩家取消，禁止AI再升级；special为玩家指定；automatic不代表玩家拒绝。
 升级/补齐用set npc[id].specialProfile={detailedBackground,activeGoals,habits,offscreenTaskIds,relationshipNetwork?}，沿用原人并编译为PromoteNpc；任务ID必须真实归属。profilePending=true是待完善，不是空白经历事实，应在本次正常Variables补齐，不单独请求AI。canRestoreProfile=true时先用set npc[id].specialProfile={}恢复原档案，不重新生成已有内容；待完善时只补缺失资料。香闺秘档继续使用原privateProfile路径及原保护，不混入specialProfile。
-联系人是独立状态。正文登记或玩家明确要求时，用 set npc[id].phoneContact={"status":"known"}；可更新有效人物，含场外和本批已建人物，无需具体联系方式。unknown=未添加，invalid=失效，note可选；开局同伴默认已添加。场外登记不列入接触者。set npc[id].usualLocations=[{locationId,role:"home"|"work"|"frequent",knownToProtagonist}]，区分常驻与当前位置、世界记录与主角知晓，不虚构地点，不必人人都有。
+联系人是独立状态。按剧情和玩家行动决定。玩家明确要求添加且未登记或已失效时，本阶段应写 set npc[id].phoneContact={"status":"known"}，无需在场、互动、好感、联系方式、正文证据或理由。普通或特殊人物尚未建档时先建后登记，或在建档对象直接填写phoneContact。仅为登记建档的场外人物保持onScene=false，不列入接触者，不视为出场，不改关系。状态正确时不重复写。unknown=未添加，invalid=失效，note可选；开局同伴默认已添加。set npc[id].usualLocations=[{locationId,role:"home"|"work"|"frequent",knownToProtagonist}]，区分常驻与当前位置、世界记录与主角知晓，不虚构地点，不必人人都有。
 已有special可set npc[id].detailedBackground、habits、relationshipNetwork；关系数组条目{name,relationship,description,affinity?,npcId?}，好感单向[-100,100]，按上述尺度看本人对该对象的态度，不照搬对主角的好感，也不推定双向，未知缺省/null；未建档只记姓名不自动建NPC，不猜ID或传播关系。任务另由原正式任务命令处理，不伪造offscreenTaskIds。记忆/总结、基础关系及认知不因身份升级而重置，休眠专属资料不能从其他人物或文本中复造。
 
 
