@@ -158,6 +158,7 @@ function validateWorldOutputChecked(raw: unknown, state: GameState, draft: TurnD
           const npc = command.npc;
           const invalidField = [
             ['addressing',npc.addressing], ['onScene',npc.onScene], ['lastInteractionAt',npc.lastInteractionAt],
+            ['phoneContact',npc.phoneContact],
             ['affinity',npc.affinity !== 0], ['affinityConfirmed',npc.affinityConfirmed],
             ['memories',npc.memories.length], ['knownInformation',npc.knownInformation.length],
             ['longTermMemories',npc.kind === 'special' && npc.longTermMemories?.length],

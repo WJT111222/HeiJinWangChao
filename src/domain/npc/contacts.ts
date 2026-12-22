@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { TextSchema } from '../common';
 import { isInitialCompanion } from './initialCompanions';
 import { currentStanding } from '../harem/schema';
 import type { GameState } from '../state';
@@ -13,6 +15,7 @@ export const phoneContactLabels = {
 } as const;
 
 export const phoneContactPath = 'npc[id].phoneContact';
+export const RegisterContactInputSchema = z.strictObject({ reason: TextSchema.optional() });
 
 export function isPhoneContactCommand(command: DomainCommand) {
   return command.type === 'RegisterContact' ||
@@ -20,9 +23,24 @@ export function isPhoneContactCommand(command: DomainCommand) {
       Object.keys(command.changes).length === 1 && !command.affinityChange && !command.activeGoals);
 }
 
+export function isRegisteredPhoneContact(contact: GameState['npc'][string]['phoneContact']) {
+  return contact?.status === 'known' || contact?.status === 'invalid';
+}
+
+export function phoneRegistrations(commands: readonly DomainCommand[]) {
+  const registered = new Set<string>();
+  for (const command of commands) {
+    if (command.type === 'CreateNpc' && isRegisteredPhoneContact(command.npc.phoneContact)) registered.add(command.npc.id);
+    if (command.type === 'RegisterContact' ||
+        command.type === 'UpdateNpc' && isPhoneContactCommand(command) && isRegisteredPhoneContact(command.changes.phoneContact))
+      registered.add(command.npcId);
+  }
+  return registered;
+}
+
 export function setNpcPhoneContact(state: GameState, person: GameState['npc'][string], contact: NonNullable<GameState['npc'][string]['phoneContact']>) {
   person.phoneContact = contact;
-  if (contact.status === 'unknown') {
+  if (!isRegisteredPhoneContact(contact)) {
     state.contactNpcIds = state.contactNpcIds.filter(id => id !== person.id);
   } else if (!state.contactNpcIds.includes(person.id)) {
     state.contactNpcIds.push(person.id);
@@ -31,7 +49,7 @@ export function setNpcPhoneContact(state: GameState, person: GameState['npc'][st
 
 export function hasPhoneContact(state: Pick<GameState, 'npc'>, id: string) {
   const person = state.npc[id];
-  return (person?.phoneContact?.status === 'known' || person?.phoneContact?.status === 'invalid')
+  return isRegisteredPhoneContact(person?.phoneContact)
     && !isProtagonistOnly(person);
 }
 

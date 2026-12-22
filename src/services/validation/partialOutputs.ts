@@ -8,6 +8,8 @@ import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, projectStoredEntities, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
 import { currentSceneZone, locationZone, normalizeClockInput, readClockInput } from '../../domain/travelTime';
+import { isRegisteredPhoneContact, RegisterContactInputSchema } from '../../domain/npc/contacts';
+import { PhoneContactSchema } from '../../domain/npc/schema';
 import { IdSchema } from '../../domain/common';
 import { hasExplicitMoney } from '../../domain/economy/commandContract';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
@@ -399,6 +401,33 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const counts = new Map<string, number>();
   for (const { id } of creations.values()) counts.set(id, (counts.get(id) ?? 0) + 1);
   const declarations = new Set(contacts.filter(id => newContacts.has(id) && counts.get(id) === 1));
+  if (entityStage && state.playMode?.kind !== 'adventure') {
+    const needsRegistration = new Map<string, number>();
+    for (const [unit, target] of creations) {
+      const value = unit.input.ast?.value;
+      if (target.root === 'npc' && newContacts.has(target.id) && counts.get(target.id) === 1 && !declarations.has(target.id)
+          && value && typeof value === 'object' && !Array.isArray(value) && value.onScene === false
+          && !isRegisteredPhoneContact(PhoneContactSchema.safeParse(value.phoneContact).data))
+        needsRegistration.set(target.id, unit.position.commandIndex);
+    }
+    // When a new offscreen NPC requires registration, try its creation with
+    // the first valid separate registration. Other writes remain independent.
+    for (const unit of units) {
+      const ast = unit.input.ast;
+      if (ast?.operation !== 'set') continue;
+      const [root, target, field, ...extra] = variablePath(unit.input);
+      if (!root || !('name' in root) || root.name !== 'npc' || target?.kind !== 'id' || field?.kind !== 'field' || extra.length) continue;
+      const creator = needsRegistration.get(target.id);
+      if (creator === undefined || creator >= unit.position.commandIndex) continue;
+      const registers = field.name === 'phoneContact'
+        ? isRegisteredPhoneContact(PhoneContactSchema.safeParse(ast.value).data)
+        : field.name === 'contact' && RegisterContactInputSchema.safeParse(ast.value).success;
+      if (registers) {
+        unit.atomicRefs = [...(unit.atomicRefs ?? []), target.id];
+        needsRegistration.delete(target.id);
+      }
+    }
+  }
   if (phase === 'scene' && draft.entities) {
     const isolated = rejectedEntityIds(draft.entities.result);
     for (const unit of units) {

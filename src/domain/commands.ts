@@ -3,7 +3,7 @@ import { worldCalendarClock } from './localTime';
 import { keepRecordedTimes } from './events/recordedTimes';
 import { appendHistory } from './history/recording';
 import { isInitialCompanion } from './npc/initialCompanions';
-import { setNpcPhoneContact } from './npc/contacts';
+import { RegisterContactInputSchema, setNpcPhoneContact } from './npc/contacts';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
@@ -94,7 +94,7 @@ export const DomainCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...base, type: z.literal('LikeMoment'), ...MomentLikeInput.shape }),
   z.strictObject({ ...base, type: z.literal('CommentMoment'), ...MomentCommentInput.shape }),
   z.strictObject({ ...base, type: z.literal('SchedulePhoneMessage'), ...ScheduledPhoneInput.shape }),
-  z.strictObject({ ...base, type: z.literal('RegisterContact'), npcId: IdSchema, reason: TextSchema }),
+  z.strictObject({ ...base, type: z.literal('RegisterContact'), npcId: IdSchema, ...RegisterContactInputSchema.shape }),
   // Parse historical drafts/receipts, but never authorize a fresh deletion.
   ...variableCommandSchemas,
   ...systemCommandSchemas,
@@ -442,6 +442,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
         || (isInitialCompanion(s, npc.id) && npc.name === c.npc.name)),
         'AMBIGUOUS_NPC', '别名或初始同伴身份重叠，需先确认已有稳定 ID');
       s.npc[npc.id] = npc;
+      if (npc.phoneContact) setNpcPhoneContact(s, npc, npc.phoneContact);
       break;
     }
     case 'RecordPhoneMessage': recordPhone(s, c.npcId, c, turnId, pendingSceneClock); break;
@@ -454,8 +455,7 @@ function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedRecei
       const person = s.npc[c.npcId];
       requireData(Object.hasOwn(s.npc, c.npcId) && person, 'NOT_FOUND', '联系人不存在');
       requireData(!isProtagonistOnly(person), 'PHONE_TARGET', '仅主角可见的人物不会登记为联系人');
-      const status = person.phoneContact?.status === 'invalid' ? 'invalid' : 'known';
-      setNpcPhoneContact(s, person, { ...person.phoneContact, status });
+      setNpcPhoneContact(s, person, { ...person.phoneContact, status: 'known' });
       break;
     }
     case 'SetEquipment': s.protagonist.currentWear = c.equipment; break;

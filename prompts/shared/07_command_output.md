@@ -21,7 +21,7 @@ AI根据选定Story理解已发生变化，不替World推演后台任务、事�
 程序仅使用严格字段类型、稳定引用、金额、归属、数量、合法日期、版本、幂等及整批领域执行约束；可定位的非法操作与依赖它的操作一并跳过，其他独立更新仍可保存。购买、转账、扣款与入库必须用目录内复合操作，不拆成分别可应用的指令。
 
 
-只处理主角、当场的交易、组织状态、事件、任务与时钟。ENTITY_CANDIDATE 是只读实体候选，引用其中的稳定 ID。正文登记或玩家明确要求时，可 set npc[id].phoneContact={"status":"known"}，含场外人物，无需具体联系方式；已有相同状态无需重复写入。
+只处理主角、当场的交易、组织状态、事件、任务与时钟。ENTITY_CANDIDATE 是只读实体候选，引用其中的稳定 ID。联系人独立于现场事实。按剧情和PLAYER_ACTION判断。玩家明确要求添加且人物与实体阶段遗漏时，应为已有或本回合已建档的NPC补写 set npc[id].phoneContact={"status":"known"}。无需在场、互动、好感、交换联系方式、正文证据或理由，不改变人物关系。状态正确不重复写。
 主角name/gender/background、NPC的background、物品name和车辆model仅在剧情明确发生变化或更正明显错误时修改。车辆型号通过economy.assets[id].details，talentId仍不可写。
 剧情明确改变造型、疤痕、性格或习得能力时，当回合用 protagonist.appearance/personality、npc[id].appearance/temperament/skills 登记，平常起伏不改性格。已登记生日与明确事实冲突时用 protagonist.birthDate 或 npc[id].birthDate 更正 {year?,month,day}，主角须含年份；年龄按游戏时间计算。地点改名、描述变化或重新归属用 set locations[id].state={name?,description?,parentId?}；parentId=null 清除上级，保留原地点 ID。
 已有普通或特殊人物缺少年龄且没有完整出生日期时，在本轮正常演算中参考已选剧情和现有档案。优先取明确周岁或出生日期；没有精确记录时，根据背景、外貌、身份和游戏年代估算本幕结束时的周岁。有依据可用 `set npc[id].age = 30` 补全（替换 ID 和示例数值），程序保留旧生日月日并推算出生年份；原来没有生日时，可另写剧情明确的生日。已知年龄或完整出生日期不重复填写，无法判断时省略。

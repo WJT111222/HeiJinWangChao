@@ -7,10 +7,12 @@ import { expect, test } from './helpers/test';
 
 const saveId = 'phone-fixture';
 const endpoint = 'https://contact-registration.mock.invalid';
-const action = '把唐悦、住在外地的陈遥和顾医生添加为联系人。';
-const narrative = '唐悦下午来取资料。她离开后，你回到书桌旁，将唐悦、陈遥和顾医生添加为联系人。';
+const action = '把唐悦、沈老师、好久没有联络的陈遥、顾医生和小周添加为联系人，并重新添加楚岚。';
+const narrative = '你在书桌旁整理旧资料。窗外的江面静下来，远处还能听见晚归的船声。';
 const stages = ['story', 'entities', 'variables', 'world'];
-const { id: newId, ...newPerson } = { ...npc('new-contact'), name: '唐悦' };
+const { id: newId, ...newPerson } = { ...npc('new-contact'), name: '唐悦', onScene: false };
+const { id: specialId, ...specialPerson } = { ...npc('new-special'), kind: 'special', name: '沈老师', onScene: false,
+  detailedBackground: '美术教师', activeGoals: [], habits: [], longTermMemories: [], offscreenTaskIds: [], phoneContact: { status: 'known' } };
 const updates = (...lines: string[]) => variableTextEnvelope('<命令>\n' + lines.join('\n') + '\n</命令>');
 const addContact = (id: string) => `set npc[${id}].phoneContact = {"status":"known"}`;
 
@@ -26,7 +28,11 @@ async function seed(page: Page, appearance: 'day' | 'night') {
       { phoneGame } = await import(fixture), { npc } = await import(people), { recordPhone } = await import(phone),
       { createTurnDraft } = await import(drafts);
     const state = phoneGame(), settings = defaultSettings();
-    state.npc.remote = { ...npc('remote'), name: '陈遥', onScene: false, phoneContact: { status: 'unknown' } };
+    state.npc.remote = { ...npc('remote'), name: '陈遥', onScene: false,
+      lastInteractionAt: '2025-03-01T10:00:00+08:00', phoneContact: { status: 'unknown' } };
+    state.npc.recover = { ...npc('recover'), name: '楚岚', onScene: false, phoneContact: { status: 'invalid', note: '旧联系方式失效' } };
+    state.contactNpcIds.push('recover');
+    state.npc.nearby = { ...npc('nearby'), name: '小周' };
     state.npc.doctor = { ...npc('doctor'), kind: 'special', name: '顾医生', onScene: false,
       detailedBackground: '值班医师', activeGoals: [], habits: [], longTermMemories: [], offscreenTaskIds: [] };
     recordPhone(state, 'colleague', { messageId: 'existing-message', sender: 'npc', medium: 'text', text: '上次的资料已送到。' }, 'evening', false);
@@ -54,21 +60,36 @@ async function seed(page: Page, appearance: 'day' | 'night') {
   await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
 }
 
-async function mock(page: Page) {
+async function mock(page: Page, passive = false) {
   const calls: string[] = [];
   const output: Record<string, string> = {
-    story: `<正文>${narrative}</正文>\n<短期记忆>唐悦取走资料。主角登记三位联系人。</短期记忆>\n<变量规划>[]</变量规划>`,
-    entities: '<接触者>["new-contact"]</接触者>' + updates(
-      `set npc[${newId}] = ${JSON.stringify(newPerson)}`, addContact(newId), addContact('remote'), addContact('missing'),
+    story: `<正文>${narrative}</正文>\n<短期记忆>主角在书桌旁整理资料。</短期记忆>\n<变量规划>[]</变量规划>`,
+    entities: '<接触者>[]</接触者>' + updates(...(passive ? [] : [
+      `set npc[${newId}] = ${JSON.stringify(newPerson)}`, addContact(newId),
+      `set npc[${specialId}] = ${JSON.stringify(specialPerson)}`,
+      addContact('nearby'), addContact('remote'), addContact('missing'),
+      'set npc[remote].locationId = null',
+    ])),
+    variables: passive ? updates('set worldClock = "2026-10-18T22:00:00+08:00"') : updates(
+      addContact('doctor'), addContact('remote'), 'set npc[recover].contact = {}',
+      'set npc[doctor].locationId = null', 'set protagonist.emotionText = "轻松"',
+      'set worldClock = "2026-10-18T21:50:00+08:00"',
     ),
-    variables: updates(addContact('doctor'), addContact('remote'), 'set worldClock = "2026-10-18T21:50:00+08:00"'),
     world: JSON.stringify({ worldCommands: [], taskCommands: [], eventCommands: [], visibleHooks: [], unresolved: [] }),
     phone: JSON.stringify({ npcId: 'remote', status: 'replied', text: '我已经看到你的留言。' }),
   };
   await page.route(endpoint + '/**', async route => {
     if (await replyToModelProbe(route)) return;
-    const { model, stream } = route.request().postDataJSON();
+    const { model, stream, messages } = route.request().postDataJSON();
     calls.push(model);
+    const wire = JSON.stringify(messages);
+    if (!passive && ['story', 'entities', 'variables'].includes(model)) expect(wire).toContain(action);
+    if (model === 'story') expect(wire).toContain('无需安排见面、互动或交换联系方式');
+    if (model === 'entities') {
+      expect(wire).toContain('玩家明确要求添加且未登记或已失效时，本阶段应写');
+      expect(wire).toContain('场外人物保持onScene=false，不列入接触者，不视为出场');
+    }
+    if (model === 'variables') expect(wire).toContain('玩家明确要求且人物与实体阶段遗漏时，应按PLAYER_ACTION补登已建档人物');
     const content = output[model];
     if (!content) throw Error('未预期的模型请求 ' + model);
     if (stream) await route.fulfill({ contentType: 'text/event-stream', body:
@@ -118,11 +139,18 @@ async function play(page: Page, original: Awaited<ReturnType<typeof saved>>) {
   await expect(page.getByText(narrative, { exact: true })).toBeVisible();
   const state = await saved(page);
   expect(state.journal).toHaveLength(2);
-  expect(state.npc[newId]).toMatchObject({ name: '唐悦', phoneContact: { status: 'known' } });
+  for (const [id, name, kind] of [[newId, '唐悦', 'ordinary'], [specialId, '沈老师', 'special']] as const) {
+    expect(state.npc[id]).toMatchObject({ name, kind, onScene: false, phoneContact: { status: 'known' } });
+    expect(state.npc[id]).not.toHaveProperty('appearedInStory');
+  }
   expect(state.npc.remote).toEqual({ ...original.npc.remote, phoneContact: { status: 'known' } });
   expect(state.npc.doctor).toEqual({ ...original.npc.doctor, phoneContact: { status: 'known' } });
+  expect(state.npc.nearby).toEqual({ ...original.npc.nearby, phoneContact: { status: 'known' } });
+  expect(state.npc.recover).toEqual({ ...original.npc.recover, phoneContact: { status: 'known', note: '旧联系方式失效' } });
   expect(state.npc).not.toHaveProperty('missing');
-  expect(state.contactNpcIds).toEqual([...original.contactNpcIds, newId, 'remote', 'doctor']);
+  expect(state.protagonist.emotionText).toBe('轻松');
+  expect(state.worldClock).toBe('2026-10-18T21:50:00+08:00');
+  expect(state.contactNpcIds).toEqual([...original.contactNpcIds, newId, specialId, 'nearby', 'remote', 'doctor']);
   expect(state.phone.threads).toEqual(original.phone.threads);
   return state;
 }
@@ -138,7 +166,7 @@ test('新建及场外人物的联系人实际结算、刷新、通讯录和私�
   await expect(row(await contacts(page), '陈遥')).toContainText('已添加联系人');
   await page.reload();
   const phone = await contacts(page);
-  for (const name of ['唐悦', '陈遥', '顾医生'])
+  for (const name of ['唐悦', '沈老师', '陈遥', '顾医生', '小周', '楚岚'])
     await expect(row(phone, name)).toContainText('已添加联系人');
   await expect(row(phone, '顾远')).toContainText('联系方式失效');
   await expect(row(phone, '许舟')).toContainText('上次的资料已送到。');
@@ -176,6 +204,17 @@ test('撤回及重新生成联系人回合，备份导入保留状态及原消�
   expect(restored.npc).toEqual(regenerated.npc);
   expect(restored.contactNpcIds).toEqual(regenerated.contactNpcIds);
   expect(restored.phone.threads).toEqual(original.phone.threads);
+
+  await page.unroute(endpoint + '/**');
+  const next = await mock(page, true);
+  await page.getByLabel('你的行动', { exact: true }).fill('继续在书桌旁整理资料。');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await waitForCommittedTurn(page, 3);
+  const later = await saved(page);
+  expect(later.npc).toEqual(regenerated.npc);
+  expect(later.contactNpcIds).toEqual(regenerated.contactNpcIds);
+  expect(later.phone.threads).toEqual(original.phone.threads);
+  expect(next).toEqual(stages);
 });
 
 test('变量管理通过原有修订界面写入联系人状态', async ({ page }) => {

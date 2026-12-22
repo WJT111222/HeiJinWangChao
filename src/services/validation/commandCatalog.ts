@@ -100,6 +100,7 @@ export function inlineCommandCatalog(stage: CatalogStage, historical = true, rel
             delete properties.addressing;
             delete properties.affinityConfirmed;
             delete properties.lastInteractionAt;
+            delete properties.phoneContact;
             properties.onScene = { type: 'boolean', const: false };
             properties.affinity = { type: 'number', const: 0 };
             for (const field of ['memories', 'knownInformation']) {

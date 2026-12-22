@@ -24,7 +24,9 @@ describe('只读手机', () => {
       const content = request.messages.map(message => message.content).join('\n');
       expect(content).toContain('set npc[id].phoneContact={"status":"known"}');
       expect(content).toContain('玩家明确要求');
-      expect(content).toContain('无需具体联系方式');
+      expect(content).toContain(stage === 'entities'
+        ? '无需在场、互动、好感、联系方式、正文证据或理由'
+        : '无需在场、互动、好感、交换联系方式、正文证据或理由');
     }
   });
   it('公开亲子、现役家庭与公开势力分组；号码缺失、未知、失效和暗中成员分别处理', () => {

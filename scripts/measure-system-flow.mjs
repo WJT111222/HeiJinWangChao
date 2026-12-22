@@ -16,12 +16,12 @@ const content = messages => messages.map(m => m.content).join('\n');
 // Message order, roles and body bytes remain pinned in the former wire layout.
 // The saved-state version is part of the prompt fixture; all eight hashes pin that payload.
 const baselineHashes = {
-  "opening/story": "905dc8717ba76c8cdc8d9130a699bf480af679ff3a15c63e9176e6f25651ffe8",
-  "regular/story": "464ea8ebbc3309a72670ffe23b899f72eebfc81e11fe8f6c147124f4c5e62fa2",
-  "opening/entities": "9d4772c9cb5056b3b83e2e13fdd008b100c54ea64d2187aaaff2508a057a0f1a",
-  "regular/entities": "520c6f5156d806e687352756b20898feba4a936e7a3ef85ea1621aa311601db0",
-  "opening/variables": "2e6f5cc2a401ead8c888e0021e4c949af181f4ab4b43e21cc17db75a8fc66745",
-  "regular/variables": "0ed62bc05f54df95d7079894054b00e1e071f0a93e6ca85efc43c2373631ba2a",
+  "opening/story": "defdeb2c2dc47a2305d62c145df313f86e98e902a8edb2ce9b4d3a956d35a125",
+  "regular/story": "2205fde3cc97b08909e15b6c6fb3204c4082ef0d5590868d3ba21e34dce068e2",
+  "opening/entities": "7b5b1b2f187197ef2679500ea21254d8b92a452bbbe82fd4f01bb29edebb91c1",
+  "regular/entities": "8a291b3a43ce2f856954d604d7a9aa58ba3960b07690fdd3ffe88a5bcc0adbc5",
+  "opening/variables": "b187db5804a2bc6936aafecf2d494addbd01726f8135ee3f383396acb952392d",
+  "regular/variables": "e3f5281a2cb854519c820ed1f7b953f34e566993c3709f3bc55be4e77331117c",
   "opening/world": "ab68527355c87f17e628a37e4df3d0a42a2f8b0bd66f3024965aa360e714fc5a",
   "regular/world": "9574f46bdba93814f4657bf6da14260fe15ed750714263a792d275589bdd75eb"
 };
