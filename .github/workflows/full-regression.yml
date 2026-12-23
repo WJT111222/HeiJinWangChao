@@ -1,0 +1,452 @@
+# 全量与发布验收（第三级：每日定时 main 回归、正式发版前完整验收、大型功能集成及任意历史/候选提交手动全量测试）
+# 完整保留八分片浏览器回归、三轮重复稳定性与连续回合、生产构建历史数据库五轮升级、全量 iPhone WebKit 及国际创角五轮矩阵。
+# CI 基础设施检出在工作区根目录（.），被测游戏代码隔离检出在 target-repo/，支持验收早于 PR #464 的历史提交。
+name: 全量与发布验收
+
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 验收模式（release 正式发版严格阻断[默认]；diagnostic 手动非阻断诊断；daily 日常回归）
+        required: false
+        type: choice
+        options: [release, diagnostic, daily]
+        default: release
+      commit:
+        description: 指定验收的完整 40 位提交 SHA（留空验收所选分支最新提交；支持早于 PR #464 的历史提交）
+        required: false
+        type: string
+        default: ''
+      include_globalization:
+        description: 同时执行国际创角双端连续五轮与七套文学预设五协议出站矩阵
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-regression-${{ inputs.commit || github.ref }}-${{ github.event_name }}-${{ inputs.profile || 'default' }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: 校验目标版本与生成第三级隔离验收清单
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      target_sha: ${{ steps.inspect.outputs.target_sha }}
+      infra_sha: ${{ steps.inspect.outputs.infra_sha }}
+      profile: ${{ steps.inspect.outputs.profile }}
+      has_prompts_check: ${{ steps.inspect.outputs.has_prompts_check }}
+      run_international_5x: ${{ steps.inspect.outputs.run_international_5x }}
+      webkit_matrix: ${{ steps.inspect.outputs.webkit_matrix }}
+      expected_jobs: ${{ steps.inspect.outputs.expected_jobs }}
+      compatibility_note: ${{ steps.inspect.outputs.compatibility_note }}
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: 校验输入参数与验收模式
+        id: validate
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_INFRA_SHA: ${{ github.sha }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+        run: node scripts/ci-prepare-tier3.mjs --mode validate-inputs
+
+      - name: 隔离检出被测游戏代码提交至 target-repo
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.validate.outputs.checkout_ref }}
+          path: target-repo
+
+      - name: 核验历史兼容范围并生成第三级任务矩阵
+        id: inspect
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_INFRA_SHA: ${{ github.sha }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          INCLUDE_GLOBAL: ${{ inputs.include_globalization }}
+        run: node scripts/ci-prepare-tier3.mjs --mode prepare --target-dir target-repo
+
+  full-check:
+    name: 全量工程检查、提示词基线与构建
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+          # 历史兼容测试仅在需要时按固定 SHA 补取基准提交。
+          fetch-depth: 1
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: none
+          working-directory: target-repo
+
+      - name: 运行 npm run check 与 prompts:check
+        working-directory: target-repo
+        env:
+          HAS_PROMPTS_CHECK: ${{ needs.prepare.outputs.has_prompts_check }}
+        run: |
+          set -euo pipefail
+          npm run check
+          if [ "$HAS_PROMPTS_CHECK" = "true" ]; then
+            npm run prompts:check
+          fi
+
+  e2e-shards:
+    name: 端到端测试 第 ${{ matrix.shard }}/8 组
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+          working-directory: target-repo
+
+      - name: npm run test:e2e（第 ${{ matrix.shard }}/8 组）
+        id: e2e
+        working-directory: target-repo
+        continue-on-error: ${{ needs.prepare.outputs.profile != 'release' }}
+        run: |
+          set -o pipefail
+          npm run test:e2e -- --shard=${{ matrix.shard }}/8 2>&1 | tee e2e-output.txt
+
+      - name: 生成结构化分片结果并按验收模式核验
+        id: shard-report
+        if: always()
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+          CI_INFRA_SHA: ${{ needs.prepare.outputs.infra_sha }}
+          INPUT_PROFILE: ${{ needs.prepare.outputs.profile }}
+          SHARD: ${{ matrix.shard }}
+          OUTCOME: ${{ steps.e2e.outcome }}
+        run: |
+          node "$GITHUB_WORKSPACE/scripts/ci-prepare-tier3.mjs" \
+            --mode shard-report \
+            --shard "$SHARD" \
+            --outcome "$OUTCOME" \
+            --profile "$INPUT_PROFILE" \
+            --e2e-log target-repo/e2e-output.txt \
+            --report-json "shard-reports/shard-result-${SHARD}.json"
+
+      - name: 上传本分片结构化判定文件
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tier3-shard-result-${{ matrix.shard }}
+          path: shard-reports/shard-result-${{ matrix.shard }}.json
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: 打印失败时的页面快照
+        if: always() && steps.e2e.outcome == 'failure'
+        working-directory: target-repo
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | head -60 | while read -r file; do
+            echo "::group::$(dirname "$file" | sed 's#^test-results/##')"
+            head -c 6000 "$file"; echo
+            echo "::endgroup::"
+          done
+
+      - name: 失败时上传测试记录与截图
+        if: always() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-results-${{ matrix.shard }}
+          path: |
+            target-repo/test-results/
+            target-repo/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  repeat-stability:
+    name: 三轮重复稳定性（${{ matrix.suite }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: 存档恢复与并发
+            specs: e2e/save-list-read-recovery.spec.ts e2e/unreadable-saves.spec.ts e2e/v10-save-reset.spec.ts e2e/save-backup-upgrade.spec.ts e2e/backup-ui.spec.ts e2e/history-saves.spec.ts
+            grep: ''
+          - suite: 记忆调度与跨标签
+            specs: e2e/memory-summary-safety.spec.ts e2e/memory-settings-scheduling.spec.ts
+            grep: ''
+          - suite: 连续十回合与事务并发
+            specs: e2e/continuous-turns.spec.ts
+            grep: '连续正式游玩十回合|提交事务中途失败|快速双击与另一标签'
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+          working-directory: target-repo
+
+      - name: 连续三轮双端稳定性验收
+        working-directory: target-repo
+        env:
+          SPECS: ${{ matrix.specs }}
+          GREP: ${{ matrix.grep }}
+        run: |
+          set -euo pipefail
+          read -r -a raw_specs <<< "$SPECS"
+          specs=()
+          for sp in "${raw_specs[@]}"; do
+            if [ -f "$sp" ]; then specs+=("$sp"); fi
+          done
+          if [ "${#specs[@]}" -eq 0 ]; then
+            echo "::error::目标版本中未找到本组稳定性测试文件：$SPECS"
+            exit 1
+          fi
+          extra=()
+          if [ -n "$GREP" ]; then extra+=(--workers=1 --grep "$GREP"); fi
+          for round in 1 2 3; do
+            echo "::group::Round $round"
+            npx playwright test "${specs[@]}" "${extra[@]}" --retries=0 --forbid-only --output="test-results/round-$round"
+            echo "::endgroup::"
+          done
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: repeat-stability-${{ strategy.job-index }}-failures
+          path: target-repo/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  storage-upgrade-5x:
+    name: 生产构建历史数据库升级五轮（${{ matrix.browser }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: ${{ matrix.browser }}
+          working-directory: target-repo
+
+      - name: 生产构建
+        working-directory: target-repo
+        run: npm run build
+
+      - name: 历史数据库全版本升级验收
+        working-directory: target-repo
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
+
+      - name: 五轮验证首次访问与历史升级
+        working-directory: target-repo
+        run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: storage-upgrade-5x-${{ matrix.browser }}-failures
+          path: target-repo/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  webkit-full:
+    name: 全量 iPhone WebKit 验收（${{ matrix.name }}）
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.webkit_matrix) }}
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: webkit
+          working-directory: target-repo
+
+      - name: 执行 WebKit 配置全量验收
+        working-directory: target-repo
+        env:
+          GLOBAL_UI_SHOTS: artifacts/international-webkit
+        run: npx playwright test -c ${{ matrix.config }} --workers=1 --retries=0 --forbid-only
+
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.config == 'playwright.international.config.ts'
+        with:
+          name: tier3-international-webkit
+          path: target-repo/artifacts/international-webkit
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: tier3-webkit-${{ strategy.job-index }}-failures
+          path: target-repo/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  international-5x:
+    name: 国际创角五轮与七套预设出站矩阵（${{ matrix.project }}）
+    needs: prepare
+    if: needs.prepare.outputs.run_international_5x == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+    steps:
+      - name: 检出当前 CI 基础设施版本
+        uses: actions/checkout@v5
+
+      - name: 隔离检出被测游戏代码版本
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          path: target-repo
+
+      - uses: ./.github/actions/setup-ci
+        with:
+          browser: chromium
+          working-directory: target-repo
+
+      - name: 真实选城、手填、开局包与跨境旅行连续五轮
+        working-directory: target-repo
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/five.json
+          GLOBAL_UI_SHOTS: artifacts/images
+        run: |
+          npx playwright test e2e/international-selector.spec.ts e2e/international-journey.spec.ts e2e/opening-packs.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --repeat-each=5 --forbid-only \
+            --grep '@core|跨地区同名|冒险模式取消换城|手填同名地点|国际手填开局包' --reporter=list,json --output=artifacts/five
+
+      - name: 七套文学预设与五种协议出站矩阵
+        if: success() || failure()
+        working-directory: target-repo
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: artifacts/literary.json
+        run: |
+          npx playwright test e2e/global-worldbook-literary.spec.ts \
+            --project=${{ matrix.project }} --workers=1 --retries=0 --forbid-only --reporter=list,json --output=artifacts/literary
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: international-${{ matrix.project }}
+          path: target-repo/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  full-gate:
+    name: 第三级全量验收汇总
+    if: always()
+    needs:
+      - prepare
+      - full-check
+      - e2e-shards
+      - repeat-stability
+      - storage-upgrade-5x
+      - webkit-full
+      - international-5x
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 检出当前 CI 基础设施版本（不依赖目标历史提交包含汇总脚本）
+        uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: 下载八分片结构化判定结果
+        uses: actions/download-artifact@v6
+        continue-on-error: true
+        with:
+          pattern: tier3-shard-result-*
+          path: downloaded-shard-reports
+          merge-multiple: true
+
+      - name: 汇总第三级全量与发布验收状态
+        env:
+          CI_GATE_MODE: tier3
+          CI_GATE_TITLE: 第三级全量与发布验收汇总
+          CI_TIER3_PROFILE: ${{ needs.prepare.outputs.profile || inputs.profile || 'release' }}
+          CI_TARGET_SHA: ${{ needs.prepare.outputs.target_sha || inputs.commit }}
+          CI_INFRA_SHA: ${{ needs.prepare.outputs.infra_sha || github.sha }}
+          CI_COMPAT_NOTE: ${{ needs.prepare.outputs.compatibility_note }}
+          CI_INCLUDE_GLOBALIZATION: ${{ needs.prepare.outputs.run_international_5x || inputs.include_globalization }}
+          CI_SHARD_REPORTS_DIR: downloaded-shard-reports
+          CI_PLAN_RESULT: ${{ needs.prepare.result }}
+          CI_EXPECTED_JOBS: ${{ needs.prepare.outputs.expected_jobs }}
+          CI_JOB_RESULTS: >-
+            {
+              "full-check": "${{ needs.full-check.result }}",
+              "e2e-shards": "${{ needs.e2e-shards.result }}",
+              "repeat-stability": "${{ needs.repeat-stability.result }}",
+              "storage-upgrade-5x": "${{ needs.storage-upgrade-5x.result }}",
+              "webkit-full": "${{ needs.webkit-full.result }}",
+              "international-5x": "${{ needs.international-5x.result }}"
+            }
+        run: node scripts/ci-gate.mjs

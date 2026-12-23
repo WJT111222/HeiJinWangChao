@@ -1,0 +1,71 @@
+name: Setup Node & Playwright Environment
+description: 安装 Node 24、npm 依赖，并通过双层缓存、进程组超时清理、apt 锁核验、镜像容灾及无头启动自检安装 Playwright 浏览器。
+
+inputs:
+  browser:
+    description: 需要安装的 Playwright 浏览器（none / chromium / webkit）
+    required: false
+    default: none
+  working-directory:
+    description: 被测游戏代码所在工作目录（第三级历史提交隔离验收时可指定独立目录）
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: 配置 Node.js 24
+      uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+    - name: 安装项目依赖
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci
+
+    - name: 读取目标工作区 Playwright 与系统版本
+      if: inputs.browser != 'none'
+      id: pw-meta
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        ver=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+        codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-ubuntu}")
+        echo "version=${ver}" >> "$GITHUB_OUTPUT"
+        echo "codename=${codename}" >> "$GITHUB_OUTPUT"
+
+    - name: 缓存 Playwright 浏览器二进制
+      if: inputs.browser != 'none'
+      id: pw-bin-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: pw-bin-${{ runner.os }}-${{ inputs.browser }}-${{ steps.pw-meta.outputs.version }}
+
+    - name: 缓存 Playwright 系统依赖包 (.deb)
+      if: inputs.browser != 'none'
+      id: pw-apt-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/playwright-apt-${{ inputs.browser }}
+        key: pw-apt-${{ runner.os }}-${{ steps.pw-meta.outputs.codename }}-${{ inputs.browser }}-${{ steps.pw-meta.outputs.version }}
+
+    - name: 安装浏览器与系统依赖并执行真实无头启动验证
+      if: inputs.browser != 'none'
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+        TARGET_DIR: ${{ inputs.working-directory }}
+        APT_CACHE_HIT: ${{ steps.pw-apt-cache.outputs.cache-hit }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        INFRA_SCRIPT="$(cd "$ACTION_DIR/../../.." && pwd)/scripts/ci-install-browser.mjs"
+        node "$INFRA_SCRIPT" \
+          --browser "$BROWSER" \
+          --cwd "$TARGET_DIR" \
+          --apt-cache-hit "${APT_CACHE_HIT:-false}"
