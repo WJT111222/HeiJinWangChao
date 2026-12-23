@@ -8,7 +8,7 @@ import { settingsActions } from './actions/settings';
 import { variableActions } from './actions/variables';
 import { workflowActions } from './actions/workflow';
 import { writingActions } from './actions/writing';
-import { delegation, type Prerequisite } from './delegation';
+import { delegation, type NpcCreation, type Prerequisite } from './delegation';
 import { moneyMinor, moneyCurrencyId } from './moneyScope';
 import { protectData } from './privacy';
 import { StaleRead, type ReadGame } from './readContext';
@@ -72,6 +72,7 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
   const grant = delegation(ctx.question);
   const ledger = new Map<string, ToolOutput>();
   const committed = new Set<string>();
+  const createdNpc: NpcCreation[] = [];
   let queue = Promise.resolve();
   let generation = ctx.scope && grant.allows('workflow_resume') ? workflowBasis(ctx) : undefined;
   const verified = new Map<Prerequisite, Record<string, unknown>>();
@@ -87,8 +88,8 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
       const prior = ledger.get(key);
       if (prior) return replay(prior);
       const settings = ctx.settings();
-      const denial = name === 'variables_edit' ? grant.variableDenial(args, basis)
-        : grant.permits(name, args, settings, basis) ? undefined : '';
+      const variableBatch = name === 'variables_edit' ? grant.variableBatch(args, basis, createdNpc) : undefined;
+      const denial = variableBatch ? variableBatch.denial : grant.permits(name, args, settings, basis) ? undefined : '';
       if (denial !== undefined) return project(operation(name, 'failed', [],
         '操作目标超出本次委托，未执行。' + denial), ctx.secrets);
       if (name === 'workflow_resume') {
@@ -138,6 +139,10 @@ export function bindActions(ctx: ActionContext, snapshot: Snapshot) {
         if ((status === 'applied' || status === 'unchanged') && unchanged !== undefined && unchanged === workflowBasis(ctx, name))
           generation = workflowBasis(ctx);
       }
+      const status = evidence.operation?.status;
+      // An interrupted write with an unknown outcome cannot authorize spending its quota again.
+      if (variableBatch?.creations && (status === 'applied' || status === 'partial' || status === 'unknown'))
+        createdNpc.push(...variableBatch.creations);
       const safe = project(output, ctx.secrets);
       // Keep uncertain and paid attempts too. A failed precondition before a
       // variable edit can be corrected from new evidence without replaying it.

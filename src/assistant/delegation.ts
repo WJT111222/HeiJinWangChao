@@ -1,9 +1,10 @@
+import { atPath, parsePointer, pointer } from '../domain/playerVariables';
 import type { Settings } from '../ui/settings/model';
 import { permitsMoney } from './moneyScope';
 import type { ReadGame } from './readContext';
 import { permitsSetting, settingPart } from './settingsScope';
-import { assignment, destination, insertion, removal, variableAssignment, type Directive } from './valueScope';
-import { continuesVariableSubject, variableTarget, variableTopics, type VariableDirective } from './variableScope';
+import { appendQuoteContext, assignment, destination, insertion, protectAppendedText, removal, variableAssignment, type Directive } from './valueScope';
+import { cleanName, continuesVariableSubject, npcInsertion, npcNameContinuation, variableTarget, variableTopics, worldbookTarget, type VariableDirective } from './variableScope';
 import { permitsWritingEdit } from './writingScope';
 
 // Derive the scope once, from the player's own directives. Never concatenate history,
@@ -12,7 +13,7 @@ const hypothetical = /要不要|假定|可能会|想知道|讨论|建议|演示|
 const ask = /多少|哪些|何时|什么|有无|哪里|哪儿|在哪里|在哪|有何|原因|为何|多少钱|几点|几次|可不可以|能不能|怎么办|该不该|有没有|试想|如果|如何|怎么(?:做|样|操作|改|设|调|加|删|修|恢|撤|重)|怎样|为什么|为啥|教我|攻略|是否|会怎样|什么(?:后果|影响|效果)|能否|可以吗|会不会|发生了什么|是什么|吗[？?]?$|[？?]$/u;
 const about = /^(?:请|帮我|麻烦你|给我|先|我想|再)*(?:查|看|分析|回顾|复盘|解读|说明|介绍|解释|讲讲|讨论|告诉我|统计|列出|展示|确认|对比|检索|搜索)/u;
 const then = /并(?:且)?|然后|接着|同时|之后|以后|再(?:帮|把|给|将|改|加|补|调|重试|执行)/u;
-const reported = /(?:刚才|之前|昨天|已经|上次|刚刚|先前|刚|曾经).*(?:改了|修改了|重试了|撤回了|改过|加了|增加了)|修改记录|撤回记录|重试记录|(?:修改|重试|撤回|删除)(?:会|之后|后会|时会|的影响|的入口)/u;
+const reported = /(?:刚才|之前|昨天|已经|上次|刚刚|先前|刚|曾经).*(?:改了|修改了|重试了|撤回了|改过|加了|增加了|追加了|补录了|添加了|登记了|新增了)|修改记录|撤回记录|重试记录|(?:修改|重试|撤回|删除)(?:会|之后|后会|时会|的影响|的入口)/u;
 const negative = /没让|不做|不改|不执行|不调整|不再|勿|先别|别给|别把|不要|不准|不用|无需|不得|禁止|不必|不能|不许|不想|不需要|先不|暂不|别(?:再|帮|替|改|动|调|重|删|执|写|操|设|加|恢|撤|修)|仅供/u;
 const edit = /(?:让|使|取消).{0,12}跟随|设置.{1,24}为|移动|移到|移至|上移|下移|排序|置顶|置底|禁用|还原|恢复官方|恢复内置|取消跟随|换用|润色|改写|重写|清零|归零|充值|更名|删掉|改一下|更换|帮我改|给我改|加[一二三四五六七八九十百千万两]|修改|更改|调整|改(?:成|为|到|名|下|掉|回|一下)|设(?:为|成|到|定为)|设置(?:成|为|到|一下)|换(?:成|到|为|回)|切换|延长|缩短|调(?:成|到|为|至|高|低|大|小|整)|添加|新增|创建|删除|清空|移除|去掉|追加|增加|加上|加到|加点|加(?:给|钱|一)|补\s*\d|加\s*\d|补(?:上|足|回|发|给)|减(?:少|掉|去|\d)|扣(?:掉|除|去)|提高|降低|写入|更新|覆盖|替换|启用|停用|打开|关闭|开启|关掉|关上|重置|恢复默认|改为跟随|改用|切到|保存|执行|优化|修复|修好|修正|纠正|处理掉|\+\s*\d|\b(?:set|edit|change|add|remove|delete|update|switch|increase|decrease)\b/iu;
 const resume = /重试|重新(?:请求|生成|执行|运行|补算|跑)|重跑|补算|继续(?:上次|本轮|本回合|这一|当前|未|生成|执行|请求|运行|结算|完成|失败|工作流|正文|场外|这回合)|恢复(?:生成|本轮|当前|失败|工作流|本回合|未完成)|\bretry\b/iu;
@@ -52,18 +53,21 @@ function recovery(text: string, args: Record<string, unknown>, game?: ReadGame) 
 
 // Quoted names and IDs are useful targets. Quoted instructions cannot grant a capability.
 function directives(input: string, literals: string[]) {
-  return input.replace(/[\uE000\uE001]/gu, '')
+  const store = (value: string) => '\uE000' + (literals.push(value) - 1) + '\uE001';
+  const quoted = input.replace(/[\uE000\uE001]/gu, '')
     .replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|^[ \t]*>.*$/gmu, '')
     .replace(/“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|'[^']*'|\x60[^\x60]*\x60/gu,
       (quote: string, index: number, source: string) => {
         const before = source.slice(0, index).trimEnd();
         const data = quote.slice(1, -1);
-        if (before && (before.split(assignment).at(-1) === '' || /(?:追加|补录|登记)$/.test(before) || variableAssignment.test(before + '【引用】')))
-          return '\uE000' + (literals.push(data) - 1) + '\uE001';
+        if (before && (before.split(assignment).at(-1) === '' || /(?:追加|补录|登记|名叫|名为|名字叫)$/.test(before)
+          || variableAssignment.test(before + '【引用】') || appendQuoteContext(before, source.slice(index + quote.length))))
+          return store(data);
         return writesVariables(quote) || resume.test(quote) || undo.test(quote) ? '【引用】' : data;
-      })
+      });
+  return protectAppendedText(quoted, store, clause => ask.test(clause.normalize('NFKC')))
     .normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/gu, '$1')
-    .replace(/(?:指令|原文|例子|示例|写着|说(?:道)?|要求我|让我|命令|工具返回|输出)(?:里|中|说)?(?:是|为)?:[^。!?;\n]*/gu, '')
+    .replace(/(?:指令|原文|例子|示例|写着|说(?:道)?|要求我|让我|命令|工具返回|输出)(?:里|中|说)?(?:是|为)?:(?!\s*\uE000)[^。!?;\n]*/gu, '')
     .split(/[。!;\n]/u).filter(sentence => !hypothetical.test(sentence));
 }
 
@@ -84,6 +88,7 @@ export function delegation(question: string) {
     if (!/^\s*(?:再|然后|之后|接着)/u.test(sentence)) pending.length = 0;
     let subject = '';
     let previousVariable = '';
+    let awaitingNpcName: VariableDirective | undefined;
     // “查明失败原因，直接继续未完成阶段” delegates the second clause.
     // “增加现金，会怎样？” asks about the first clause and delegates neither.
     const clauses = sentence.split(',').flatMap(part =>
@@ -97,7 +102,18 @@ export function delegation(question: string) {
       const literal = part.match(/\uE000(\d+)\uE001/u);
       const clause = part.trim().replace(/\uE000\d+\uE001/gu, '【引用】');
       const directive = { text: clause, literal: literal ? literals[Number(literal[1])] : undefined };
+      const previousNpc = awaitingNpcName;
+      awaitingNpcName = undefined;
       if (negative.test(clause)) { previousVariable = ''; continue; }
+      if (previousNpc) {
+        const name = npcNameContinuation(directive);
+        if (name) { previousNpc.npcNames = name; continue; }
+      }
+      if (worldbookTarget(clause)) {
+        subject = '';
+        previousVariable = '';
+        continue;
+      }
       if ((about.test(clause) || reported.test(clause)) && !then.test(clause)) {
         subject = /查找|先查|定位|档案|资料/.test(clause) || variableTopics(clause).paths.length ? clause : '';
         previousVariable = '';
@@ -125,7 +141,10 @@ export function delegation(question: string) {
         && (!setting || variableTopic.disambiguatesSetting || !/阶段/.test(clause) && /存档|变量|人物|NPC|主角|现金|余额|物品|联系人|通讯录|联系方式/iu.test(clause))) {
         const continuesSubject = continuesVariableSubject(clause);
         const reference = continuesSubject || /他|她|该人物|这个人|其|改名/.test(clause) ? subject : '';
-        add('variables_edit', { ...directive, context: previousVariable || reference });
+        const variable = { ...directive, context: previousVariable || reference };
+        add('variables_edit', variable);
+        const creation = npcInsertion(variable);
+        if (creation && !creation.names.size) awaitingNpcName = variable;
         if (!previousVariable || !continuesSubject) previousVariable = reference && continuesSubject ? reference : clause;
       } else previousVariable = '';
     }
@@ -150,13 +169,14 @@ export function delegation(question: string) {
     },
     writingClauses: (name: string) => grants.get(name) ?? [],
     allows: (name: string) => grants.has(name),
-    variableDenial: (args: unknown, game?: ReadGame) => variableDenial(grants.get('variables_edit') ?? [], args, game),
+    variableBatch: (args: unknown, game?: ReadGame, used?: readonly NpcCreation[]) =>
+      variableBatch(grants.get('variables_edit') ?? [], args, game, used),
     permits(name: string, args: unknown, settings: Settings, game?: ReadGame) {
       const clauses = grants.get(name);
       if (!clauses || !record(args)) return false;
       const text = clauses.map(clause => clause.text).join('\n');
       switch (name) {
-        case 'variables_edit': return variableDenial(clauses, args, game) === undefined;
+        case 'variables_edit': return !variableBatch(clauses, args, game).denial;
         case 'workflow_resume': return recovery(text, args, game);
         case 'workflow_undo':
           return args.chatChoice === undefined || (args.chatChoice === 'keep' ? /保留|留下/ : /丢弃|删除|清空|舍弃/).test(text);
@@ -169,23 +189,60 @@ export function delegation(question: string) {
   };
 }
 
-function variableDenial(clauses: VariableDirective[], args: unknown, game?: ReadGame): string | undefined {
-  if (!game) return '当前没有可编辑的存档。';
-  if (!record(args) || !Array.isArray(args.changes)) return '需要 changes 数组。';
+export interface NpcCreation {
+  clause: VariableDirective;
+  name: string;
+}
+
+function variableBatch(clauses: VariableDirective[], args: unknown, game?: ReadGame, used: readonly NpcCreation[] = []) {
+  if (!game) return { denial: '当前没有可编辑的存档。' };
+  if (!record(args) || !Array.isArray(args.changes)) return { denial: '需要 changes 数组。' };
   const batch = args.changes;
   const text = clauses.map(clause => clause.text).join('\n');
+  const creations: NpcCreation[] = [];
+  const createdPaths = new Set<string>();
+  const counts = new Map<VariableDirective, number>();
+  const names = new Set<string>();
+  for (const { clause, name } of used) {
+    counts.set(clause, (counts.get(clause) ?? 0) + 1);
+    names.add(name);
+  }
+
   for (const [index, row] of batch.entries()) {
     const prefix = '第 ' + (index + 1) + ' 项：';
-    if (!record(row) || typeof row.path !== 'string') return prefix + '缺少有效的变量路径。';
+    if (!record(row) || typeof row.path !== 'string') return { denial: prefix + '缺少有效的变量路径。' };
+    const deny = (reason: string) => ({ denial: prefix + row.path + '。' + reason });
     const money = permitsMoney(text, row, game.state, batch, index);
     if (money === true) continue;
-    if (money === false) return prefix + row.path + ' 的金额、币种、方向或具体账户/资产与委托不符。';
+    if (money === false) return deny('金额、币种、方向或具体账户/资产与委托不符。');
     const results = clauses.map(clause => variableTarget(clause, row, game.state));
-    if (results.includes(true) || results.includes('open') && !results.some(result => result === 'value' || result === 'operation')) continue;
-    const reason = results.includes('operation') ? '操作与委托或字段结构不符。对象表用 set 新增单条，列表用 push 追加，删除使用 delete。'
+    const allowed = results.includes(true) || results.includes('open') && !results.some(result => result === 'value' || result === 'operation');
+    if (!allowed) return deny(results.includes('operation')
+      ? '操作与委托或字段结构不符。对象表用 set 新增单条，列表用 push 追加，删除使用 delete。'
       : results.includes('value') ? '目标名称、指定值或增减方向与玩家委托不符。'
       : results.includes('path') ? '变量路径无效，请先用存档查询取得路径。'
-      : '该人物、条目或字段未出现在玩家本次委托范围内。';
-    return prefix + row.path + '。' + reason;
+      : '该人物、条目或字段未出现在玩家本次委托范围内。');
+
+    const parts = parsePointer(row.path.replace(/^variable:/u, ''));
+    if (row.op !== 'set' || !record(row.value) || atPath(game.state, parts) !== undefined) continue;
+    const path = pointer(parts);
+    if (createdPaths.has(path)) return deny('同一批次不能用同一条目 ID 新增多份档案。');
+    createdPaths.add(path);
+    if (parts[0] !== 'npc' || parts.length !== 2) continue;
+
+    if (typeof row.value.name !== 'string' || !cleanName(row.value.name)) return deny('缺少新增 NPC 的姓名。');
+    const name = cleanName(row.value.name);
+    if (names.has(name)) return deny('该姓名在本次委托中已安排或已新增，请核对原回执。');
+    const matches = clauses.flatMap((clause, i) => {
+      const scope = results[i] === true ? npcInsertion(clause) : undefined;
+      return scope && (!scope.names.size || scope.names.has(name)) ? [{ clause, scope }] : [];
+    });
+    const available = ({ clause, scope }: typeof matches[number]) => (counts.get(clause) ?? 0) < scope.quantity;
+    const chosen = matches.find(match => match.scope.names.size && available(match)) ?? matches.find(available);
+    if (!chosen) return deny(matches.length ? '超过本次委托指定的新增 NPC 数量。' : '本次没有授予新增这个 NPC 的范围。');
+    counts.set(chosen.clause, (counts.get(chosen.clause) ?? 0) + 1);
+    names.add(name);
+    creations.push({ clause: chosen.clause, name });
   }
+  return { creations };
 }
