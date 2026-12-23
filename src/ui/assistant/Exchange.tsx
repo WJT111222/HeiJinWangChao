@@ -2,6 +2,7 @@ import type { Receipt, Turn, SourceLayer } from '../../assistant/chatTypes';
 import { memo, useRef } from 'react';
 import { Icon } from './Icon';
 import { assistantName, type CustomAssistant } from '../../assistant/character';
+import { AnswerMarkdown } from './AnswerMarkdown';
 import { ChatAvatar } from './CharacterAvatar';
 import './exchange.css';
 
@@ -70,7 +71,7 @@ export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: 
   const done = ops.filter(op => op?.status === 'applied' || op?.status === 'unchanged').length;
   const reply = useRef<HTMLElement>(null);
   const references = new Set(receipts.map(item => item.ref));
-  // A reference is meaningful only within this turn. Never render arbitrary model markup.
+  // A reference is meaningful only within this turn.
   function openSource(ref: string) {
     const source = reply.current?.querySelector<HTMLDetailsElement>('[data-ref="' + ref + '"]');
     if (!source) return;
@@ -90,11 +91,11 @@ export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: 
         <span>{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}</span>
       </div>
       <div className="fs-answer-body">
-        {answer && <p className="assistant-answer">{answer.split(/(\[K\d+\])/g).map((part, i) => {
+        {answer && <AnswerMarkdown answer={answer} cite={text => text.split(/(\[K\d+\])/g).map((part, i) => {
           if (!(i % 2) || !references.has(part.slice(1, -1))) return part;
           return <button type="button" className="fs-citation" key={i} title={'查看来源 ' + part}
             onClick={() => openSource(part.slice(1, -1))}>{part}</button>;
-        })}</p>}
+        })} />}
         {status === 'running' && <span className="fs-thinking" role="status"><Icon name="star" />
           {answer ? '正在回复' : receipts.length ? '正在整理资料' : '正在查询'}
           {receipts.length > 0 && ' · 已收到 ' + receipts.length + ' 条记录'}…

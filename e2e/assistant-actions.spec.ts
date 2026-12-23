@@ -246,7 +246,7 @@ test('浮生按明确委托添加联系人并更新状态，保留其他人物�
   await ask(page, '请把现场人物添加到手机通讯录。');
   await expect(chat(page).locator('.assistant-answer').last()).toHaveText(registered);
   expect(results(wires[1])).toMatchObject([
-    { operation: { status: 'failed', detail: '操作目标超出本次委托，未执行。' } },
+    { operation: { status: 'failed', detail: expect.stringContaining('/npc/scene/healthText。该人物、条目或字段未出现在玩家本次委托范围内。') } },
     { operation: { status: 'applied' } },
   ]);
   const added = await data(page);

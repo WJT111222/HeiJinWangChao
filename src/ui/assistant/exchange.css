@@ -34,6 +34,30 @@
 .assistant-avatar img { display: block; max-width: none; width: 154%; height: auto; transform: translate(-15%, -4%); }
 .fs-answer-body { margin: .15rem 0 0 calc(var(--fs-avatar) + .85rem); }
 .assistant-answer { font-size: 1.075rem; line-height: 1.95; letter-spacing: .02em; color: var(--prose); }
+.assistant-answer > :not(:first-child) { margin-block-start: .8em; }
+.assistant-answer :is(h3, h4, h5, h6) {
+  margin-block-end: 0;
+  color: var(--gold-hi);
+  font-family: var(--font-title);
+  line-height: 1.45;
+}
+.assistant-answer h3 { font-size: 1.35em; }
+.assistant-answer h4 { font-size: 1.15em; }
+.assistant-answer strong { color: var(--gold-hi); }
+.assistant-answer :is(ul, ol) { padding-inline-start: 1.45em; }
+.assistant-answer blockquote { margin-inline: 0; padding-inline-start: .8em; border-inline-start: 2px solid var(--line-2); }
+.assistant-answer pre { max-width: 100%; overflow-x: auto; padding: .65em; background: var(--surface); border-radius: 6px; }
+.assistant-answer a { color: var(--fs-accent); text-decoration: underline; }
+.assistant-answer hr { border: 0; border-top: 1px solid var(--line); }
+.fs-table-scroll { max-width: 100%; overflow-x: auto; }
+.fs-table-scroll table { width: 100%; border-collapse: collapse; }
+.fs-table-scroll :is(th, td) {
+  padding: .45em .6em;
+  border: 1px solid var(--line-2);
+  text-align: start;
+  vertical-align: top;
+}
+.fs-table-scroll th { background: var(--surface); color: var(--gold-hi); }
 .modal.assistant-dialog .fs-citation {
   display: inline;
   font: 500 .82em/1.2 var(--font-mono, monospace);

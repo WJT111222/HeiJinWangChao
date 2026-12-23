@@ -72,10 +72,18 @@ export function matchesValue(clause: Directive, value: unknown, current?: unknow
   return undefined;
 }
 
+export const insertion = /追加|补录|登记|新增|添加|创建|加(?:入|进)|\b(?:append|insert|create|register)\b/iu;
+export const removal = /删除|移除|去掉|删掉|\b(?:delete|remove)\b/iu;
+
+// Spoken assignments can put the field between the verb and “为”.
+export const variableAssignment = /(?:修改|更改|设置|设定)(?:.{1,32}?(?:姓名|名字|名称|外貌|性格|性情|身份|性别|地点|健康状态|关系描述)\s*(?:为|成)|.{1,32}?(?:为|成)(?=\s*(?:[+-]?\d|[零〇一二两三四五六七八九十百千万亿]|【引用】)))/u;
+
 export function variableValue(clause: Directive, op: unknown, value: unknown, current: unknown) {
-  if (/删除|移除|去掉|删掉|delete|remove/iu.test(clause.text)) return op === 'delete';
+  if (removal.test(clause.text)) return op === 'delete';
   if (op === 'delete') return /清空/.test(clause.text);
-  if (/追加/.test(clause.text)) return op === 'push' && (clause.literal === undefined || value === clause.literal);
+  const spoken = variableAssignment.exec(clause.text);
+  if (spoken && !assignment.test(clause.text))
+    clause = { ...clause, text: '改为' + clause.text.slice(spoken.index + spoken[0].length) };
   if (assignment.test(clause.text) && op !== 'set') return false;
   if (typeof current === 'number' || typeof value === 'number') {
     if (!assignment.test(clause.text) && /(?:增加|减少|加上|减掉|减去|扣除|加|减)\s*[+-]?\d/.test(clause.text) && op !== 'add') return false;
