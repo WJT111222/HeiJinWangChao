@@ -418,7 +418,7 @@ describe('三级 CI 架构：真实依赖图影响路由、浏览器镜像容灾
       git('commit', '-qm', 'Add nested module and assistant test');
       const checkDiff = (expected: string[]) => {
         const changedFiles = collectGitChangedFiles(fixtureDir, baseSha);
-        expect(changedFiles.toSorted()).toEqual(expected.toSorted());
+        expect([...changedFiles].sort()).toEqual([...expected].sort());
         const plan = analyzeImpact({ changedFiles, graph: buildDependencyGraph(fixtureDir) });
         expect(plan.fallback).toBe(true);
         expect(plan.expected_jobs).toEqual(allJobs);
