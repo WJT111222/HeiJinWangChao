@@ -1,11 +1,15 @@
 name: Setup Node & Playwright Environment
-description: 安装 Node 24、npm 依赖，并按需通过双层缓存与镜像容灾安装 Playwright 浏览器及系统依赖。
+description: 安装 Node 24、npm 依赖，并通过双层缓存、进程组超时清理、apt 锁核验、镜像容灾及无头启动自检安装 Playwright 浏览器。
 
 inputs:
   browser:
     description: 需要安装的 Playwright 浏览器（none / chromium / webkit）
     required: false
     default: none
+  working-directory:
+    description: 被测游戏代码所在工作目录（第三级历史提交隔离验收时可指定独立目录）
+    required: false
+    default: .
 
 runs:
   using: composite
@@ -15,18 +19,21 @@ runs:
       with:
         node-version: 24
         cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
     - name: 安装项目依赖
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       run: npm ci
 
-    - name: 读取 Playwright 与系统版本
+    - name: 读取目标工作区 Playwright 与系统版本
       if: inputs.browser != 'none'
       id: pw-meta
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       run: |
         set -euo pipefail
-        ver=$(node -p "require('@playwright/test/package.json').version")
+        ver=$(node -p "require('./node_modules/@playwright/test/package.json').version")
         codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-ubuntu}")
         echo "version=${ver}" >> "$GITHUB_OUTPUT"
         echo "codename=${codename}" >> "$GITHUB_OUTPUT"
@@ -47,70 +54,18 @@ runs:
         path: ~/.cache/playwright-apt-${{ inputs.browser }}
         key: pw-apt-${{ runner.os }}-${{ steps.pw-meta.outputs.codename }}-${{ inputs.browser }}-${{ steps.pw-meta.outputs.version }}
 
-    - name: 安装 Playwright 浏览器二进制（缓存未命中时）
-      if: inputs.browser != 'none' && steps.pw-bin-cache.outputs.cache-hit != 'true'
-      shell: bash
-      env:
-        BROWSER: ${{ inputs.browser }}
-        PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '30000'
-      run: |
-        set -euo pipefail
-        npx playwright install "$BROWSER" || {
-          echo "::warning::首次下载 Playwright 浏览器失败，5 秒后重试一次..."
-          sleep 5
-          npx playwright install "$BROWSER"
-        }
-
-    - name: 安装浏览器系统运行依赖与字体（优先本地缓存，自动镜像容灾）
+    - name: 安装浏览器与系统依赖并执行真实无头启动验证
       if: inputs.browser != 'none'
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
+        TARGET_DIR: ${{ inputs.working-directory }}
         APT_CACHE_HIT: ${{ steps.pw-apt-cache.outputs.cache-hit }}
+        ACTION_DIR: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        CACHE_DIR="$HOME/.cache/playwright-apt-${BROWSER}"
-        mkdir -p "$CACHE_DIR"
-
-        if [ "$APT_CACHE_HIT" = "true" ] && compgen -G "$CACHE_DIR/*.deb" > /dev/null; then
-          echo "命中系统依赖 .deb 缓存，执行本地离线安装..."
-          if sudo dpkg -i "$CACHE_DIR"/*.deb; then
-            echo "本地 .deb 缓存安装完成。"
-            exit 0
-          fi
-          echo "::warning::基础镜像库版本有更新，回退至 apt 在线补齐依赖..."
-        fi
-
-        sudo rm -f /etc/apt/apt.conf.d/docker-clean
-        sudo tee /etc/apt/apt.conf.d/99-ci-playwright > /dev/null <<'EOF'
-        Acquire::Retries "3";
-        Acquire::http::Timeout "20";
-        Acquire::https::Timeout "20";
-        Binary::apt::APT::Keep-Downloaded-Packages "true";
-        EOF
-        sudo rm -f /var/cache/apt/archives/*.deb
-
-        install_with_apt() {
-          sudo apt-get -y -f install --no-install-recommends || true
-          timeout 240s npx playwright install-deps "$BROWSER"
-        }
-
-        if ! install_with_apt; then
-          echo "::warning::默认软件源下载超时或异常，切换至官方主镜像重试..."
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-          fi
-          if [ -f /etc/apt/sources.list ]; then
-            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
-          fi
-          sudo apt-get clean
-          timeout 120s sudo apt-get update
-          sudo apt-get -y -f install --no-install-recommends || true
-          timeout 300s npx playwright install-deps "$BROWSER"
-        fi
-
-        if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then
-          rm -f "$CACHE_DIR"/*.deb
-          cp /var/cache/apt/archives/*.deb "$CACHE_DIR"/
-          echo "已归档 $(ls -1 "$CACHE_DIR"/*.deb | wc -l) 个系统依赖包至缓存目录。"
-        fi
+        INFRA_SCRIPT="$(cd "$ACTION_DIR/../../.." && pwd)/scripts/ci-install-browser.mjs"
+        node "$INFRA_SCRIPT" \
+          --browser "$BROWSER" \
+          --cwd "$TARGET_DIR" \
+          --apt-cache-hit "${APT_CACHE_HIT:-false}"

@@ -1,5 +1,6 @@
 # 自动测试（第一级常规必过关卡 + 第二级按依赖影响范围触发的专项验收 + 统一合并汇总关卡）
 # 只读权限，不使用任何 Secrets，不调用真实付费 API，不部署、不发布。
+# 支持手动指定历史或候选提交 SHA，自动将当前分支 CI 基础设施与 target-repo 被测游戏代码目录隔离。
 name: 自动测试
 
 on:
@@ -13,6 +14,11 @@ on:
         type: choice
         options: [all-specialists, tier1-only, impact]
         default: all-specialists
+      commit:
+        description: 指定验收的完整 40 位提交 SHA（留空验收当前分支 HEAD；填写历史提交时自动与当前 CI 基础设施隔离）
+        required: false
+        type: string
+        default: ''
       specs:
         description: 只跑指定的 e2e 文件（空格分隔，如 e2e/game.spec.ts）；留空按调度模式执行
         type: string
@@ -28,7 +34,7 @@ permissions:
 
 # 同一 PR 或分支推送新提交时自动取消未完成的旧任务，避免占满并发队列。
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.event.pull_request.number || inputs.commit || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +56,11 @@ jobs:
       run_images: ${{ steps.impact.outputs.run_images }}
       run_custom_e2e: ${{ steps.impact.outputs.run_custom_e2e }}
       expected_jobs: ${{ steps.impact.outputs.expected_jobs }}
+      isolated_target: ${{ steps.target.outputs.isolated_target }}
+      target_dir: ${{ steps.target.outputs.target_dir }}
+      target_sha: ${{ steps.target.outputs.target_sha }}
+      infra_sha: ${{ steps.target.outputs.infra_sha }}
+      compatibility_note: ${{ steps.target.outputs.compatibility_note }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -58,6 +69,41 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+
+      - name: 解析目标提交与基础设施版本隔离状态
+        id: target
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          INFRA_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CI_EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_COMMIT" ]; then
+            node scripts/ci-prepare-tier3.mjs --mode validate-inputs --commit "$INPUT_COMMIT" --infra-sha "$INFRA_SHA" --github-output /dev/null
+            if ! git cat-file -e "${INPUT_COMMIT}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$INPUT_COMMIT"
+            fi
+            git worktree add --detach target-repo "$INPUT_COMMIT"
+            tmp_out="$(mktemp)"
+            node scripts/ci-prepare-tier3.mjs --mode prepare --target-dir target-repo --commit "$INPUT_COMMIT" --infra-sha "$INFRA_SHA" --profile diagnostic --github-output "$tmp_out" --summary "$GITHUB_STEP_SUMMARY"
+            compat_note="$(grep '^compatibility_note=' "$tmp_out" | sed 's/^compatibility_note=//')"
+            {
+              echo "isolated_target=true"
+              echo "target_dir=target-repo"
+              echo "target_sha=${INPUT_COMMIT}"
+              echo "infra_sha=${INFRA_SHA}"
+              echo "compatibility_note=${compat_note}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "isolated_target=false"
+              echo "target_dir=."
+              echo "target_sha=${HEAD_SHA}"
+              echo "infra_sha=${INFRA_SHA}"
+              echo "compatibility_note="
+            } >> "$GITHUB_OUTPUT"
+          fi
 
       - name: 计算静态依赖闭包与三级验收调度计划
         id: impact
@@ -87,16 +133,26 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: none
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 补丁空白、文件名、命令目录与代码规范校验
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ISOLATED: ${{ needs.plan.outputs.isolated_target }}
         run: |
-          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+          if [ "$ISOLATED" != "true" ] && [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             git diff --check "${BASE_SHA}...${HEAD_SHA}"
           fi
           npm run filenames:check
@@ -114,21 +170,32 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: none
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 补丁空白检查
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ISOLATED: ${{ needs.plan.outputs.isolated_target }}
         run: |
-          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+          if [ "$ISOLATED" != "true" ] && [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             git diff --check "${BASE_SHA}...${HEAD_SHA}"
           fi
 
       # 依次运行：文件名检查、lint、派系提示词同步校验、提示词预算、全量 Vitest 单元及集成测试、命令目录检查、类型检查、Vite 生产构建
       - name: npm run check
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npm run check
 
   core:
@@ -140,11 +207,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行双端核心关卡
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npm run test:e2e:core
 
       - name: 上传失败证据
@@ -152,7 +228,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: core-browser-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -171,17 +247,28 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: ${{ matrix.browser }}
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 生产构建
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npm run build
 
       - name: 历史数据库全版本升级验收
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }}
 
       - name: 首次访问与核心历史库五轮快速验证
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npx playwright test -c scripts/browser/playwright.config.ts --project=${{ matrix.browser }} --grep '首次打开|saves-3a89994f|旧纸条' --repeat-each=5
 
       - name: 上传失败证据
@@ -189,7 +276,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: storage-upgrade-${{ matrix.browser }}-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -202,12 +289,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       # 自动剔除已在 core 必过关卡中执行过的 @core 用例，避免同浏览器重复执行
       - name: 运行存档恢复、备份升级与历史收藏回归
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: |
           npx playwright test \
             e2e/save-list-read-recovery.spec.ts \
@@ -223,7 +319,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: storage-recovery-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -236,12 +332,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       # 合并原设置关闭保护、跨标签阶段设置与跨标签删除凭据保护；当同轮已触发 storage-recovery 或 worldbook-chromium 时自动跳过已覆盖子集
       - name: 运行跨标签与未保存设置保护回归
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           STORAGE_RUNNING: ${{ needs.plan.outputs.run_storage }}
           WORLDBOOK_RUNNING: ${{ needs.plan.outputs.run_worldbook }}
@@ -261,7 +366,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: cross-tab-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -282,11 +387,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: webkit
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行 iPhone WebKit 界面专项
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           GLOBAL_UI_SHOTS: artifacts/international-webkit
         run: npx playwright test -c playwright.${{ matrix.config }}.config.ts --workers=1 --retries=0
@@ -295,7 +409,7 @@ jobs:
         if: always() && matrix.config == 'international'
         with:
           name: international-webkit
-          path: artifacts/international-webkit
+          path: ${{ needs.plan.outputs.target_dir }}/artifacts/international-webkit
           retention-days: 7
           if-no-files-found: ignore
 
@@ -303,7 +417,7 @@ jobs:
         if: failure()
         with:
           name: ${{ matrix.config }}-webkit-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -316,16 +430,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 用本地 HTTP Mock 对照多书最终请求证据
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           WORLDBOOK_MULTI_HTTP_EVIDENCE: ${{ runner.temp }}/worldbook-http.json
         run: npm run test -- src/tests/worldbook-multi-library.test.ts
 
       - name: 运行世界书与设置联动 Chromium 双端定向
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: |
           npm run test:e2e -- --retries=0 --forbid-only \
             e2e/worldbook-multi.spec.ts \
@@ -342,7 +466,7 @@ jobs:
         with:
           name: worldbook-evidence-chromium
           path: |
-            test-results/
+            ${{ needs.plan.outputs.target_dir }}/test-results/
             ${{ runner.temp }}/worldbook-http.json
           retention-days: 7
           if-no-files-found: ignore
@@ -357,11 +481,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: webkit
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行世界书 iPhone WebKit 定向
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: |
           npm run test:e2e -- -c playwright.interface.config.ts --project=mobile-webkit --workers=1 --retries=0 \
             e2e/worldbook-multi.spec.ts \
@@ -373,7 +506,7 @@ jobs:
         if: failure()
         with:
           name: worldbook-webkit-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -386,18 +519,27 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: webkit
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行浮生与 API 设置 WebKit 专项
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: npx playwright test -c playwright.assistant-webkit.config.ts --workers=1 --retries=0 --forbid-only
 
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: assistant-webkit-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -410,12 +552,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       # 连续十回合 @core 用例已在 core 中覆盖；此处只跑非 @core 的事务失败重试、双击跨标签并发及记忆调度专项
       - name: 运行回合提交事务与记忆调度专项
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: |
           set -euo pipefail
           npm run test:e2e -- e2e/continuous-turns.spec.ts --workers=1 --grep '提交事务中途失败|快速双击与另一标签'
@@ -425,7 +576,7 @@ jobs:
         if: failure()
         with:
           name: gameplay-browser-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -438,24 +589,33 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行图片生成、资源挂载、配置同步与自定义头像回归
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         run: |
-          npm run test:e2e -- \
-            e2e/npc-custom-avatar.spec.ts \
-            e2e/image-generation.spec.ts \
-            e2e/image-placements.spec.ts \
-            e2e/image-finalization.spec.ts \
-            --retries=0 --forbid-only
+          set -euo pipefail
+          specs=(e2e/image-generation.spec.ts e2e/image-placements.spec.ts e2e/image-finalization.spec.ts)
+          if [ -f e2e/npc-custom-avatar.spec.ts ]; then
+            specs=(e2e/npc-custom-avatar.spec.ts "${specs[@]}")
+          fi
+          npm run test:e2e -- "${specs[@]}" --retries=0 --forbid-only
 
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: images-browser-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -468,11 +628,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: 隔离检出历史目标提交
+        if: needs.plan.outputs.isolated_target == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.target_sha }}
+          path: target-repo
+
       - uses: ./.github/actions/setup-ci
         with:
           browser: chromium
+          working-directory: ${{ needs.plan.outputs.target_dir }}
 
       - name: 运行指定 spec 文件
+        working-directory: ${{ needs.plan.outputs.target_dir }}
         env:
           SPECS: ${{ inputs.specs }}
           PROJECT: ${{ inputs.project }}
@@ -490,7 +659,7 @@ jobs:
         if: failure()
         with:
           name: custom-e2e-failures
-          path: test-results/
+          path: ${{ needs.plan.outputs.target_dir }}/test-results/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -518,15 +687,38 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
 
-      - name: 核验所有必跑关卡状态（失败、取消、超时或意外跳过均阻断合并）
+      - name: 核验所有必跑关卡状态（失败、取消、超时、意外跳过或调度遗漏均阻断合并）
         env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          CI_TARGET_SHA: ${{ needs.plan.outputs.target_sha }}
+          CI_INFRA_SHA: ${{ needs.plan.outputs.infra_sha }}
+          CI_COMPAT_NOTE: ${{ needs.plan.outputs.compatibility_note }}
           CI_PLAN_RESULT: ${{ needs.plan.result }}
           CI_EXPECTED_JOBS: ${{ needs.plan.outputs.expected_jobs }}
+          CI_PLAN_FLAGS: >-
+            {
+              "docs_only": "${{ needs.plan.outputs.docs_only }}",
+              "run_tier1": "${{ needs.plan.outputs.run_tier1 }}",
+              "run_storage": "${{ needs.plan.outputs.run_storage }}",
+              "run_cross_tab": "${{ needs.plan.outputs.run_cross_tab }}",
+              "run_ui_webkit": "${{ needs.plan.outputs.run_ui_webkit }}",
+              "run_worldbook": "${{ needs.plan.outputs.run_worldbook }}",
+              "run_worldbook_webkit": "${{ needs.plan.outputs.run_worldbook_webkit }}",
+              "run_assistant": "${{ needs.plan.outputs.run_assistant }}",
+              "run_gameplay": "${{ needs.plan.outputs.run_gameplay }}",
+              "run_images": "${{ needs.plan.outputs.run_images }}",
+              "run_custom_e2e": "${{ needs.plan.outputs.run_custom_e2e }}"
+            }
           CI_JOB_RESULTS: >-
             {
               "docs-check": "${{ needs.docs-check.result }}",
@@ -543,4 +735,8 @@ jobs:
               "images": "${{ needs.images.result }}",
               "custom-e2e": "${{ needs.custom-e2e.result }}"
             }
-        run: node scripts/ci-gate.mjs
+        run: |
+          if [ -n "$CI_BASE_REF" ] && [ -n "$CI_BASE_SHA" ] && ! git cat-file -e "${CI_BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=200 origin "$CI_BASE_REF" || true
+          fi
+          node scripts/ci-gate.mjs

@@ -15,6 +15,7 @@ export interface DependencyGraph {
   reverseRuntime: Map<string, Set<string>>;
   reverseE2e: Map<string, Set<string>>;
   referencedAssets: Set<string>;
+  dynamicRuntimeFiles: Map<string, string>;
 }
 
 export interface ImpactAnalysisInput {
@@ -47,6 +48,7 @@ export interface ImpactAnalysisResult {
   expected_jobs: string[];
 }
 
+export function detectDynamicRuntimeDependency(sourceText: string): string | null;
 export function buildDependencyGraph(rootDir?: string): DependencyGraph;
 export function isPureDocumentationFile(file: string, referencedAssets?: ReadonlySet<string>): boolean;
 export function analyzeImpact(input?: ImpactAnalysisInput): ImpactAnalysisResult;

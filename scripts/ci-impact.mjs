@@ -35,13 +35,14 @@ const IGNORED_DIRS = new Set([
   '.wrangler',
   '.vite',
   'artifacts',
+  'target-repo',
 ]);
 
 const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.css']);
 
-// Top-level UI and repository assembly hubs: direct modification triggers their mounted domains,
-// while child leaf edits do not fan back out through the hub into unrelated sibling subsystems.
-const ASSEMBLY_HUBS = new Set([
+// Top-level React shell containers: leaf component changes bubble up into these shells without
+// fanning back down into sibling tabs; direct edits to root shells trigger full coverage.
+const UI_SHELL_CONTAINERS = new Set([
   'src/main.tsx',
   'src/bootstrap.ts',
   'src/app/App.tsx',
@@ -50,7 +51,6 @@ const ASSEMBLY_HUBS = new Set([
   'src/ui/settings/SettingsPanel.tsx',
   'src/ui/home/HomeScreen.tsx',
   'src/ui/home/MobileHomeScreen.tsx',
-  'src/services/storage/saveRepository.ts',
 ]);
 
 // Headless workflow invocation hooks living under src/ui/ that connect AI/turn workflows without defining Safari layout.
@@ -71,7 +71,7 @@ const RUNTIME_REFERENCED_DOCS = new Set([
   'THIRD_PARTY_NOTICES.md',
 ]);
 
-// Global infrastructure/config files whose modification conservatively runs Tier 1 + all Tier 2 specialists.
+// Global infrastructure/config/polyfill files whose modification conservatively runs Tier 1 + all Tier 2 specialists.
 const GLOBAL_FALLBACK_FILES = new Set([
   'package.json',
   'package-lock.json',
@@ -80,10 +80,37 @@ const GLOBAL_FALLBACK_FILES = new Set([
   'eslint.config.js',
   'index.html',
   'playwright.config.ts',
+  'src/main.tsx',
+  'src/bootstrap.ts',
+  'src/app/App.tsx',
   '.github/workflows/ci.yml',
+  '.github/workflows/full-regression.yml',
   '.github/actions/setup-ci/action.yml',
   'scripts/ci-impact.mjs',
   'scripts/ci-gate.mjs',
+  'scripts/ci-install-browser.mjs',
+  'scripts/ci-prepare-tier3.mjs',
+]);
+
+const KNOWN_SRC_TOP_ENTRIES = new Set([
+  'aiRelay.ts',
+  'app',
+  'assistant',
+  'bootstrap.ts',
+  'bridges',
+  'compat',
+  'domain',
+  'executors',
+  'feedback',
+  'main.tsx',
+  'parsers',
+  'presets',
+  'prompts',
+  'services',
+  'tests',
+  'ui',
+  'worker.ts',
+  'workflows',
 ]);
 
 const UI_WEBKIT_SPECS = new Set([
@@ -106,11 +133,6 @@ const UI_WEBKIT_SPECS = new Set([
   'e2e/mobile-reading.spec.ts',
   'e2e/automatic-settlement.spec.ts',
   'e2e/variables-context-recovery.spec.ts',
-  'e2e/global-worldbooks.spec.ts',
-  'e2e/main-worldbooks.spec.ts',
-  'e2e/worldbook-story.spec.ts',
-  'e2e/worldbook-version.spec.ts',
-  'e2e/worldbook-multi.spec.ts',
   'e2e/creation-completion.spec.ts',
   'e2e/creation-draft-reset.spec.ts',
   'e2e/custom-talent-upgrade.spec.ts',
@@ -181,7 +203,32 @@ function resolveModuleSpecifier(fromFile, rawSpec, allFilesSet) {
 }
 
 /**
- * Builds the repository's static runtime & test reverse dependency graph and referenced static asset set.
+ * Strips comments and string literals to detect genuine unresolvable runtime dynamic imports
+ * (`import(expr)` or `import.meta.glob(...)`) in production modules.
+ */
+export function detectDynamicRuntimeDependency(sourceText) {
+  const withoutComments = sourceText
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ');
+  const withoutStrings = withoutComments
+    .replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, '""')
+    .replace(/`(?:\\.|[^`\\$])*`/g, '""');
+  if (/\bimport\.meta\.glob(?:Eager)?\s*\(/.test(withoutStrings)) {
+    return 'import.meta.glob';
+  }
+  const dynamicCallPattern = /(?<![.\w$])import\s*\(\s*([^)]+)\)/g;
+  let match;
+  while ((match = dynamicCallPattern.exec(withoutStrings)) !== null) {
+    const arg = match[1].trim();
+    if (arg && arg !== '""') {
+      return `import(${arg.slice(0, 40)})`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Builds the repository's static runtime & E2E reverse dependency graph, dynamic dependency set, and referenced asset set.
  */
 export function buildDependencyGraph(rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')) {
   const allFiles = walkFiles(rootDir).map(normalizeRepoPath);
@@ -193,6 +240,7 @@ export function buildDependencyGraph(rootDir = resolve(dirname(fileURLToPath(imp
   const reverseRuntime = new Map();
   const reverseE2e = new Map();
   const referencedAssets = new Set(RUNTIME_REFERENCED_DOCS);
+  const dynamicRuntimeFiles = new Map();
 
   const addEdge = (map, target, importer) => {
     if (target === importer) return;
@@ -200,17 +248,28 @@ export function buildDependencyGraph(rootDir = resolve(dirname(fileURLToPath(imp
     map.get(target).add(importer);
   };
 
-  // Matches runtime ES imports/exports (excluding `import type` / `export type`), dynamic `import(...)`, CSS `@import`, and root path strings.
+  // Matches:
+  // 1) static ES runtime imports/exports (excluding `import type` / `export type`)
+  // 2) runtime dynamic `import('...')`
+  // 3) Web Worker / module asset `new URL('./...', import.meta.url)`
+  // 4) CSS `@import '...'`
+  // 5) root-anchored module paths `'/src/...'`, `'/e2e/...'`, `'/scripts/...'`
   const runtimeImportPattern =
-    /(?:^|[^\w$])(?:import|export)\s+(?!type\s)(?:[^"';\n]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|@import\s+["']([^"']+)["']|["'](\/(?:src|e2e|scripts|experiments)\/[^"']+)["']/gm;
+    /(?:^|[^\w$])(?:import|export)\s+(?!type\s)(?:[^"';\n]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|new\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)|@import\s+["']([^"']+)["']|["'](\/(?:src|e2e|scripts|experiments)\/[^"']+)["']/gm;
   const assetLiteralPattern =
     /["'`]((?:docs|announcements|prompts|public)\/[A-Za-z0-9._/-]+|(?:LICENSE|THIRD_PARTY_NOTICES)\.md)["'`]/g;
 
   for (const file of allFiles) {
     const ext = extname(file).toLowerCase();
     if (!CODE_EXTENSIONS.has(ext)) continue;
-    const isUnitTest = file.startsWith('src/tests/') || /\.test\.[cm]?[tj]sx?$/.test(file);
-    const isE2e = file.startsWith('e2e/') || /^playwright.*\.config\.ts$/.test(file) || file.startsWith('scripts/browser/');
+    const isUnitTest =
+      (file.startsWith('src/tests/') && !file.startsWith('src/tests/fixtures/')) ||
+      /\.test\.[cm]?[tj]sx?$/.test(file);
+    const isE2e =
+      file.startsWith('e2e/') ||
+      file.startsWith('src/tests/fixtures/') ||
+      /^playwright.*\.config\.ts$/.test(file) ||
+      file.startsWith('scripts/browser/');
     const isOfflineCliScript =
       file.startsWith('scripts/') &&
       !isE2e &&
@@ -229,10 +288,20 @@ export function buildDependencyGraph(rootDir = resolve(dirname(fileURLToPath(imp
 
     if (isUnitTest || isOfflineCliScript) continue;
 
+    if (file.startsWith('src/') && !file.startsWith('src/tests/')) {
+      const dyn = detectDynamicRuntimeDependency(content);
+      if (dyn) dynamicRuntimeFiles.set(file, dyn);
+    }
+
     let match;
     runtimeImportPattern.lastIndex = 0;
     while ((match = runtimeImportPattern.exec(content)) !== null) {
-      const rawSpec = match[1] || match[2] || match[3] || match[4];
+      // Skip TypeScript inline type queries `type X = import('...').Y`
+      if (match[2]) {
+        const prefix = content.slice(Math.max(0, match.index - 24), match.index);
+        if (/(?::|<|\||&|\btypeof)\s*$/.test(prefix)) continue;
+      }
+      const rawSpec = match[1] || match[2] || match[3] || match[4] || match[5];
       const resolved = resolveModuleSpecifier(file, rawSpec, allFilesSet);
       if (!resolved) continue;
       if (isE2e) {
@@ -243,7 +312,7 @@ export function buildDependencyGraph(rootDir = resolve(dirname(fileURLToPath(imp
     }
   }
 
-  return { allFilesSet, reverseRuntime, reverseE2e, referencedAssets };
+  return { allFilesSet, reverseRuntime, reverseE2e, referencedAssets, dynamicRuntimeFiles };
 }
 
 export function isPureDocumentationFile(file, referencedAssets = RUNTIME_REFERENCED_DOCS) {
@@ -264,10 +333,26 @@ export function isPureDocumentationFile(file, referencedAssets = RUNTIME_REFEREN
   return false;
 }
 
-function isGlobalFallbackTrigger(file) {
+function checkConservativeFallbackFile(file, graph) {
   const norm = normalizeRepoPath(file);
-  if (GLOBAL_FALLBACK_FILES.has(norm)) return true;
-  if (norm.startsWith('.github/actions/')) return true;
+  if (GLOBAL_FALLBACK_FILES.has(norm)) {
+    return `涉及全局入口或关键 CI 配置（${norm}）`;
+  }
+  if (norm.startsWith('.github/actions/') || (norm.startsWith('.github/workflows/') && norm !== '.github/workflows/background-music.yml' && norm !== '.github/workflows/publish-announcement.yml')) {
+    return `涉及 GitHub Actions 工作流或公共动作（${norm}）`;
+  }
+  if (norm.startsWith('src/compat/')) {
+    return `涉及全局浏览器兼容垫片（${norm}）`;
+  }
+  if (norm.startsWith('src/')) {
+    const second = norm.split('/')[1];
+    if (!second || !KNOWN_SRC_TOP_ENTRIES.has(second)) {
+      return `检测到未登记的新生产源码模块路径（${norm}）`;
+    }
+  }
+  if (graph?.dynamicRuntimeFiles?.has(norm)) {
+    return `模块包含静态不可解析的动态运行时依赖 ${graph.dynamicRuntimeFiles.get(norm)}（${norm}）`;
+  }
   const top = norm.split('/')[0];
   const knownTop = new Set([
     'src',
@@ -292,9 +377,9 @@ function isGlobalFallbackTrigger(file) {
     'playwright.music.config.ts',
   ]);
   if (!knownTop.has(top) && !/^M[0-9][A-Za-z0-9_.-]*-DEVELOPMENT\.md$/.test(norm)) {
-    return true;
+    return `检测到未知顶层路径（${norm}）`;
   }
-  return false;
+  return null;
 }
 
 function computeAffectedClosures(changedFiles, graph) {
@@ -304,8 +389,16 @@ function computeAffectedClosures(changedFiles, graph) {
 
   while (queue.length > 0) {
     const current = queue.shift();
-    // Assembly hubs have explicit direct domain mappings; never fan out from hubs into unrelated sibling consumers.
-    if (ASSEMBLY_HUBS.has(current)) continue;
+    if (UI_SHELL_CONTAINERS.has(current)) continue;
+    // SaveRepository acts as the persistence facade for all domain commands; expand out of it only when
+    // SaveRepository itself or an underlying storage engine module (`src/services/storage/*`) was modified.
+    if (
+      current === 'src/services/storage/saveRepository.ts' &&
+      !directSet.has('src/services/storage/saveRepository.ts') &&
+      ![...directSet].some((f) => f.startsWith('src/services/storage/'))
+    ) {
+      continue;
+    }
 
     const dependents = graph.reverseRuntime.get(current);
     if (!dependents) continue;
@@ -324,24 +417,42 @@ function computeAffectedClosures(changedFiles, graph) {
     }
   }
 
-  // Propagate through E2E helpers/specs that import any affected runtime module or changed E2E helper.
-  const e2eAffected = new Set(
-    [...directSet].filter(
-      (f) => f.startsWith('e2e/') || /^playwright.*\.config\.ts$/.test(f) || f.startsWith('scripts/browser/'),
-    ),
+  // Propagate through E2E helpers, fixtures, and browser configs to ALL transitively affected E2E specs!
+  const e2eSeeds = [...directSet].filter(
+    (f) =>
+      f.startsWith('e2e/') ||
+      f.startsWith('src/tests/fixtures/') ||
+      /^playwright.*\.config\.ts$/.test(f) ||
+      f.startsWith('scripts/browser/'),
   );
-  const e2eQueue = [...runtimeAffected, ...e2eAffected];
+  // Also propagate from non-facade affected runtime modules into E2E specs that directly import them
+  const runtimeSeedsForE2e = [...runtimeAffected].filter(
+    (f) =>
+      !UI_SHELL_CONTAINERS.has(f) &&
+      (f !== 'src/services/storage/saveRepository.ts' ||
+        directSet.has('src/services/storage/saveRepository.ts') ||
+        [...directSet].some((d) => d.startsWith('src/services/storage/'))),
+  );
+
+  const e2eAffected = new Set(e2eSeeds);
+  const e2eQueue = [...new Set([...e2eSeeds, ...runtimeSeedsForE2e])];
   const visitedForE2e = new Set(e2eQueue);
+
   while (e2eQueue.length > 0) {
     const current = e2eQueue.shift();
-    if (ASSEMBLY_HUBS.has(current)) continue;
     const dependents = graph.reverseE2e.get(current);
     if (!dependents) continue;
     for (const next of dependents) {
       e2eAffected.add(next);
       if (!visitedForE2e.has(next)) {
         visitedForE2e.add(next);
-        if (next.startsWith('e2e/helpers/') || next.startsWith('scripts/browser/')) {
+        // Continue traversing through E2E helper / fixture / config chains so indirect helpers (e.g. e2e/helpers/test.ts -> helper -> spec) reach all specs.
+        if (
+          next.startsWith('e2e/helpers/') ||
+          next.startsWith('src/tests/fixtures/') ||
+          next.startsWith('scripts/browser/') ||
+          /^playwright.*\.config\.ts$/.test(next)
+        ) {
           e2eQueue.push(next);
         }
       }
@@ -363,6 +474,54 @@ function isWorldbookSettingsUi(file) {
   );
 }
 
+function classifyE2eSpec(file, addReason) {
+  if (
+    file === 'e2e/storage-upgrade.browser.ts' ||
+    file.startsWith('scripts/browser/') ||
+    /e2e\/(save-list-read-recovery|unreadable-saves|v10-save-reset|save-backup-upgrade|backup-ui|history-saves)\.spec\.ts$/.test(
+      file,
+    )
+  ) {
+    addReason('storage', file);
+  }
+  if (/e2e\/(settings-readability|settings-stage-sync|worldbook-library-tabs|backup-ui)\.spec\.ts$/.test(file)) {
+    addReason('cross_tab', file);
+  }
+  if (
+    file === 'playwright.interface.config.ts' ||
+    file === 'playwright.international.config.ts' ||
+    UI_WEBKIT_SPECS.has(file) ||
+    file.startsWith('e2e/helpers/international')
+  ) {
+    addReason('ui_webkit', file);
+  }
+  if (
+    /e2e\/(worldbook-.*|main-worldbooks|global-worldbooks|settings-worldbook-variables|prompt-.*|peinture-settings)\.spec\.ts$/.test(
+      file,
+    )
+  ) {
+    addReason('worldbook', file);
+  }
+  if (
+    file === 'playwright.assistant-webkit.config.ts' ||
+    file.startsWith('e2e/assistant-') ||
+    file === 'e2e/helpers/assistantActions.ts' ||
+    file === 'e2e/helpers/customAssistant.ts'
+  ) {
+    addReason('assistant', file);
+  }
+  if (
+    /e2e\/(continuous-turns|memory-summary-safety|memory-settings-scheduling|automatic-settlement|variables-context-recovery|turn-.*|story-.*|variable-.*|world-.*)\.spec\.ts$/.test(
+      file,
+    )
+  ) {
+    addReason('gameplay', file);
+  }
+  if (/e2e\/(image-.*|npc-custom-avatar)\.spec\.ts$/.test(file)) {
+    addReason('images', file);
+  }
+}
+
 function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
   const reasons = new Map(SPECIALIST_DOMAINS.map((d) => [d, []]));
   const addReason = (domain, reason) => {
@@ -371,15 +530,10 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
   };
 
   for (const file of directSet) {
-    if (file === 'src/app/App.tsx' || file === 'src/main.tsx' || file === 'src/bootstrap.ts') {
-      addReason('storage', `直接修改入口 ${file}`);
-      addReason('cross_tab', `直接修改入口 ${file}`);
-      addReason('ui_webkit', `直接修改入口 ${file}`);
-      addReason('assistant', `直接修改入口 ${file}`);
-    }
     if (file === 'src/services/storage/saveRepository.ts') {
       addReason('storage', `直接修改存档仓库 ${file}`);
       addReason('cross_tab', `直接修改存档仓库 ${file}`);
+      addReason('gameplay', `直接修改存档仓库提交/撤回事务 ${file}`);
     }
     if (file === 'src/ui/settings/SettingsPanel.tsx') {
       addReason('cross_tab', `直接修改设置容器 ${file}`);
@@ -405,7 +559,14 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
   }
 
   for (const file of runtimeAffected) {
-    if (ASSEMBLY_HUBS.has(file) && !directSet.has(file)) continue;
+    if (UI_SHELL_CONTAINERS.has(file) && !directSet.has(file)) continue;
+    if (
+      file === 'src/services/storage/saveRepository.ts' &&
+      !directSet.has('src/services/storage/saveRepository.ts') &&
+      ![...directSet].some((f) => f.startsWith('src/services/storage/'))
+    ) {
+      continue;
+    }
 
     // 1. storage: 存档、数据库与备份
     if (
@@ -422,13 +583,20 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
       addReason('storage', file);
     }
 
+    // Storage sub-modules that specifically back theater or worldbook/oracle stores
+    if (file === 'src/services/storage/oracleNotes.ts' || file === 'src/services/storage/bookCache.ts') {
+      addReason('worldbook', file);
+    }
+    if (file === 'src/services/storage/theaters.ts') {
+      addReason('ui_webkit', file);
+    }
+
     // 2. cross_tab: 跨标签及状态管理
     if (
       file === 'src/workflows/stageGuard.ts' ||
       file.startsWith('src/services/local/') ||
       file === 'src/app/useAppearance.ts' ||
-      (file.startsWith('src/services/storage/') && file !== 'src/services/storage/worldbookLibrary.ts') ||
-      file === 'src/services/storage/worldbookLibrary.ts' ||
+      file.startsWith('src/services/storage/') ||
       file === 'src/services/worldbook/repository.ts' ||
       (file.startsWith('src/ui/settings/') && !isWorldbookSettingsUi(file))
     ) {
@@ -437,7 +605,7 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
 
     // 3. ui_webkit: 界面与公共组件
     if (
-      file === 'src/app/styles.css' ||
+      (file.startsWith('src/app/') && file !== 'src/app/App.tsx' && file !== 'src/app/useAppearance.ts') ||
       file === 'theater-host.html' ||
       file === 'docs/background-music.md' ||
       file.startsWith('public/') ||
@@ -474,6 +642,7 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
 
     // 5. assistant: 浮生及 API 设置
     if (
+      file === 'src/aiRelay.ts' ||
       file.startsWith('src/assistant/') ||
       file.startsWith('src/ui/assistant/') ||
       file === 'src/workflows/assistantKnowledge.ts' ||
@@ -508,62 +677,21 @@ function classifyDomains({ directSet, runtimeAffected, e2eAffected }) {
     }
   }
 
+  // Classify ALL directly and indirectly affected E2E specs (e.g. via e2e/helpers/test.ts)!
   for (const file of e2eAffected) {
-    const isDirectE2e = directSet.has(file);
-    if (
-      file === 'e2e/storage-upgrade.browser.ts' ||
-      file.startsWith('scripts/browser/') ||
-      (isDirectE2e &&
-        /e2e\/(save-list-read-recovery|unreadable-saves|v10-save-reset|save-backup-upgrade|backup-ui|history-saves)\.spec\.ts$/.test(
-          file,
-        ))
-    ) {
-      addReason('storage', file);
-    }
-    if (
-      isDirectE2e &&
-      /e2e\/(settings-readability|settings-stage-sync|worldbook-library-tabs|backup-ui)\.spec\.ts$/.test(file)
-    ) {
-      addReason('cross_tab', file);
-    }
-    if (
-      file === 'playwright.interface.config.ts' ||
-      file === 'playwright.international.config.ts' ||
-      (isDirectE2e && (UI_WEBKIT_SPECS.has(file) || file.startsWith('e2e/helpers/international')))
-    ) {
-      addReason('ui_webkit', file);
-    }
-    if (
-      isDirectE2e &&
-      /e2e\/(worldbook-.*|main-worldbooks|global-worldbooks|settings-worldbook-variables|prompt-.*|peinture-settings)\.spec\.ts$/.test(
-        file,
-      )
-    ) {
-      addReason('worldbook', file);
-    }
-    if (
-      file === 'playwright.assistant-webkit.config.ts' ||
-      (isDirectE2e &&
-        (file.startsWith('e2e/assistant-') ||
-          file === 'e2e/helpers/assistantActions.ts' ||
-          file === 'e2e/helpers/customAssistant.ts'))
-    ) {
-      addReason('assistant', file);
-    }
-    if (
-      isDirectE2e &&
-      /e2e\/(continuous-turns|memory-summary-safety|memory-settings-scheduling|automatic-settlement|variables-context-recovery|turn-.*|story-.*|variable-.*|world-.*)\.spec\.ts$/.test(
-        file,
-      )
-    ) {
-      addReason('gameplay', file);
-    }
-    if (isDirectE2e && /e2e\/(image-.*|npc-custom-avatar)\.spec\.ts$/.test(file)) {
-      addReason('images', file);
-    }
+    classifyE2eSpec(file, addReason);
   }
 
   return reasons;
+}
+
+function isKnownStandaloneNonSpecialistProdFile(file) {
+  return (
+    file.startsWith('src/services/music/') ||
+    file.startsWith('src/ui/music/') ||
+    file === 'src/worker.ts' ||
+    file.startsWith('src/feedback/')
+  );
 }
 
 /**
@@ -589,7 +717,6 @@ export function analyzeImpact({
     }
   }
 
-  // Manual targeted spec run (`workflow_dispatch` with `specs` input)
   if (eventName === 'workflow_dispatch' && trimmedSpecs.length > 0) {
     const flags = {
       docs_only: false,
@@ -610,12 +737,11 @@ export function analyzeImpact({
       ...flags,
       changed_count: changedFiles?.length ?? 0,
       affected_count: 0,
-      reasons: {},
+      reasons: Object.fromEntries(SPECIALIST_DOMAINS.map((d) => [d, []])),
       expected_jobs: ['check', 'core', 'custom-e2e'],
     };
   }
 
-  // Manual dispatch without specific files: run Tier 1 + all specialists (or tier1-only if explicitly selected)
   if (eventName === 'workflow_dispatch' && mode !== 'impact') {
     const runAllSpecialists = mode !== 'tier1-only';
     return buildResult({
@@ -632,7 +758,6 @@ export function analyzeImpact({
     });
   }
 
-  // Conservative fallback checks: diff error, graph error, or empty/missing changedFiles
   const normalizedFiles = Array.isArray(changedFiles)
     ? [...new Set(changedFiles.map(normalizeRepoPath).filter(Boolean))]
     : [];
@@ -645,9 +770,12 @@ export function analyzeImpact({
   } else if (normalizedFiles.length === 0) {
     fallbackReason = '变更文件列表为空或不完整，启用保守全量专项策略';
   } else {
-    const globalHit = normalizedFiles.find(isGlobalFallbackTrigger);
-    if (globalHit) {
-      fallbackReason = `涉及全局构建或基础配置文件（${globalHit}），启用全量专项策略`;
+    for (const file of normalizedFiles) {
+      const hit = checkConservativeFallbackFile(file, activeGraph);
+      if (hit) {
+        fallbackReason = `${hit}，启用保守全量专项策略`;
+        break;
+      }
     }
   }
 
@@ -664,7 +792,6 @@ export function analyzeImpact({
     });
   }
 
-  // Check strict pure-documentation allowlist + runtime reference absence
   if (normalizedFiles.every((f) => isPureDocumentationFile(f, activeGraph.referencedAssets))) {
     return buildResult({
       docsOnly: true,
@@ -684,6 +811,34 @@ export function analyzeImpact({
     const domains = Object.fromEntries(
       SPECIALIST_DOMAINS.map((d) => [d, (reasonMap.get(d)?.length ?? 0) > 0]),
     );
+    const anyDomainTriggered = SPECIALIST_DOMAINS.some((d) => domains[d]);
+
+    // If a PR modifies any browser production `src/` file (outside standalone music/Worker suites)
+    // and static classification matched zero Tier 2 domains, conservatively run all specialists.
+    const unmappedProdFile = !anyDomainTriggered
+      ? normalizedFiles.find(
+          (f) =>
+            f.startsWith('src/') &&
+            !f.startsWith('src/tests/') &&
+            !f.endsWith('/README.md') &&
+            !isKnownStandaloneNonSpecialistProdFile(f),
+        )
+      : undefined;
+
+    if (unmappedProdFile) {
+      const reason = `生产模块（${unmappedProdFile}）未命中已知专项分类，启用保守全量专项策略`;
+      return buildResult({
+        docsOnly: false,
+        fallback: true,
+        fallbackReason: reason,
+        runTier1: true,
+        domains: Object.fromEntries(SPECIALIST_DOMAINS.map((d) => [d, true])),
+        reasons: Object.fromEntries(SPECIALIST_DOMAINS.map((d) => [d, [reason]])),
+        changedCount: normalizedFiles.length,
+        affectedCount: closures.runtimeAffected.size + closures.e2eAffected.size,
+      });
+    }
+
     const reasons = Object.fromEntries(
       SPECIALIST_DOMAINS.map((d) => [d, reasonMap.get(d) ?? []]),
     );
@@ -726,7 +881,6 @@ function buildResult({
   const runCrossTab = Boolean(domains.cross_tab);
   const runUiWebkit = Boolean(domains.ui_webkit);
   const runWorldbook = Boolean(domains.worldbook);
-  // Deduplicate WebKit worldbook subset when full ui-webkit (which includes all 11 worldbook WebKit tests) is already running.
   const runWorldbookWebkit = runWorldbook && !runUiWebkit;
   const runAssistant = Boolean(domains.assistant);
   const runGameplay = Boolean(domains.gameplay);
@@ -779,7 +933,6 @@ export function collectGitChangedFiles(rootDir, baseSha, headSha = 'HEAD') {
   execFileSync('git', ['-C', rootDir, 'cat-file', '-e', `${headSha}^{commit}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  // For pull_request, three-dot diff compares merge-base(base, head) -> head; for push, two-dot or three-dot both reflect introduced changes.
   const raw = execFileSync('git', ['-C', rootDir, 'diff', '--name-only', `${baseSha}...${headSha}`], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -800,7 +953,7 @@ export function formatImpactSummary(result, changedFiles = []) {
     `- **保守降级全量模式**：${result.fallback ? `是（${result.fallback_reason}）` : '否'}`,
     `- **本次必须通过的任务（${result.expected_jobs.length} 项）**：\`${result.expected_jobs.join('`, `')}\``,
     '',
-    '| 第二级专项领域 | 调度决策 | 触发依据（直接修改或依赖图传播） |',
+    '| 第二级专项领域 | 调度决策 | 触发依据（直接修改或反向依赖闭包传播） |',
     '| :--- | :--- | :--- |',
   ];
 
