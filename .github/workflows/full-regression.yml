@@ -93,6 +93,8 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.target_sha }}
           path: target-repo
+          # 历史兼容测试仅在需要时按固定 SHA 补取基准提交。
+          fetch-depth: 1
 
       - uses: ./.github/actions/setup-ci
         with:

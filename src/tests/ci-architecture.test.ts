@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,6 +14,7 @@ import {
 import {
   analyzeImpact,
   buildDependencyGraph,
+  collectGitChangedFiles,
   detectDynamicRuntimeDependency,
   isPureDocumentationFile,
   SPECIALIST_DOMAINS,
@@ -35,6 +36,8 @@ import {
 } from '../../scripts/ci-prepare-tier3.mjs';
 
 const ROOT_DIR = resolve(import.meta.dirname, '../..');
+// PR #463 merge commit and the base of PR #464, before the new CI infrastructure.
+const PRE_CI_ARCHITECTURE_SHA = '2c5d6fc894e6f727d45aa242fb1cfe86ac6ded66';
 
 function makeAllPassedShards(): ShardReport[] {
   return Array.from({ length: 8 }, (_, idx) => ({
@@ -319,6 +322,124 @@ describe('三级 CI 架构：真实依赖图影响路由、浏览器镜像容灾
       graph,
     });
     expect(triggerWorkerImpact.run_worldbook).toBe(true);
+  });
+
+  const unknownModule = 'src/services/unclassified/deep/engine.ts';
+  const imageSpec = 'e2e/npc-custom-avatar.spec.ts';
+  const worldbookSpec = 'e2e/main-worldbooks.spec.ts';
+  const assistantSpec = 'e2e/assistant-chat.spec.ts';
+  const allJobs = ['check', 'core', 'storage-upgrade', 'storage-recovery', 'cross-tab', 'ui-webkit',
+    'worldbook-chromium', 'assistant-webkit', 'gameplay', 'images'];
+
+  it.each([
+    ['单独未知模块', []],
+    ['混合图片', [imageSpec]],
+    ['混合世界书', [worldbookSpec]],
+    ['混合浮生', [assistantSpec]],
+  ] as const)('真实仓库依赖图逐文件判断保守降级（%s）', (_scenario, known) => {
+    const plan = analyzeImpact({ changedFiles: [...known, unknownModule], graph });
+    expect(plan.fallback).toBe(true);
+    expect(plan.fallback_reason).toContain(unknownModule);
+    expect(plan.expected_jobs).toEqual(allJobs);
+  });
+
+  it('真实仓库中多个已知文件取专项并集，纯文档不扩展专项', () => {
+    const known = analyzeImpact({ changedFiles: [imageSpec, worldbookSpec, assistantSpec], graph });
+    expect(known.fallback).toBe(false);
+    expect(known.expected_jobs).toEqual([
+      'check', 'core', 'worldbook-chromium', 'worldbook-webkit', 'assistant-webkit', 'images',
+    ]);
+
+    const docsAndImage = analyzeImpact({ changedFiles: [imageSpec, 'docs/prompt-review-notes.md'], graph });
+    expect(docsAndImage.fallback).toBe(false);
+    expect(docsAndImage.expected_jobs).toEqual(['check', 'core', 'images']);
+  });
+
+  it('最小图逐个验证未知模块及其反向依赖，兼容同一 PR 中的已知文件', () => {
+    const fixtureDir = mkdtempSync(join(tmpdir(), 'ci-impact-graph-'));
+    try {
+      const imported = 'src/services/unclassified/deep/imported.ts';
+      const bridge = 'src/services/unclassified/bridge.ts';
+      const image = 'src/services/images/deep/image.ts';
+      for (const [file, source] of [
+        ['package.json', '{}'],
+        ['src/main.tsx', ''],
+        [unknownModule, 'export const orphan = 0;'],
+        [imported, 'export const payload = 0;'],
+        [bridge, "export { payload } from './deep/imported';"],
+        [image, "export { payload } from '../../unclassified/bridge';"],
+        [imageSpec, ''],
+        [worldbookSpec, ''],
+        [assistantSpec, ''],
+      ]) {
+        mkdirSync(join(fixtureDir, file, '..'), { recursive: true });
+        writeFileSync(join(fixtureDir, file), source);
+      }
+      const fixtureGraph = buildDependencyGraph(fixtureDir);
+      expect(fixtureGraph.allFilesSet.has(unknownModule)).toBe(true);
+      expect(fixtureGraph.reverseRuntime.get(imported)?.has(bridge)).toBe(true);
+      expect(fixtureGraph.reverseRuntime.get(bridge)?.has(image)).toBe(true);
+
+      for (const known of [[], [imageSpec], [worldbookSpec], [assistantSpec]]) {
+        const plan = analyzeImpact({ changedFiles: [...known, unknownModule], graph: fixtureGraph });
+        expect(plan.fallback).toBe(true);
+        expect(plan.expected_jobs).toEqual(allJobs);
+      }
+      const classified = analyzeImpact({ changedFiles: [imported, assistantSpec, 'README.md'], graph: fixtureGraph });
+      expect(classified.fallback).toBe(false);
+      expect(classified.expected_jobs).toEqual(['check', 'core', 'assistant-webkit', 'images']);
+    } finally {
+      rmSync(fixtureDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Git 差异保留多级目录新增、重命名两端和删除，删除的旧依赖图需要保守调度', () => {
+    const fixtureDir = mkdtempSync(join(tmpdir(), 'ci-impact-diff-'));
+    const git = (...args: string[]) => execFileSync(
+      'git', ['-C', fixtureDir, '-c', 'user.name=CI Test', '-c', 'user.email=ci@example.invalid', ...args],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ).trim();
+    try {
+      git('init', '-q');
+      const knownImage = 'src/services/images/deep/engine.ts';
+      mkdirSync(join(fixtureDir, knownImage, '..'), { recursive: true });
+      writeFileSync(join(fixtureDir, 'package.json'), '{}');
+      writeFileSync(join(fixtureDir, 'src/main.tsx'), '');
+      writeFileSync(join(fixtureDir, knownImage), 'export const first = 1;');
+      git('add', '.');
+      git('commit', '-qm', 'Known image module');
+      let baseSha = git('rev-parse', 'HEAD');
+
+      mkdirSync(join(fixtureDir, unknownModule, '..'), { recursive: true });
+      mkdirSync(join(fixtureDir, assistantSpec, '..'), { recursive: true });
+      writeFileSync(join(fixtureDir, unknownModule), 'export const second = 2;');
+      writeFileSync(join(fixtureDir, assistantSpec), '');
+      git('add', '.');
+      git('commit', '-qm', 'Add nested module and assistant test');
+      const checkDiff = (expected: string[]) => {
+        const changedFiles = collectGitChangedFiles(fixtureDir, baseSha);
+        expect(changedFiles.toSorted()).toEqual(expected.toSorted());
+        const plan = analyzeImpact({ changedFiles, graph: buildDependencyGraph(fixtureDir) });
+        expect(plan.fallback).toBe(true);
+        expect(plan.expected_jobs).toEqual(allJobs);
+      };
+      checkDiff([unknownModule, assistantSpec]);
+
+      baseSha = git('rev-parse', 'HEAD');
+      const renamed = 'src/services/images/deep/moved.ts';
+      git('mv', unknownModule, renamed);
+      git('commit', '-qm', 'Move the module into a classified directory');
+      checkDiff([unknownModule, renamed]);
+
+      baseSha = git('rev-parse', 'HEAD');
+      git('rm', knownImage);
+      writeFileSync(join(fixtureDir, assistantSpec), '// update an unrelated test');
+      git('add', '.');
+      git('commit', '-qm', 'Delete the module and update an assistant test');
+      checkDiff([knownImage, assistantSpec]);
+    } finally {
+      rmSync(fixtureDir, { recursive: true, force: true });
+    }
   });
 
   it('专项修复核验（P1）：未识别的新生产模块、动态运行时依赖及关键 CI 基础设施变更均启用保守全量调度', () => {
@@ -783,27 +904,32 @@ describe('三级 CI 架构：真实依赖图影响路由、浏览器镜像容灾
     expect(currentInspection.webkitMatrix.include.length).toBe(3);
     expect(currentInspection.expectedJobs).toContain('international-5x');
 
-    // 2. 从真实 Git 历史中提取早于 PR #464 的提交快照（origin/main 2c5d6fc，无 setup-ci 与 ci-*.mjs）验证隔离兼容性
-    const prePr464Sha = execFileSync(
-      'git',
-      ['-C', ROOT_DIR, 'rev-list', '-n', '1', 'origin/main'],
-      { encoding: 'utf8' },
-    ).trim();
+    // A full checkout already has this object. In an isolated depth-one checkout
+    // fetch only the pinned commit and leave the checked-out target unchanged.
+    const prePr464Sha = PRE_CI_ARCHITECTURE_SHA;
     expect(validateCommitShaInput(prePr464Sha)).toBe(prePr464Sha);
+    const historicalCommit = spawnSync('git', ['-C', ROOT_DIR, 'cat-file', '-e', prePr464Sha + '^{commit}'], {
+      stdio: 'ignore',
+    });
+    if (historicalCommit.status !== 0) {
+      execFileSync('git', ['-C', ROOT_DIR, 'fetch', '--no-tags', '--depth=1', 'origin', prePr464Sha], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    }
 
     const archiveDir = mkdtempSync(join(tmpdir(), 'ci-hist-tree-'));
     try {
       execFileSync(
         'bash',
         [
-          '-c',
+          '-euo', 'pipefail', '-c',
           'git -C "$1" archive "$2" package.json package-lock.json playwright.config.ts playwright.interface.config.ts playwright.international.config.ts playwright.assistant-webkit.config.ts scripts e2e .github | tar -x -C "$3"',
           '--',
           ROOT_DIR,
           prePr464Sha,
           archiveDir,
         ],
-        { stdio: 'ignore' },
+        { stdio: ['ignore', 'pipe', 'pipe'] },
       );
       // 确认该真实历史提交确实不存在 PR #464 新增的 setup-ci 与 ci-gate.mjs / ci-install-browser.mjs
       expect(existsSync(join(archiveDir, '.github/actions/setup-ci/action.yml'))).toBe(false);

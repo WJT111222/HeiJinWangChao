@@ -806,27 +806,32 @@ export function analyzeImpact({
   }
 
   try {
-    const closures = computeAffectedClosures(normalizedFiles, activeGraph);
+    const impactFiles = normalizedFiles.filter((file) => !isPureDocumentationFile(file, activeGraph.referencedAssets));
+    const closures = computeAffectedClosures(impactFiles, activeGraph);
     const reasonMap = classifyDomains(closures);
     const domains = Object.fromEntries(
       SPECIALIST_DOMAINS.map((d) => [d, (reasonMap.get(d)?.length ?? 0) > 0]),
     );
-    const anyDomainTriggered = SPECIALIST_DOMAINS.some((d) => domains[d]);
 
-    // If a PR modifies any browser production `src/` file (outside standalone music/Worker suites)
-    // and static classification matched zero Tier 2 domains, conservatively run all specialists.
-    const unmappedProdFile = !anyDomainTriggered
-      ? normalizedFiles.find(
-          (f) =>
-            f.startsWith('src/') &&
-            !f.startsWith('src/tests/') &&
-            !f.endsWith('/README.md') &&
-            !isKnownStandaloneNonSpecialistProdFile(f),
-        )
-      : undefined;
+    // Test each production change against its own dependents. Other changes can
+    // add specialists to the job union but cannot classify this change.
+    let unmappedReason = '';
+    for (const file of impactFiles) {
+      if (!file.startsWith('src/') || file.startsWith('src/tests/') || file.endsWith('/README.md')
+        || isKnownStandaloneNonSpecialistProdFile(file)) continue;
+      if (!activeGraph.allFilesSet.has(file)) {
+        unmappedReason = `生产模块（${file}）不在当前依赖图，无法复核原路径的影响范围`;
+        break;
+      }
+      const fileReasons = classifyDomains(computeAffectedClosures([file], activeGraph));
+      if ([...fileReasons.values()].every((items) => items.length === 0)) {
+        unmappedReason = `生产模块（${file}）未命中已知专项分类`;
+        break;
+      }
+    }
 
-    if (unmappedProdFile) {
-      const reason = `生产模块（${unmappedProdFile}）未命中已知专项分类，启用保守全量专项策略`;
+    if (unmappedReason) {
+      const reason = `${unmappedReason}，启用保守全量专项策略`;
       return buildResult({
         docsOnly: false,
         fallback: true,
@@ -933,14 +938,13 @@ export function collectGitChangedFiles(rootDir, baseSha, headSha = 'HEAD') {
   execFileSync('git', ['-C', rootDir, 'cat-file', '-e', `${headSha}^{commit}`], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const raw = execFileSync('git', ['-C', rootDir, 'diff', '--name-only', `${baseSha}...${headSha}`], {
+  // Represent a rename as a deletion and an addition so the old path also
+  // contributes to classification, even when it is absent from the head tree.
+  const raw = execFileSync('git', ['-C', rootDir, 'diff', '--name-only', '--no-renames', '-z', `${baseSha}...${headSha}`], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  return raw
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return raw.split('\0').filter(Boolean);
 }
 
 export function formatImpactSummary(result, changedFiles = []) {
