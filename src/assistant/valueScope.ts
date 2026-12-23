@@ -72,10 +72,66 @@ export function matchesValue(clause: Directive, value: unknown, current?: unknow
   return undefined;
 }
 
+export const insertion = /追加|补录|登记|新增加?|添加|创建|加(?:入|进)|\b(?:append|insert|create|register)\b/iu;
+export const removal = /删除|移除|去掉|删掉|\b(?:delete|remove)\b/iu;
+
+const arrayDestination = '(?:(?:短期|中期|长期|人物|NPC)?记忆|别名|绰号|外号|'
+  + '/memories/(?:short|medium|long)|/npc/[^/\\s,，。]+/(?:aliases|memories))';
+const append = '(?:' + insertion.source + ')';
+const entry = '(?:\\s*(?:一(?:条|段|则|个)(?:新)?|原文|内容))*\\s*';
+const trailingValue = new RegExp('((?:' + arrayDestination + '(?:中|里|内)?\\s*' + append + entry + '|'
+  + append + entry + arrayDestination + entry + ')(?:内容\\s*)?(?:为|是|叫)?\\s*[:：]?\\s*)([^\\s。！？!?；;\\n].*)', 'iu');
+const leadingValue = new RegExp('((?:把|将)\\s*)([^,，]+?)(\\s*(?:' + append + '\\s*(?:进|到|入|为)|加[进入])\\s*(?:[^,，。]{1,16}的)?'
+  + arrayDestination + '(?:中|里|内)?)', 'iu');
+
+export function appendQuoteContext(before: string, after: string) {
+  return trailingValue.exec(before + '【值】')?.[2] === '【值】'
+    || leadingValue.exec(before + '【值】' + after)?.[2]?.trim() === '【值】';
+}
+
+/** Keep an explicit list value separate from the operation, including unquoted words. */
+export function protectAppendedText(
+  text: string,
+  literal: (value: string) => string,
+  isQuestion: (text: string) => boolean,
+) {
+  return text.replace(/[^。！？!?；;\n]+/gu, sentence => {
+    if (isQuestion(sentence.trim())) return sentence;
+    let remaining = sentence.split(/([,，])/u).map(clause =>
+      clause.replace(leadingValue, (match: string, prefix: string, value: string, suffix: string) => {
+        const content = value.trim();
+        return !content || content.includes('\uE000') ? match : prefix + literal(content) + suffix;
+      })).join('');
+    let result = '';
+    for (;;) {
+      const match = trailingValue.exec(remaining);
+      if (!match) return result + remaining;
+      const [, prefix, tail] = match;
+      const alias = /别名|绰号|外号|\/aliases/u.test(prefix);
+      const introduced = /[:：]\s*$|内容\s*(?:为|是)\s*$/u.test(prefix);
+      // Commas inside a note remain part of its content. A named transition
+      // can start another clause, while “内容：…” introduces a complete note.
+      const boundary = alias ? tail.search(/[,，]/u)
+        : introduced ? -1 : tail.search(/[,，]\s*(?:然后|再|同时|随后|接着|并且|最后)\s*(?=\S)/u);
+      const segment = boundary < 0 ? tail : tail.slice(0, boundary);
+      const content = segment.trim();
+      const open = !content || !introduced && /^(?:一条|一段|一则|一个|这条|这段|记忆|别名|内容)$/u.test(content);
+      result += remaining.slice(0, match.index) + prefix;
+      result += open || content.includes('\uE000') ? segment : literal(content);
+      remaining = boundary < 0 ? '' : tail.slice(boundary);
+    }
+  });
+}
+
+// Spoken assignments can put the field between the verb and “为”.
+export const variableAssignment = /(?:修改|更改|设置|设定)(?:.{1,32}?(?:姓名|名字|名称|外貌|性格|性情|身份|性别|地点|健康状态|关系描述)\s*(?:为|成)|.{1,32}?(?:为|成)(?=\s*(?:[+-]?\d|[零〇一二两三四五六七八九十百千万亿]|【引用】)))/u;
+
 export function variableValue(clause: Directive, op: unknown, value: unknown, current: unknown) {
-  if (/删除|移除|去掉|删掉|delete|remove/iu.test(clause.text)) return op === 'delete';
+  if (removal.test(clause.text)) return op === 'delete';
   if (op === 'delete') return /清空/.test(clause.text);
-  if (/追加/.test(clause.text)) return op === 'push' && (clause.literal === undefined || value === clause.literal);
+  const spoken = variableAssignment.exec(clause.text);
+  if (spoken && !assignment.test(clause.text))
+    clause = { ...clause, text: '改为' + clause.text.slice(spoken.index + spoken[0].length) };
   if (assignment.test(clause.text) && op !== 'set') return false;
   if (typeof current === 'number' || typeof value === 'number') {
     if (!assignment.test(clause.text) && /(?:增加|减少|加上|减掉|减去|扣除|加|减)\s*[+-]?\d/.test(clause.text) && op !== 'add') return false;

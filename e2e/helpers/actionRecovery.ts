@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 const root = 'test-results/action-recovery-evidence';
 const oldOptions = ['沿江走一走', '去书店看看', '留下观察街道'];
-async function setup(page: Page, options = true, timeoutSeconds = 30) {
+async function setup(page: Page, options = true, timeoutSeconds = 30, sceneNpcName?: string) {
     // The app captures its base fetch at startup. Install before app scripts in
     // every document, including reloads and the second tab in the recovery test.
     await page.context().route('https://actions-recovery.mock.invalid/**', route => route.abort('blockedbyclient'));
@@ -12,7 +12,7 @@ async function setup(page: Page, options = true, timeoutSeconds = 30) {
     // Seed the same origin before the app reads its settings. Loading a
     // second app during a hash navigation races the first game's imports.
     await page.goto('/prompts/manifest.json');
-    await page.evaluate(async ({ options, oldOptions, timeoutSeconds }) => {
+    await page.evaluate(async ({ options, oldOptions, timeoutSeconds, sceneNpcName }) => {
         const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/world.ts', '/src/tests/fixtures/turn.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts', '/src/ui/settings/model.ts'];
         const [{ SaveRepository }, { worldState }, { completeDraft }, { defaultAiConfig, newChannel, saveAiConfig }, { CredentialVault }, { defaultSettings, settingsKey }] = await Promise.all(paths.map(p => import(p)));
         const settings = defaultSettings();
@@ -35,6 +35,7 @@ async function setup(page: Page, options = true, timeoutSeconds = 30) {
         const r = await SaveRepository.open();
         try {
             const s = worldState();
+            if (sceneNpcName) s.npc.scene.name = sceneNpcName;
             s.openingCityId = 'chongqing';
             await r.create(s);
             const d = await completeDraft(r, options ? { actionOptions: oldOptions } : {});
@@ -47,7 +48,7 @@ async function setup(page: Page, options = true, timeoutSeconds = 30) {
         finally {
             r.close();
         }
-    }, { options, oldOptions, timeoutSeconds });
+    }, { options, oldOptions, timeoutSeconds, sceneNpcName });
     await page.goto('/');
     await openStoredSave(page, '测试存档');
     await expect(page).toHaveURL(/#game\/save-a$/);
