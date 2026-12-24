@@ -200,7 +200,7 @@ it('旧设置默认委托，自主授权按请求冻结，切回委托后恢复�
   expect(edit, edit.detail).toMatchObject({ status: 'applied' });
   expect(await batch(...changes)).toMatchObject({ status: 'applied', replayed: true });
   const saved = await repository.load(state.saveId);
-  expect(saved.economy.balances.CNY.cash).toBe(state.economy.balances.CNY.cash + 58_000_000);
+  expect(saved.economy.balances.CNY.cash).toBe(58_010_000);
   expect(saved.npc.scene.relationshipText).toBe('一起处理过一笔债务');
   expect(saved.items.notes.name).toBe('收款凭据');
   expect(saved.revision).toBe(state.revision);

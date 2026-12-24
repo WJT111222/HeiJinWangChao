@@ -12,7 +12,7 @@ const answer = '已核对经济板块。';
 
 for (const [protocol, stream] of [['text', false], ['native', true], ['text', true], ['native', false]] as const) {
   test(`浮生权限实时切换并持久化 · ${protocol} ${stream ? '流式' : '非流式'}`, { tag: protocol === 'native' && stream ? '@core' : [] }, async ({ page, isMobile }, info) => {
-    const requests: (Wire & { stream?: boolean; messages: (Wire['messages'][number] & { tool_call_id?: string })[] })[] = [];
+    const requests: (Omit<Wire, 'messages'> & { stream?: boolean; messages: (Wire['messages'][number] & { tool_call_id?: string })[] })[] = [];
     let proceed!: () => void;
     const gate = new Promise<void>(resolve => { proceed = resolve; });
     await setup(page);
