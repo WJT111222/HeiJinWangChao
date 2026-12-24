@@ -170,6 +170,7 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
         ...(origin ? { commandIndex: origin.commandIndex - 1 } : {}) });
     }
   }
+  if (compiled.value.incomeOverlap) throw textExecutionError(compiled.value.incomeOverlap, 'mapping');
   // Analysis and descriptions are non-executable and remain in the transient inspection.
   return VariableResultSchema.parse({ commands: compiled.value.commands, rejectedSuggestions: [],
     unresolved: hasDescription ? ['模型附带非执行说明；说明未转为命令或存档事实，只有列出的领域命令通过模拟。'] : [] });

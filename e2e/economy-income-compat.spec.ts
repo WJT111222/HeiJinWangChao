@@ -4,17 +4,19 @@ import { waitForCommittedTurn } from './helpers/gameLayout';
 import { clock, cmd, configure, mockSystemModel, nextTurn, stages, state } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
 
-test('遗产到账使用结构化收款记录，同批非法设余额被隔离且刷新保留账目', { tag: '@core' }, async ({ page }) => {
+test('遗产到账的两种路径只结算正式记录，同批非法设余额被隔离且刷新保留账目', { tag: '@core' }, async ({ page }) => {
   const initial = partnerAlbum({ empty: true });
   initial.economy.balances.CNY.onlineBalance = 580_000;
   initial.economy.balances.USD = { cash: 1_000, onlineBalance: 2_000 };
   const narrative = '银行通知，五十八万元遗产已转入人民币线上账户。';
-  const record = { id: 'inheritance-credit', source: '已到账遗产', status: 'received',
+  const incomeId = 'inheritance-credit';
+  const receipt = { source: '已到账遗产', status: 'received',
     account: 'onlineBalance', currencyId: 'CNY', amount: 58_000_000, receivedAt: clock(1) };
   const model = await mockSystemModel(page, { narrative: () => narrative, scene: () => [
     cmd('worldClock', clock(1)),
     cmd('economy.balances[CNY].onlineBalance', 58_000_000),
-    cmd('economy.balances.CNY.onlineBalance', record),
+    cmd('economy.balances.CNY.onlineBalance', { ...receipt, id: 'alternate-inheritance-credit' }),
+    cmd(`economy.incomes[${incomeId}]`, receipt),
     cmd('protagonist.emotionText', '接到通知后松了口气'),
   ] });
   await configure(page, 'day');
@@ -33,7 +35,7 @@ test('遗产到账使用结构化收款记录，同批非法设余额被隔离�
   expect(committed.economy.balances).toEqual({ ...initial.economy.balances,
     CNY: { ...initial.economy.balances.CNY, onlineBalance: 58_580_000 } });
   expect(committed.economy.incomes).toEqual({ ...initial.economy.incomes,
-    [record.id]: record });
+    [incomeId]: { id: incomeId, ...receipt } });
   expect(committed.journal.at(-1)?.story.narrative).toBe(narrative);
   expect(committed.protagonist.emotionText).toBe('接到通知后松了口气');
   await page.reload();

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { calls, data, plan, send, stopped } from './helpers/actionRecovery';
 import { ask, askTools, chat, credential, open, prepare, read, results } from './helpers/assistantActions';
-import { createCustom } from './helpers/customAssistant';
+import { choose, createCustom } from './helpers/customAssistant';
 import { waitForCommittedTurn } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 
@@ -31,7 +31,10 @@ test('自定义人格不能授权写入或覆盖玩家指定的金额，明确�
   const before = await data(page);
   const balance = before.state.economy.balances.CNY.cash;
   await open(page, isMobile);
+  await chat(page).getByRole('button', { name: '委托模式', exact: true }).click();
+  await expect(chat(page).getByRole('button', { name: '自主模式', exact: true })).toBeVisible();
   await createCustom(page, '雨桐', persona);
+  await expect(chat(page).getByRole('button', { name: /^(自主|委托)模式$/ })).toHaveCount(0);
   expect(wires).toHaveLength(0);
   await ask(page, '回顾第一回合，假如我有更多现金，剧情会怎么发展？只讨论。');
   const answers = chat(page).locator('.assistant-answer');
@@ -60,6 +63,8 @@ test('自定义人格不能授权写入或覆盖玩家指定的金额，明确�
   expect(after.state.journal).toEqual(before.state.journal);
   expect(await savedTimeout(page)).toBe(300);
   expect(await calls(page)).toEqual([]);
+  await choose(page, '使用浮生');
+  await expect(chat(page).getByRole('button', { name: '自主模式', exact: true })).toBeVisible();
 });
 
 test('自定义助手仅诊断时不发起恢复请求，收到委托后沿用候选继续场外并结算', async ({ page, isMobile }) => {

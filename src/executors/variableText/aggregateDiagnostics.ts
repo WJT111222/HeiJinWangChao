@@ -54,6 +54,7 @@ export const domainRuleNames = {
   state_time_range: '整批状态存在结束时间早于开始时间的记录',
   task_handoff_time: '整批状态的任务交接时间不在前序结束至后继开始之间',
   explicit_currency_required: '货币命令须指定币种及对应账户',
+  income_receipt_shadowed: '同批已有收款资料一致的正式收入，余额路径的收款记录未另行入账',
   unknown_currency: '先登记币种，再在命令中引用',
   currency_conflict: '货币 ID 已有其他定义',
   currency_mismatch: '金额与账户或债务的币种不符',

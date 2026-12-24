@@ -2,6 +2,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { commitCommands, type DomainCommand } from '../domain/commands';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
+import { compileVariableCommands, simulateVariablePlan } from '../executors/variableText';
+import { parseVariableText } from '../parsers/variableText';
 import { parsePartialVariables } from '../services/validation/partialOutputs';
 import { backupSummary, parseBackup, serializeBackup } from '../services/storage/backup';
 import { SaveRepository } from '../services/storage/saveRepository';
@@ -13,7 +15,7 @@ const turnId = 'income-compat';
 const receipt = {
   id: 'inheritance-1', source: '遗产银行实际到账', status: 'received',
   currencyId: 'CNY', account: 'onlineBalance', amount: 58_000_000, receivedAt: gameTime,
-};
+} as const;
 const line = (path: string, value: unknown) => `set ${path} = ${JSON.stringify(value)}`;
 const submit = (state: ReturnType<typeof game>, ...lines: string[]) => parsePartialVariables(
   variableTextEnvelope('<命令>\n' + lines.join('\n') + '\n</命令>'), state,
@@ -50,6 +52,85 @@ describe('收入到账与余额初始化', () => {
     const duplicate = await submit(state, correctPath, wrongPath);
     expect(duplicate.commands).toHaveLength(1);
     expect(post(state, duplicate.commands).economy).toEqual(next.economy);
+  });
+
+  it.each([false, true])('同批不同 ID 的完整收款资料经两种路径提交只记正式收入，兼容路径在前 %s', async aliasFirst => {
+    const state = game();
+    state.economy.balances.CNY.onlineBalance = 580_000;
+    const { id, ...details } = receipt;
+    const formal = line(`economy.incomes[${id}]`, details);
+    const alias = line('economy.balances[CNY].onlineBalance', { ...details, id: 'alternate-inheritance' });
+    const entries = aliasFirst ? [alias, formal] : [formal, alias];
+    const candidate = await submit(state, ...entries, line('protagonist.emotionText', '已核对入账'));
+    const settled = post(state, candidate.commands);
+    expect(settled.economy.balances.CNY.onlineBalance).toBe(58_580_000);
+    expect(settled.economy.incomes).toEqual({ [id]: receipt });
+    expect(settled.protagonist.emotionText).toBe('已核对入账');
+    expect(candidate.settlement?.skipped).toMatchObject([{ commandIndex: aliasFirst ? 0 : 1,
+      detail: { rule: 'income_receipt_shadowed', command: 'ReceiveIncome' } }]);
+  });
+
+  it('同额同一时刻入同一账户的独立收入都结算，正式路径的记录身份各自保留', async () => {
+    const state = game();
+    const { id, ...details } = receipt;
+    const independent = { ...details, source: '另一笔赠款', id: 'gift-2' };
+    const result = await submit(state, line(`economy.incomes[${id}]`, details),
+      line('economy.incomes[second-inheritance]', details),
+      line('economy.balances.CNY.onlineBalance', independent));
+    const settled = post(state, result.commands);
+    expect(result.settlement?.skipped ?? []).toEqual([]);
+    expect(Object.keys(settled.economy.incomes)).toEqual([id, 'second-inheritance', independent.id]);
+    expect(settled.economy.balances.CNY.onlineBalance).toBe(20_000 + 3 * receipt.amount);
+  });
+
+  it('正式路径误用其他实体 ID 时，有效的兼容记录仍入账', async () => {
+    const state = game();
+    const { id, ...details } = receipt;
+    const candidate = await submit(state, line(`economy.incomes[${state.protagonist.id}]`, details),
+      line('economy.balances.CNY.onlineBalance', receipt));
+    expect(post(state, candidate.commands).economy.incomes).toEqual({ [id]: receipt });
+    expect(candidate.settlement?.skipped).toHaveLength(1);
+  });
+
+  it('正式收入随失败的资金组合被隔离后，仍尝试独立的兼容记录', async () => {
+    const state = game();
+    const { id, ...details } = receipt;
+    const candidate = await submit(state, line('economy.balances.CNY.onlineBalance', receipt),
+      line('economy.incomes[formal-inheritance]', details), 'add economy.balances[CNY].cash = -10001');
+    expect(post(state, candidate.commands).economy.incomes).toEqual({ [id]: receipt });
+    expect(candidate.settlement?.skipped).toHaveLength(2);
+  });
+
+  it('正式 ID 已登记一致收款时，重复提交正式记录和兼容副本都不再加款', async () => {
+    const state = game();
+    const { id, ...details } = receipt;
+    state.economy.incomes[id] = { ...receipt, status: 'received' };
+    const candidate = await submit(state, line(`economy.incomes[${id}]`, details),
+      line('economy.balances.CNY.onlineBalance', { ...receipt, id: 'alternate-inheritance' }));
+    expect(candidate.commands).toEqual([]);
+    expect(candidate.settlement?.skipped.map(row => row.detail?.rule)).toEqual(['duplicate_entity_id', 'income_receipt_shadowed']);
+    expect(post(state, candidate.commands).economy).toEqual(state.economy);
+  });
+
+  it('跨路径候选的相同编译计划可以精确重放', async () => {
+    const state = game();
+    const { id, ...details } = receipt;
+    const ast = parseVariableText(variableTextEnvelope([
+      '<命令>', line(`economy.incomes[${id}]`, details),
+      line('economy.balances.CNY.onlineBalance', { ...receipt, id: 'alternate-inheritance' }), '</命令>',
+    ].join('\n')));
+    if (!ast.ok) throw new Error(ast.error.code);
+    const draft = rerollStory(createTurnDraft(state.saveId, state.revision, turnId, 'opening', '', true, false, false),
+      { ...story, turnKind: 'opening' });
+    const context = { draft, expectedRevision: state.revision, explicitMoney: true };
+    const initial = await compileVariableCommands(ast.value, state, context);
+    if (!initial.ok) throw new Error(initial.error.code);
+    const first = await simulateVariablePlan(initial.value, state, context);
+    if (!first.ok) throw new Error(first.error.code);
+    const replay = await compileVariableCommands(ast.value, first.value, context);
+    if (!replay.ok) throw new Error(replay.error.code);
+    expect(await simulateVariablePlan(replay.value, first.value, context)).toEqual(first);
+    expect(first.value.economy.incomes).toEqual({ [id]: receipt });
   });
 
   it('未知余额只初始化，其他币种和多个到账、支出、划转按命令顺序结算', async () => {
