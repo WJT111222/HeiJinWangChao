@@ -18,6 +18,11 @@ function Draft({ chat, input, send, inGame }: ComposerProps) {
     }} />;
 }
 
+const permissionCopy = {
+  delegated: { label: '委托模式', description: '浮生依照你的明确委托执行操作，未经委托不主动修改存档。' },
+  autonomous: { label: '自主模式', description: '浮生可以自行判断并修改存档，无需逐项取得授权。' },
+};
+
 function Controls({ chat }: { chat: Chat }) {
   return <div className="assistant-controls">
     <label><input type="checkbox" checked={chat.stream} disabled={chat.busy}
@@ -30,6 +35,11 @@ function Controls({ chat }: { chat: Chat }) {
       </select>
       <Icon name="down" />
     </label>
+    {!chat.custom && <button type="button" className="fs-permission" disabled={chat.busy}
+      aria-pressed={chat.permission === 'autonomous'} aria-description={permissionCopy[chat.permission].description}
+      title={permissionCopy[chat.permission].description} onClick={chat.togglePermission}>
+      {permissionCopy[chat.permission].label}
+    </button>}
   </div>;
 }
 
@@ -53,14 +63,17 @@ function Resume({ chat }: { chat: Chat }) {
   </div>;
 }
 
-const notice = <small className="fs-notice"><Icon name="notice" />讨论不会写入剧情，明确委托可直接执行。问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</small>;
+function Notice({ chat }: { chat: Chat }) {
+  const description = chat.custom ? '讨论不会写入剧情，明确委托可直接执行。' : permissionCopy[chat.permission].description;
+  return <small className="fs-notice"><Icon name="notice" /><span>{description}问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</span></small>;
+}
 
 export function PhoneComposer({ latest, ...props }: ComposerProps & { latest: ReactNode }) {
   return <footer className="assistant-compose fs-pocket">
     <Resume chat={props.chat} />
     <div className="fs-tools"><Controls chat={props.chat} />{latest}<Retry {...props} /></div>
     <div className="fs-writing"><Draft {...props} /><Submit {...props} /></div>
-    {notice}
+    <Notice chat={props.chat} />
   </footer>;
 }
 
@@ -75,6 +88,6 @@ export function DesktopComposer(props: ComposerProps) {
         <Submit {...props} />
       </div>
     </div>
-    {notice}
+    <Notice chat={props.chat} />
   </footer>;
 }

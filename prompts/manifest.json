@@ -884,7 +884,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 1787,
+      "characters": 1878,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -894,7 +894,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "a7d8685fd09436b0fa040f0554d7c25f9a1f74a37a775c4b46e4c5e2dd346953",
+      "contentSha256": "c78c05f8898fded66ae1529ed1b04a9308c5954ba156fb9000bcec310622f26f",
       "placeholders": []
     },
     {
@@ -910,7 +910,7 @@
       ],
       "toggle": null,
       "domain": "economy",
-      "characters": 2245,
+      "characters": 2329,
       "version": "0.1.0-m3-p1",
       "messageRole": "system",
       "activation": "relevant-domain",
@@ -920,7 +920,7 @@
       "orderGroup": "variable_group",
       "reorderable": false,
       "category": "variable_group",
-      "contentSha256": "d640c3e668b16e2849f307fb5bff99811641f4c1a0f26f230dc4d0acadaf9eb0",
+      "contentSha256": "0c4e1dba0e3d6addd28b20c24748e78d711f2b030f8ff91e37c281f010017f28",
       "placeholders": []
     },
     {

@@ -8,6 +8,7 @@ import type { CustomAssistant } from './character';
 import type { Receipt, Turn } from './chatTypes';
 import type { AssistantModel, ToolCall, ToolResult } from './taskTypes';
 import { operation } from './actions';
+import type { FushengPermission } from './permissions';
 import { assistantPrompt } from './prompts';
 import { unavailable, type ToolRegistry } from './tools';
 
@@ -43,6 +44,7 @@ function addUsage(before?: Usage, next?: Usage) {
 
 export interface AssistantTask {
   custom?: CustomAssistant;
+  permission?: FushengPermission;
   model: AssistantModel;
   tools: ToolRegistry;
   native: boolean;
@@ -147,7 +149,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
     else if (patch.receipts) task.update({ ...turn, status: 'stopped' });
   }
   const messages: AiMessage[] = [
-    { role: 'system', content: assistantPrompt(task.inGame, native, specs, task.custom, secrets) },
+    { role: 'system', content: assistantPrompt(task.inGame, native, specs, task.custom, secrets, task.permission) },
   ];
   messages.push(...conversationHistory(task.previous, turn.question, secrets));
   const seen = new Set<string>();

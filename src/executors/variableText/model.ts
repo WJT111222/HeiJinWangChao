@@ -22,6 +22,7 @@ export interface VariableExecutionPlan {
   readonly commands: readonly DomainCommand[];
   /** 程序产生的开局时钟没有文本命令来源，使用null。 */
   readonly origins: readonly (CommandOrigin | null)[];
+  readonly incomeOverlap?: ExecutionError;
 }
 export type ExecutionErrorCode = 'unsupported_path' | 'unsupported_operation' | 'entity_not_found'
   | 'permission_denied' | 'type_mismatch' | 'invalid_amount' | 'invalid_quantity'

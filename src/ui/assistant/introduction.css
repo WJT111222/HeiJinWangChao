@@ -122,6 +122,13 @@
   .fs-cover .fs-portrait::before { background: linear-gradient(30deg, #0c100fee 6%, #0c100f78 40%, transparent 72%); }
 }
 
+@container assistant (max-width: 360px) {
+  .assistant-dialog:has(.fs-permission) .fs-first-meeting .assistant-ideas {
+    margin-block-end: 5px;
+    padding-block-end: 0;
+  }
+}
+
 @container assistant (max-height: 620px) {
   .fs-cover .assistant-signature::after { display: none; }
   .fs-cover .fs-portrait img { object-position: 50% 22%; }

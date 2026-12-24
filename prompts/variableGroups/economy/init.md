@@ -3,7 +3,7 @@
 <命令>
 set opening.initialState = {"balances":[{"account":{"currencyId":"CNY","kind":"cash"},"amount":30000}],"expectedIncomes":[]}
 </命令>
-按本局事实替换示例。先初始化，再按候选时钟与实际交易顺序执行。负 add 为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写 received，账户互转用 push economy.transfers。
+按本局事实替换示例。先初始化，再按候选时钟与实际交易顺序执行。set economy.balances[币种].账户只补未知或未建余额。已有余额（含零）可按实际交易增加或扣减，需要纠错时由玩家通过变量管理调整。遗产、薪资、赠款等实收用 set economy.incomes[新ID] 写 received，amount 为本笔到账额。负 add 扣款，账户互转用 push economy.transfers。同笔账只记一次。
 
 本幕已成立的收入安排用 set economy.incomes[id].expected 登记、调整，终止设 null。借款仅限实际到账，用 set economy.debts[id]，偿还用 push economy.debts[id].repayments。用 .terms 更新已确立的条款，不产生交易。collateralAssetIds 列全部抵押，明确房贷用 mortgagePropertyIds 指定其中的房产；改挂前先解除 active 或 disputed 的原链接。
 本金和未偿金额为null时可在.terms一次按债务币种补填（带currencyId）。新增利息、罚息、追加借款或其他金额用push economy.debts[id].increases={currencyId,amount,kind,reason,account?}，kind为interest/penalty/additional/other。利息罚息只加未偿金额，可超过本金；追加还增加本金；实际到账才填account，须同债务币种。仅在剧情明确发生变化或更正明显错误时修改。

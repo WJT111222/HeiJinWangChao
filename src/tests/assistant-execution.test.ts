@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { delegation } from '../assistant/delegation';
+import { fushengPermissionKey, readFushengPermission, saveFushengPermission, type FushengPermission } from '../assistant/permissions';
 import { readSession } from '../assistant/session';
 import { runTask } from '../assistant/task';
 import type { AssistantModel } from '../assistant/taskTypes';
@@ -18,7 +19,7 @@ const names = ['workflow_resume', 'workflow_undo', 'settings_update', 'variables
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function setup(question = job) {
+async function setup(question = job, permission?: FushengPermission) {
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
   const repository = await SaveRepository.open('action-execution', new IDBFactory());
@@ -36,7 +37,7 @@ async function setup(question = job) {
     }),
   };
   const host = { scope, repository, actions, settings: () => current };
-  const session = readSession(host, [], question, []);
+  const session = readSession(host, [], question, [], undefined, permission);
   const call = (name: string, args: object) => session.tools.find(name)!.run(args, signal);
   const batch = async (...changes: object[]) => (await call('variables_edit', { changes })).evidence.operation!;
   return { ...host, state, session, call, batch };
@@ -171,4 +172,43 @@ it('前置配置未保存时不会继续发起恢复，修正后使用委托内�
   expect((await call('workflow_resume', {})).evidence.operation?.status).toBe('skipped');
   expect((await patch(300)).evidence.operation?.status).toBe('applied');
   expect((await call('workflow_resume', {})).evidence.operation?.detail).toContain('当前页面');
+});
+
+it('旧设置默认委托，自主授权按请求冻结，切回委托后恢复原规则', async () => {
+  const question = '检查并修复经济板块';
+  const { session, batch, call, state, repository, ...host } = await setup(question, 'autonomous');
+  expect(readFushengPermission(localStorage)).toBe('delegated');
+  localStorage.setItem(fushengPermissionKey, JSON.stringify('unknown'));
+  expect(readFushengPermission(localStorage)).toBe('delegated');
+  saveFushengPermission(localStorage, 'autonomous');
+  await session.beforeModel();
+  expect(names.filter(name => session.tools.find(name))).toEqual(names);
+  expect((await call('settings_update', { permission: 'delegated' })).evidence.operation?.status).not.toBe('applied');
+  expect(readFushengPermission(localStorage)).toBe('autonomous');
+  expect((await call('settings_update', { runtime: { timeoutSeconds: 300 } })).evidence.operation?.status).toBe('applied');
+  expect(host.settings().runtime.timeoutSeconds).toBe(300);
+
+  const changes = [
+    { ...deposit, value: '580000' },
+    { ...rename, path: '/npc/scene/relationshipText', value: '一起处理过一笔债务' },
+    { path: '/items/notes', op: 'set', value: { id: 'notes', name: '收款凭据', category: 'document', quantity: 1, conditionText: '完好',
+      ownerRef: { kind: 'protagonist', id: state.protagonist.id } } },
+  ];
+  expect(await batch({ path: '/revision', op: 'set', value: 777 })).toMatchObject({ status: 'failed' });
+  saveFushengPermission(localStorage, 'delegated');
+  const edit = await batch(...changes);
+  expect(edit, edit.detail).toMatchObject({ status: 'applied' });
+  expect(await batch(...changes)).toMatchObject({ status: 'applied', replayed: true });
+  const saved = await repository.load(state.saveId);
+  expect(saved.economy.balances.CNY.cash).toBe(58_010_000);
+  expect(saved.npc.scene.relationshipText).toBe('一起处理过一笔债务');
+  expect(saved.items.notes.name).toBe('收款凭据');
+  expect(saved.revision).toBe(state.revision);
+  expect(saved.journal).toEqual(state.journal);
+  const delegated = readSession({ ...host, repository }, [], question, []);
+  await delegated.beforeModel();
+  expect(names.filter(name => delegated.tools.find(name))).toEqual(['variables_edit']);
+  const denied = await delegated.tools.find('variables_edit')!.run({ changes }, signal);
+  expect(denied.evidence.operation).toMatchObject({ status: 'failed', detail: expect.stringContaining('超出本次委托') });
+  expect(await repository.load(state.saveId)).toEqual(saved);
 });

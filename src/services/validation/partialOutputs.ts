@@ -12,6 +12,7 @@ import { isRegisteredPhoneContact, RegisterContactInputSchema } from '../../doma
 import { PhoneContactSchema } from '../../domain/npc/schema';
 import { IdSchema } from '../../domain/common';
 import { hasExplicitMoney } from '../../domain/economy/commandContract';
+import { assetTables } from '../../domain/economy/schema';
 import { allEntityIds, DomainCommandSchema } from '../../domain/commands';
 import { isPregnancyChange } from '../../domain/pregnancy';
 import { WorldResultSchema } from '../../domain/drafts';
@@ -19,7 +20,7 @@ import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
 import { clockDestination } from '../../executors/variableText/compile';
-import { balancePathAccount } from '../../executors/variableText/transactions';
+import { balancePathAccount, parseBalanceReceipt } from '../../executors/variableText/transactions';
 import { haremPath } from '../../executors/variableText/harem';
 import { isHaremMembershipEdit } from '../../domain/harem/schema';
 import { parseVariablePath, variableTextLimits } from '../../parsers/variableText';
@@ -175,7 +176,27 @@ function mortgageLink(name: string | undefined, target: ReturnType<typeof variab
   return typeof debtId === 'string' ? [debtId] : [];
 }
 
-function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBalanceChange: boolean, state: GameState, secrets: readonly string[]): UpdateUnit<VariableStatement> {
+function balanceSetKind(input: VariableStatement, state: GameState) {
+  const ast = input.ast;
+  if (ast?.operation !== 'set') return;
+  const account = balancePathAccount(variablePath(input));
+  if (!account) return;
+  const income = parseBalanceReceipt(ast.value, account);
+  if (income?.success && income.matchesAccount) return 'receipt';
+  if (income || typeof state.economy.balances[account.currencyId]?.[account.kind] === 'number') return 'assignment';
+}
+
+function registersPurchase(path: ReturnType<typeof variablePath>) {
+  const [root, target, field, nested, ...rest] = path;
+  if (root?.kind !== 'root' && root?.kind !== 'field') return false;
+  if (root.name === 'items') return target?.kind === 'id' && (!field || field.kind === 'field' && field.name === 'purchase' && !nested);
+  return root.name === 'economy' && target?.kind === 'field' && assetTables.some(table => table === target.name) &&
+    field?.kind === 'id' && (!nested || nested.kind === 'field' && nested.name === 'purchase' && !rest.length);
+}
+
+function variableUnit(input: VariableStatement, commandIndex: number,
+  balanceLinks: { hasLooseBalanceChange: boolean; hasBalanceAssignmentPurchase: boolean },
+  state: GameState, secrets: readonly string[]): UpdateUnit<VariableStatement> {
   const { ast } = input;
   const nodes = variablePath(input);
   const [root, target, action, nestedAction] = nodes;
@@ -236,8 +257,14 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
         if (typeof personId === 'string') atomicRefs.push(personId);
     }
   }
-  if (hasLooseBalanceChange && (name === 'economy' ||
-    (name === 'items' && (!action || (action.kind === 'field' && action.name === 'purchase')))))
+  // A failed balance overwrite may stand in for a purchase debit. Keep it with
+  // that registration; income receipts stay eligible when the purchase is rejected.
+  const balanceSet = balanceSetKind(input, state);
+  const linkedPurchase = balanceLinks.hasBalanceAssignmentPurchase && (balanceSet === 'assignment' || registersPurchase(nodes));
+  const independentIncome = balanceLinks.hasBalanceAssignmentPurchase && ast?.operation === 'set' && name === 'economy' &&
+    target?.kind === 'field' && target.name === 'incomes' && action?.kind === 'id' && !nestedAction;
+  if (linkedPurchase || balanceLinks.hasLooseBalanceChange && !balanceSet && !independentIncome &&
+    (name === 'economy' || name === 'items' && (!action || action.kind === 'field' && action.name === 'purchase')))
     atomicKeys.push('loose-balance-and-inventory');
   // Index operations or transition commands consume the preceding value at the same path.
   // A whole protagonist update can write these same collections in the source protocol.
@@ -339,11 +366,14 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit => {
+    if (balanceSetKind(unit, state)) return false;
     if (/^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text)) return true;
     if (!unit.text.includes('=')) return false;
     const nodes = variablePath(unit);
     return nodes[2]?.kind === 'field' && balancePathAccount(nodes) !== undefined;
   });
+  const hasBalanceAssignmentPurchase = statements.value.some(unit => balanceSetKind(unit, state) === 'assignment') &&
+    statements.value.some(unit => registersPurchase(variablePath(unit)));
   // Independent roster edits may settle separately. Keep mixed household
   // transactions intact so a birth and its other family writes stay atomic.
   const roster = statements.value.flatMap(statement => {
@@ -353,7 +383,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     return ast.value.map(edit => ({ ...statement, ast: { ...ast, value: [edit] } }));
   });
   const units = (roster.length <= variableTextLimits.commandCount ? roster : statements.value)
-    .map((statement,index) => variableUnit(statement,index,hasLooseBalanceChange,state,repair?.secrets ?? []));
+    .map((statement,index) => variableUnit(statement,index,{hasLooseBalanceChange,hasBalanceAssignmentPurchase},state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
   const unknownFamilySources = units.filter(unit => {

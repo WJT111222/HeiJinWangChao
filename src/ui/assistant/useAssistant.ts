@@ -5,6 +5,7 @@ import { createThreads, type AssistantScope } from '../../assistant/threads';
 import { createLibrary } from '../../assistant/library';
 import type { ReadHost } from '../../assistant/session';
 import { cleanText } from '../../assistant/privacy';
+import { fushengPermissionKey, readFushengPermission, saveFushengPermission } from '../../assistant/permissions';
 import { runTask } from '../../assistant/task';
 import { createAssistantModel } from '../../assistant/transport';
 import { aiConfigKey, assistantRouteKey } from '../../services/ai/configuration';
@@ -55,21 +56,34 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
   const [ready, setReady] = useState(false);
   const [memoryOnly, setMemoryOnly] = useState(false);
   const [clearError, setClearError] = useState(false);
+  const [permission, setPermission] = useState(() => readFushengPermission(localStorage));
   const [native, setNative] = useState(false);
   const [stream, setStream] = useState(settings.runtime.streamStory);
   const [model, setModel] = useState(selectedModel);
   const refreshModel = () => setModel(selectedModel());
+  const active = useRef<Active | null>(null);
   useEffect(() => {
     function refresh(event: StorageEvent) {
       if (!event.key || [assistantApiKey, assistantRouteKey, aiConfigKey].includes(event.key)) refreshModel();
+      if ((!event.key || event.key === fushengPermissionKey) && !active.current)
+        setPermission(readFushengPermission(localStorage));
     }
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
   }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const active = useRef<Active | null>(null);
   const current = threads.find(thread => thread.id === selected);
+
+  function togglePermission() {
+    if (custom || active.current) return;
+    try {
+      const currentMode = readFushengPermission(localStorage);
+      setPermission(saveFushengPermission(localStorage, currentMode === 'autonomous' ? 'delegated' : 'autonomous'));
+    } catch {
+      // A failed local preference write grants no new permission.
+    }
+  }
 
   function save(thread: Thread) {
     void store.save(thread).catch(() => setMemoryOnly(true));
@@ -113,6 +127,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       setInput(draft => draft || running.draft);
     }
     setBusy(false);
+    setPermission(readFushengPermission(localStorage));
   }
   // Another tab may have saved new instructions for this same assistant.
   useLayoutEffect(() => { if (active.current) stop(); }, [custom?.revision]);
@@ -150,6 +165,8 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       id: current?.id ?? crypto.randomUUID(), title: current?.title ?? Array.from(text).slice(0, 36).join(''),
       updatedAt: Date.now(), turns: previous,
     };
+    const taskPermission = custom ? 'delegated' : readFushengPermission(localStorage);
+    setPermission(taskPermission);
     const running: Active = { controller: new AbortController(), draft: regenerate ? '' : input };
     active.current = running;
     if (!regenerate) setInput('');
@@ -189,9 +206,9 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       const session = readSession({
         scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },
-      }, previous, text, secrets, library);
+      }, previous, text, secrets, library, taskPermission);
       await runTask({
-        ...session, previousRun, custom,
+        ...session, previousRun, custom, permission: taskPermission,
         async refresh() {
           await session.refresh();
           // A different tab may have switched or deleted this character without a broadcast.
@@ -218,12 +235,13 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       if (active.current === running) {
         active.current = null;
         setBusy(false);
+        setPermission(readFushengPermission(localStorage));
         refreshModel();
       }
     }
   }
   return {
     custom, name: assistantName(custom), threads, current, busy, resume, ready, memoryOnly, clearError, model, refreshModel, input, setInput,
-    stream, setStream, native, setNative, select, clear, stop, send,
+    stream, setStream, native, setNative, permission, togglePermission, select, clear, stop, send,
   };
 }

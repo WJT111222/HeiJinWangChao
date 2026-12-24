@@ -20,8 +20,8 @@ const baselineHashes = {
   "regular/story": "2205fde3cc97b08909e15b6c6fb3204c4082ef0d5590868d3ba21e34dce068e2",
   "opening/entities": "7b5b1b2f187197ef2679500ea21254d8b92a452bbbe82fd4f01bb29edebb91c1",
   "regular/entities": "8a291b3a43ce2f856954d604d7a9aa58ba3960b07690fdd3ffe88a5bcc0adbc5",
-  "opening/variables": "b187db5804a2bc6936aafecf2d494addbd01726f8135ee3f383396acb952392d",
-  "regular/variables": "e3f5281a2cb854519c820ed1f7b953f34e566993c3709f3bc55be4e77331117c",
+  "opening/variables": "865a522a300f3edfe1a1ed8c62197c500b3a5460e8039a03f79e79c73b293d5c",
+  "regular/variables": "ccb177d8fa77b11807bbd2229739daf386c8bd2f048cba5e0e7437edd417bc6b",
   "opening/world": "ab68527355c87f17e628a37e4df3d0a42a2f8b0bd66f3024965aa360e714fc5a",
   "regular/world": "9574f46bdba93814f4657bf6da14260fe15ed750714263a792d275589bdd75eb"
 };

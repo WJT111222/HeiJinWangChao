@@ -22,13 +22,13 @@ import type { GameState } from '../../domain/state';
 import { openingTimeBase, openingTimeSelection, openingTimeZone, storyOpeningStartId, validStoryOpeningWindow, variablesChooseOpening } from '../../domain/openingTime';
 import { variableCommandsForTurn } from '../../domain/turnProjection';
 import type { JsonValue, ParsedVariableCommand } from '../../parsers/variableText';
-import { compileTransaction } from './transactions';
+import { balancePathAccount, compileTransaction } from './transactions';
 import { compileEntity, linkPureLoveChanges, memoryInputSchema, orgKnowledgeInputSchema, textInputSchema as textValue } from './entities';
 import { compileSystemOperation } from './systemFlow';
 import { validateAst } from './ast';
 import { digest, ExecutionContextSchema, failed } from './model';
 import { diagnosticForRule, diagnosticForSchema } from './diagnostics';
-import type { CommandOrigin, ExecutionResult, VariableExecutionContext, VariableExecutionPlan } from './model';
+import type { CommandOrigin, ExecutionError, ExecutionResult, VariableExecutionContext, VariableExecutionPlan } from './model';
 
 const fields = new Map<string, Mapping>([
   ['protagonist.healthText', { operation: 'set', kind: 'protagonist', field: 'healthText' }],
@@ -217,6 +217,8 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   const quantities = new Map(Object.values(base.items).map((item) => [item.id, item.quantity]));
   const values = sourceValues(base);
   const createdIds = new Set<string>();
+  const formalReceipts: { id: string; key: string; replayed: boolean }[] = [];
+  const balanceReceipts: { key: string; command: ParsedVariableCommand; origin: CommandOrigin }[] = [];
   const npcIds = new Set(Object.keys(base.npc));
   const npcIdentities = new Map(Object.values(base.npc).map(npc=>[npc.id,npc.identityKey]));
   const sceneEvents = new Map(Object.entries(base.events));
@@ -412,6 +414,11 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       createdIds.add(created);
     }
     if (c.type === 'CreateNpc') { npcIds.add(c.npc.id); npcIdentities.set(c.npc.id,c.npc.identityKey); }
+    if (c.type === 'ReceiveIncome') {
+      const key = fingerprint({ ...c.income, id: undefined });
+      if (balancePathAccount(command.path.nodes)) balanceReceipts.push({ key, command, origin });
+      else formalReceipts.push({ id: c.income.id, key, replayed: prior !== undefined });
+    }
     trackSourceValues(values, c);
     // 这里只计算UpdateItem所需的前值，不执行余额、归属或资产修改。
     if (c.type === 'AcquireItem' || c.type === 'PurchaseItem') quantities.set(c.item.id,c.item.quantity);
@@ -420,6 +427,25 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
       if (quantity === 0) quantities.delete(c.itemId); else quantities.set(c.itemId,quantity);
     }
     commands.push(c); origins.push(origin);
+  }
+  // A fully matching formal record takes precedence over the balance-path fallback.
+  // Defer the conflict until the formal candidate passes simulation, so an
+  // independent fallback can still settle if the formal candidate is isolated.
+  const ignoredIncomeOrigins = new Set<CommandOrigin>();
+  let incomeOverlap: ExecutionError | undefined;
+  if (balanceReceipts.length && formalReceipts.length) {
+    const formalKeys = new Set(formalReceipts.map(receipt => receipt.key));
+    const postedKeys = new Set(formalReceipts.filter(({ id, key, replayed }) => !replayed && Object.hasOwn(base.economy.incomes, id) &&
+      fingerprint({ ...base.economy.incomes[id], id: undefined }) === key).map(receipt => receipt.key));
+    for (const receipt of balanceReceipts) {
+      if (!formalKeys.has(receipt.key)) continue;
+      const conflict = failed('duplicate_or_conflicting_command', receipt.origin, [], {
+        ...diagnosticForRule(receipt.command, 'domain_schema'), domainRule: 'income_receipt_shadowed', commandType: 'ReceiveIncome',
+      });
+      if (postedKeys.has(receipt.key)) return conflict;
+      incomeOverlap ??= conflict.error;
+      ignoredIncomeOrigins.add(receipt.origin);
+    }
   }
   if (partnerBatch) {
     const { index, command, origin, common, prior } = partnerBatch;
@@ -437,16 +463,17 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
   }
   // 时间先应用，之后的互动/记忆统一使用本批最终时钟；其他指令保持文本顺序。
   // 不逐条提交或增加中间revision，倒退仍由原领域命令在整批模拟中拒绝。
-  const entries = commands.map((command, index) => ({ command, origin: origins[index] }));
+  const entries = commands.map((command, index) => ({ command, origin: origins[index] }))
+    .filter(({ origin }) => !origin || !ignoredIncomeOrigins.has(origin));
   const ordered = [...entries.filter((entry) => entry.command.type === 'SetWorldClock'),
     ...entries.filter((entry) => entry.command.type !== 'SetWorldClock')];
   const orderedCommands = ordered.map((entry) => entry.command);
   const priorTurn = current.appliedCommands.filter((entry) => entry.turnId === draft.turnId);
-  const exactReplay = commands.length > 0 && commands.every((c) => priorTurn.some((old) => old.commandId === c.commandId && old.fingerprint === fingerprint(c)));
-  if (priorTurn.length && (!exactReplay || priorTurn.length !== commands.length)) return failed('duplicate_or_conflicting_command');
+  const exactReplay = orderedCommands.length > 0 && orderedCommands.every((c) => priorTurn.some((old) => old.commandId === c.commandId && old.fingerprint === fingerprint(c)));
+  if (priorTurn.length && (!exactReplay || priorTurn.length !== orderedCommands.length)) return failed('duplicate_or_conflicting_command');
   if (current.revision !== context.expectedRevision && !exactReplay) return failed('revision_conflict');
   return { ok: true, value: { version: 1, stateDigest: await digest(fingerprint(current)), contextDigest: await digest(fingerprint(context)),
-    ast, commands: orderedCommands, origins: ordered.map((entry) => entry.origin) } };
+    ast, commands: orderedCommands, origins: ordered.map((entry) => entry.origin), ...(incomeOverlap ? { incomeOverlap } : {}) } };
 }
 
 async function mapMemory(command: ParsedVariableCommand, state: GameState, npcId: string,

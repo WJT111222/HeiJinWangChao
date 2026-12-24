@@ -157,3 +157,15 @@ it('旧版小剧场模板和覆盖并存时分步回报，保存失败不声称�
   expect(JSON.parse(docs.get(promptOverridesKey)!)).toEqual({ overrides: {} });
   expect(await readEffectivePrompt(module)).toBe(await readPromptResource(module));
 });
+
+it('自主模式的提示词与预设写入仍走正式编辑器和结构校验', async () => {
+  const { ctx } = setup();
+  const tools = registerTools(writingActions(ctx, null));
+  const signal = new AbortController().signal;
+  const edit = (name: string, args: object) => tools.find(name)!.run(args, signal);
+  expect((await edit('prompt_edit', { id: prompt, text: '观察人物自己的选择。' })).evidence.operation).toMatchObject({
+    status: 'applied', changes: [expect.objectContaining({ path: '/prompts/' + prompt, after: '观察人物自己的选择。' })],
+  });
+  expect((await edit('preset_edit', { id, entry, content: '检查本段的叙事节奏。' })).evidence.operation?.status).toBe('applied');
+  expect((await edit('preset_edit', { id, entry: 'missing', content: '无效' })).evidence.operation?.status).toBe('failed');
+});

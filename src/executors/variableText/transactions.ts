@@ -3,9 +3,10 @@ import { DomainCommandSchema } from '../../domain/commands';
 import type { DomainCommand } from '../../domain/commands';
 import { IdSchema } from '../../domain/common';
 import { AccountSchema, CurrencyIdSchema, type AccountRef } from '../../domain/economy/money';
+import { CommandIncomeSchema } from '../../domain/economy/schema';
 import type { ParsedVariableCommand, PathNode } from '../../parsers/variableText';
 import { failed } from './model';
-import { diagnosticForObject, diagnosticForRule, safeVariablePath } from './diagnostics';
+import { diagnosticForObject, diagnosticForSchema, diagnosticForRule, safeVariablePath } from './diagnostics';
 import type { ExecutionResult } from './model';
 
 type TransactionType = 'RegisterCurrency' | 'ExchangeFunds' | 'SpendFunds' | 'ReceiveIncome' | 'Borrow' | 'TransferFunds' | 'RepayDebt'
@@ -18,6 +19,8 @@ type AssetTable = keyof typeof assetTables;
 const isAssetTable = (name: string): name is AssetTable => Object.hasOwn(assetTables, name);
 interface Target { type: TransactionType; operation: 'set' | 'push' | 'add'; id?: string; table?: AssetTable; account?: AccountRef | z.infer<typeof AccountSchema> }
 const object = z.record(z.string(), z.unknown());
+const balanceReceipt = CommandIncomeSchema.required({ currencyId: true })
+  .omit({ expectedAt: true, scheduleText: true, sourceTurnId: true });
 
 /** 余额的点路径与方括号路径引用同一个账户。 */
 export function balancePathAccount(nodes: readonly PathNode[]): AccountRef | undefined {
@@ -27,6 +30,13 @@ export function balancePathAccount(nodes: readonly PathNode[]): AccountRef | und
   const currencyId = currency?.kind === 'id' ? currency.id : currency?.kind === 'field' ? currency.name : undefined;
   const id = CurrencyIdSchema.safeParse(currencyId), kind = AccountSchema.safeParse(field.name);
   if (id.success && kind.success) return { currencyId: id.data, kind: kind.data };
+}
+
+export function parseBalanceReceipt(value: unknown, account: AccountRef) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return;
+  const income = balanceReceipt.safeParse(value);
+  if (!income.success) return income;
+  return { ...income, matchesAccount: account.currencyId === income.data.currencyId && account.kind === income.data.account };
 }
 
 function target(command: ParsedVariableCommand): Target | undefined {
@@ -81,6 +91,16 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   const path = target(command);
   if (!path) return;
   if (command.operation !== path.operation) return failed('unsupported_operation');
+  // A complete receipt on a balance path is still a receipt. An absolute
+  // balance has no direction, source or transaction identity to recover.
+  const income = path.type === 'EstablishBalance' && typeof path.account === 'object'
+    ? parseBalanceReceipt(command.value, path.account) : undefined;
+  if (income) {
+    if (!income.success) return failed('type_mismatch', null, [], diagnosticForSchema(command, income.error));
+    if (!income.matchesAccount)
+      return failed('type_mismatch', null, [], { ...diagnosticForRule(command, 'path_identity'), commandType: 'ReceiveIncome' });
+    return { ok:true, value: { ...common, type:'ReceiveIncome', income: income.data } };
+  }
   if (path.type === 'EstablishBalance' || path.type === 'SpendFunds') {
     const spend = path.type === 'SpendFunds';
     const amount = spend && typeof command.value === 'number' ? -command.value : command.value;
