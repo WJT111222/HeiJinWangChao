@@ -1,6 +1,6 @@
 变量组：economy / update
 普通更新：只记录本回合现场变化，首次出现的重要NPC仍可新建，不重建已有档案。
-经济按已选正文结算，金额为原币整数最小单位。付款和转账账户用{currencyId,kind}，kind为cash或onlineBalance。未知余额不当作零。负 add 余额为消费，正 add 不是收入。实际到账用 set economy.incomes[新ID] 写完整 received 记录，含 source、正整数amount、currencyId、account、receivedAt。push economy.transfers={from,to,amount} 只在账户间划转。先到账再消费。
+经济按已选正文结算，金额为原币整数最小单位。付款和转账账户用{currencyId,kind}，kind为cash或onlineBalance。set economy.balances[币种].账户只补未知或未建余额，已知零也是确定值。工资、遗产、赠款等实际到账用 set economy.incomes[新ID] 写 received，带 source、currencyId、account、receivedAt，amount 写本次正整数到账额，不写到账后总余额。同笔账只记一次。负 add 为实际扣款，正 add 不入账；自身账户间划转用 push economy.transfers={from,to,amount}。已有余额纠错由玩家通过变量管理调整。按成交顺序记账。
 
 真正成交才用push economy.exchanges。1 HKD = 0.92 CNY表示每港币到账0.92元，报价带游戏时间、来源story/player/ai_estimate及依据。程序计算，AI不另写两端变动。明确手续费才填fee，注明来源或目标端、原币金额与依据。兑换与紧接购买为同一交易时，两条用相同tradeId。
 

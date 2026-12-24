@@ -20,6 +20,7 @@
 }
 .fs-tools { margin-top: 4px; }
 .assistant-controls { margin-right: auto; }
+.fs-tools:has(.fs-permission) { flex-wrap: wrap; }
 .fs-format .fs-icon { position: absolute; pointer-events: none; right: .45rem; }
 .modal.assistant-dialog .fs-writing textarea {
   display: block;
@@ -91,6 +92,16 @@
 .modal.assistant-dialog .fs-format select option { background: var(--fs-ink); }
 .modal.assistant-dialog .fs-inkwell .primary { min-width: 106px; }
 .modal.assistant-dialog .fs-pocket .fs-tools button { padding: 0; min-width: 84px; }
+.modal.assistant-dialog .fs-tools button.fs-permission {
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: .55rem;
+  border: 1px solid var(--line-2);
+}
+.modal.assistant-dialog .fs-tools button.fs-permission[aria-pressed=true] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
 .fs-pocket {
   padding: 0 var(--fs-gutter) max(10px, env(safe-area-inset-bottom));
   background: #141917;

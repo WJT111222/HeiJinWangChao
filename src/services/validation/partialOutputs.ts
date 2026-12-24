@@ -175,6 +175,16 @@ function mortgageLink(name: string | undefined, target: ReturnType<typeof variab
   return typeof debtId === 'string' ? [debtId] : [];
 }
 
+// A set of an already known account will only fail initialization, or carry
+// its own explicit receipt. Neither is a loose debit coupled to inventory.
+function independentBalanceSet(input: VariableStatement, state: GameState) {
+  if (input.ast?.operation !== 'set') return false;
+  const account = balancePathAccount(variablePath(input));
+  return account !== undefined &&
+    (typeof state.economy.balances[account.currencyId]?.[account.kind] === 'number' ||
+      (input.ast.value !== null && typeof input.ast.value === 'object' && !Array.isArray(input.ast.value)));
+}
+
 function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBalanceChange: boolean, state: GameState, secrets: readonly string[]): UpdateUnit<VariableStatement> {
   const { ast } = input;
   const nodes = variablePath(input);
@@ -236,7 +246,7 @@ function variableUnit(input: VariableStatement, commandIndex: number, hasLooseBa
         if (typeof personId === 'string') atomicRefs.push(personId);
     }
   }
-  if (hasLooseBalanceChange && (name === 'economy' ||
+  if (hasLooseBalanceChange && !independentBalanceSet(input, state) && (name === 'economy' ||
     (name === 'items' && (!action || (action.kind === 'field' && action.name === 'purchase')))))
     atomicKeys.push('loose-balance-and-inventory');
   // Index operations or transition commands consume the preceding value at the same path.
@@ -339,6 +349,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
   if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
   const hasLooseBalanceChange = statements.value.some(unit => {
+    if (independentBalanceSet(unit, state)) return false;
     if (/^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text)) return true;
     if (!unit.text.includes('=')) return false;
     const nodes = variablePath(unit);

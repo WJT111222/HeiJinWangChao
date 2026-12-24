@@ -1541,6 +1541,10 @@
         "baseCommit": "951907316f87489b61a5a5f553e92c81bf9863de",
         "notes": "玩家明确资产与币种优先，按正式开局起点当地日期选择可用的建议币种。",
         "sha256": "a7d8685fd09436b0fa040f0554d7c25f9a1f74a37a775c4b46e4c5e2dd346953"
+      },
+      "economyIncomeSettlement": {
+        "notes": "区分未知余额补填和实际收入到账，明确原币入账增量及已知余额纠错边界。",
+        "sha256": "c78c05f8898fded66ae1529ed1b04a9308c5954ba156fb9000bcec310622f26f"
       }
     },
     "variableGroups/economy/update.md": {
@@ -1586,6 +1590,10 @@
         "baseCommit": "645edd378597ea90c4742a13188259b2edf77c50",
         "notes": "多币种第二阶段：按原币最小单位、持仓账户和阶段权限更新经济契约，保留原资源来源。",
         "sha256": "d640c3e668b16e2849f307fb5bff99811641f4c1a0f26f230dc4d0acadaf9eb0"
+      },
+      "economyIncomeSettlement": {
+        "notes": "区分未知余额补填和实际收入到账，明确原币入账增量及已知余额纠错边界。",
+        "sha256": "0c4e1dba0e3d6addd28b20c24748e78d711f2b030f8ff91e37c281f010017f28"
       }
     },
     "variableGroups/economy/offscreen.md": {

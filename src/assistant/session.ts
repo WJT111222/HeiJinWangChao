@@ -12,6 +12,7 @@ import type { AssistantTool, ToolOutput } from './tools';
 
 import type { ActionContext, ActionHost } from './actions';
 import { bindActions, keyOf, knownAction } from './execution';
+import type { FushengPermission } from './permissions';
 import { requestedSources } from './requestedSources';
 
 export { requestedSources };
@@ -21,7 +22,7 @@ export type ReadHost = Pick<ReadContext, 'scope' | 'repository' | 'settings' | '
 
 /** One task owns all caches. Parallel tools share a readonly transaction, never a live transaction across model calls. */
 export function readSession(host: ReadHost, previous: readonly Turn[], question: string, secrets: readonly string[],
-  library = createLibrary()) {
+  library = createLibrary(), permission: FushengPermission = 'delegated') {
   const { scope, repository } = host;
   let pending: Promise<ReadGame> | undefined;
   let current: ReadGame | undefined;
@@ -125,7 +126,7 @@ export function readSession(host: ReadHost, previous: readonly Turn[], question:
         }
         return latest;
       },
-    });
+    }, permission);
   }
   const writes = host.actions ? actions(host.actions) : [];
   const extensions = [

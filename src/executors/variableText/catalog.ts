@@ -115,10 +115,10 @@ const entries:Entry[] = [
   {operation:'set',path:'economy.currencies[id]',commandType:'RegisterCurrency',value:CurrencySchema.omit({id:true})},
   {operation:'push',path:'economy.exchanges',commandType:'ExchangeFunds',value:ExchangeSchema.extend({tradeId})},
   ...AccountSchema.options.flatMap((field): Entry[]=>[
-    {operation:'set',path:`economy.balances[id].${field}`,commandType:'EstablishBalance',value:MoneySchema.describe('补足已确认的未知或未建立余额。')},
+    {operation:'set',path:`economy.balances[id].${field}`,commandType:'EstablishBalance',value:MoneySchema.describe('只初始化未知或未建立余额，已知零也不覆盖。')},
     {operation:'add',path:`economy.balances[id].${field}`,commandType:'SpendFunds',value:z.int().negative()},
   ]),
-  {operation:'set',path:'economy.incomes[id]',commandType:'ReceiveIncome',value:IncomeRecordSchema.omit({id:true}).extend({...currencyField,amount:positive,status:z.literal('received'),receivedAt:GameTimeSchema})},
+  {operation:'set',path:'economy.incomes[id]',commandType:'ReceiveIncome',value:IncomeRecordSchema.omit({id:true}).extend({...currencyField,amount:positive.describe('实际到账增量，用原币整数最小单位。'),status:z.literal('received'),receivedAt:GameTimeSchema})},
   {operation:'set',path:'economy.incomes[id].expected',commandType:'SetExpectedIncome',value:incomeScheduleValue},
   {operation:'set',path:'economy.debts[id].terms',commandType:'UpdateDebtTerms',value:DebtTermsSchema},
   {operation:'push',path:'economy.debts[id].increases',commandType:'IncreaseDebt',value:DebtIncreaseSchema},
