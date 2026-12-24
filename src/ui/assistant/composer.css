@@ -147,9 +147,11 @@
 }
 @container assistant (min-width: 550px) and (max-height: 500px) {
   .fs-pocket { display: grid; grid-template-columns: auto 1fr; padding-top: 6px; gap: 10px; }
+  .fs-pocket:has(.fs-permission) { grid-template-columns: 256px minmax(0, 1fr); }
   .fs-pocket .assistant-repeat { grid-column: 1 / -1; }
 }
 @container assistant (max-width: 360px) {
+  .fs-pocket:has(.fs-permission) .fs-notice { line-height: 1.35; }
   .fs-pocket .fs-latest + .fs-retry span { display: none; }
   .modal.assistant-dialog .fs-pocket .fs-tools .fs-latest + .fs-retry { min-width: 40px; }
 }
