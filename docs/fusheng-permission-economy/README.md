@@ -37,6 +37,19 @@
 
 助手回归覆盖委托的金额、操作范围和执行顺序，并在开启官方浮生自主模式后切换到自定义助手，核对自定义助手的写入权限及切回后的模式设置。
 
+## 扣款与购买登记联动回归
+
+在 `d9b90173` 复现了错误赋值 `set economy.balances[CNY].cash = 7500` 与上衣登记同时提交的问题。已知余额赋值被作为独立命令隔离，未能让物品和资产登记进入现有的扣款原子分组。修复让同批的这类赋值与购买登记重新分组。实际到账仍可独立入账，完整收款对象沿用原有兼容与去重处理。
+
+下列用例均从 100 元现金开始，经过文本解析、候选校验和正式 `settleTurn`，并核对日志与已执行命令回执。
+
+| 用例 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 错误余额赋值与上衣登记 | 现金 100 元，上衣入库 | 现金 100 元，两条一并隔离 |
+| 同批另有 40 元已到账收入 | 现金 140 元，上衣入库 | 现金 140 元，仅结算收入 |
+| 同批以资产登记或显式资产购买提交，并另有 40 元已到账收入 | 资产登记时现金 140 元，显式购买时现金 115 元。两种写法均登记资产 | 现金 140 元，资产不登记，收入正常结算 |
+| 合法扣款并入库、显式购买物品或资产 | 现金 75 元，取得对应物品或资产 | 现金 75 元，扣款和登记均有回执 |
+
 ## 变更文件
 
 | 文件 | 用途 |
@@ -49,7 +62,7 @@
 | `src/executors/variableText/catalog.ts`、`src/services/validation/commandCatalogSchemas.json` | 经济命令契约及生成目录 |
 | `prompts/variableGroups/economy/init.md`、`prompts/variableGroups/economy/update.md`、`prompts/manifest.json`、`prompts/sources.lock.json` | 开局与普通经济提示、资源元数据和来源摘要 |
 | `scripts/measure-system-flow.mjs`、`src/tests/prompts.test.ts`、`src/tests/__snapshots__/pure-love-request-baseline.test.ts.snap`、`src/tests/fixtures/prompt-cache-baseline.json`、`src/tests/fixtures/prompt-request-baseline.json.br`、`src/tests/fixtures/talent-variable-stages-baseline.json` | 校对并固定经济提示词的请求与预算基线 |
-| `src/tests/assistant-execution.test.ts`、`src/tests/assistant-writing-actions.test.ts`、`src/tests/economy-income-compat.test.ts` | 授权、写入、入账隔离及存档事务回归 |
+| `src/tests/assistant-execution.test.ts`、`src/tests/assistant-writing-actions.test.ts`、`src/tests/economy-income-compat.test.ts`、`src/tests/economy-purchase-settlement.test.ts` | 授权、写入、入账隔离、购买联动及存档事务回归 |
 | `e2e/fusheng-permission.spec.ts`、`e2e/assistant-custom-actions.spec.ts`、`e2e/economy-income-compat.spec.ts` | 用 Mock 模型验证双端实际界面操作、角色切换、正常回合及 IndexedDB 持久化 |
 | `docs/fusheng-permission-economy/README.md`、`desktop.png`、`mobile.png` | 专项说明和真实浏览器截图 |
 
