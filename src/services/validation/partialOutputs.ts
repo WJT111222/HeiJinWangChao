@@ -20,7 +20,7 @@ import type { TurnDraft } from '../../domain/drafts';
 import type { GameState } from '../../domain/state';
 import type { SkippedUpdate } from '../../domain/updateSettlement';
 import { clockDestination } from '../../executors/variableText/compile';
-import { balancePathAccount } from '../../executors/variableText/transactions';
+import { balancePathAccount, parseBalanceReceipt } from '../../executors/variableText/transactions';
 import { haremPath } from '../../executors/variableText/harem';
 import { isHaremMembershipEdit } from '../../domain/harem/schema';
 import { parseVariablePath, variableTextLimits } from '../../parsers/variableText';
@@ -181,8 +181,9 @@ function balanceSetKind(input: VariableStatement, state: GameState) {
   if (ast?.operation !== 'set') return;
   const account = balancePathAccount(variablePath(input));
   if (!account) return;
-  if (ast.value !== null && typeof ast.value === 'object' && !Array.isArray(ast.value)) return 'receipt';
-  if (typeof state.economy.balances[account.currencyId]?.[account.kind] === 'number') return 'known';
+  const income = parseBalanceReceipt(ast.value, account);
+  if (income?.success && income.matchesAccount) return 'receipt';
+  if (income || typeof state.economy.balances[account.currencyId]?.[account.kind] === 'number') return 'assignment';
 }
 
 function registersPurchase(path: ReturnType<typeof variablePath>) {
@@ -194,7 +195,7 @@ function registersPurchase(path: ReturnType<typeof variablePath>) {
 }
 
 function variableUnit(input: VariableStatement, commandIndex: number,
-  balanceLinks: { hasLooseBalanceChange: boolean; hasKnownBalancePurchase: boolean },
+  balanceLinks: { hasLooseBalanceChange: boolean; hasBalanceAssignmentPurchase: boolean },
   state: GameState, secrets: readonly string[]): UpdateUnit<VariableStatement> {
   const { ast } = input;
   const nodes = variablePath(input);
@@ -259,8 +260,8 @@ function variableUnit(input: VariableStatement, commandIndex: number,
   // A failed balance overwrite may stand in for a purchase debit. Keep it with
   // that registration; income receipts stay eligible when the purchase is rejected.
   const balanceSet = balanceSetKind(input, state);
-  const linkedPurchase = balanceLinks.hasKnownBalancePurchase && (balanceSet === 'known' || registersPurchase(nodes));
-  const independentIncome = balanceLinks.hasKnownBalancePurchase && ast?.operation === 'set' && name === 'economy' &&
+  const linkedPurchase = balanceLinks.hasBalanceAssignmentPurchase && (balanceSet === 'assignment' || registersPurchase(nodes));
+  const independentIncome = balanceLinks.hasBalanceAssignmentPurchase && ast?.operation === 'set' && name === 'economy' &&
     target?.kind === 'field' && target.name === 'incomes' && action?.kind === 'id' && !nestedAction;
   if (linkedPurchase || balanceLinks.hasLooseBalanceChange && !balanceSet && !independentIncome &&
     (name === 'economy' || name === 'items' && (!action || action.kind === 'field' && action.name === 'purchase')))
@@ -371,7 +372,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     const nodes = variablePath(unit);
     return nodes[2]?.kind === 'field' && balancePathAccount(nodes) !== undefined;
   });
-  const hasKnownBalancePurchase = statements.value.some(unit => balanceSetKind(unit, state) === 'known') &&
+  const hasBalanceAssignmentPurchase = statements.value.some(unit => balanceSetKind(unit, state) === 'assignment') &&
     statements.value.some(unit => registersPurchase(variablePath(unit)));
   // Independent roster edits may settle separately. Keep mixed household
   // transactions intact so a birth and its other family writes stay atomic.
@@ -382,7 +383,7 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
     return ast.value.map(edit => ({ ...statement, ast: { ...ast, value: [edit] } }));
   });
   const units = (roster.length <= variableTextLimits.commandCount ? roster : statements.value)
-    .map((statement,index) => variableUnit(statement,index,{hasLooseBalanceChange,hasKnownBalancePurchase},state,repair?.secrets ?? []));
+    .map((statement,index) => variableUnit(statement,index,{hasLooseBalanceChange,hasBalanceAssignmentPurchase},state,repair?.secrets ?? []));
   // An unreadable household operation cannot identify its newborns. Keep same-batch
   // new NPCs with that failed operation instead of persisting an unlinked birth.
   const unknownFamilySources = units.filter(unit => {

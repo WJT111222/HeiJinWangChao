@@ -32,6 +32,13 @@ export function balancePathAccount(nodes: readonly PathNode[]): AccountRef | und
   if (id.success && kind.success) return { currencyId: id.data, kind: kind.data };
 }
 
+export function parseBalanceReceipt(value: unknown, account: AccountRef) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return;
+  const income = balanceReceipt.safeParse(value);
+  if (!income.success) return income;
+  return { ...income, matchesAccount: account.currencyId === income.data.currencyId && account.kind === income.data.account };
+}
+
 function target(command: ParsedVariableCommand): Target | undefined {
   const [root, second, third, fourth] = command.path.nodes, length = command.path.nodes.length;
   if (length === 2 && root.name === 'protagonist' && second?.kind === 'field' && second.name === 'currentWear')
@@ -86,11 +93,11 @@ export function compileTransaction(command: ParsedVariableCommand, common: {comm
   if (command.operation !== path.operation) return failed('unsupported_operation');
   // A complete receipt on a balance path is still a receipt. An absolute
   // balance has no direction, source or transaction identity to recover.
-  if (path.type === 'EstablishBalance' && typeof path.account === 'object'
-      && command.value !== null && typeof command.value === 'object' && !Array.isArray(command.value)) {
-    const income = balanceReceipt.safeParse(command.value);
+  const income = path.type === 'EstablishBalance' && typeof path.account === 'object'
+    ? parseBalanceReceipt(command.value, path.account) : undefined;
+  if (income) {
     if (!income.success) return failed('type_mismatch', null, [], diagnosticForSchema(command, income.error));
-    if (path.account.currencyId !== income.data.currencyId || path.account.kind !== income.data.account)
+    if (!income.matchesAccount)
       return failed('type_mismatch', null, [], { ...diagnosticForRule(command, 'path_identity'), commandType: 'ReceiveIncome' });
     return { ok:true, value: { ...common, type:'ReceiveIncome', income: income.data } };
   }

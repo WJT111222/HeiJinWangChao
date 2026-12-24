@@ -57,6 +57,49 @@ describe('扣款与购买登记的正式结算', () => {
     expectFailedPurchase(result, 0, 'item');
   });
 
+  it.each([
+    { label: '物品登记', value: { balance: 7500 }, command: registerShirt, category: 'item' },
+    { label: '资产登记', value: { balance: 7500 }, command: registerAsset, category: 'economy' },
+    { label: '收款字段无效', value: { ...receipt, amount: -1 }, command: registerShirt, category: 'item' },
+    { label: '收款币种与路径不同', value: { ...receipt, currencyId: 'USD' }, command: registerAsset, category: 'economy' },
+    { label: '收款账户与路径不同', value: { ...receipt, account: 'onlineBalance' }, command: registerShirt, category: 'item' },
+  ])('错误余额对象与购买一起隔离（$label）', async ({ value, command, category }) => {
+    const { settled, result } = await settle(set('economy.balances[CNY].cash', value), command);
+    expect(settled.economy.balances.CNY).toEqual({ cash: 10000, onlineBalance: 20000 });
+    expect(settled.items).toEqual({});
+    expect(settled.economy.otherAssets).toEqual({});
+    expect(settled.economy.incomes).toEqual({});
+    expect(settled.appliedCommands).toEqual([]);
+    expect(result.settlement).toMatchObject({ accepted: 0, skipped: [
+      { commandIndex: 0, category: 'economy' },
+      { commandIndex: 1, category, reason: 'dependency', detail: { dependsOn: 0 } },
+    ] });
+  });
+
+  it.each([
+    { path: 'economy.balances[CNY].cash', compatible: false },
+    { path: 'economy.balances[CNY].cash', compatible: true },
+    { path: 'economy.balances.USD.cash', compatible: false },
+  ])('错误对象型扣款不拦住独立收入和人物变量（$path，兼容收入 $compatible）', async ({ path, compatible }) => {
+    const incomeCommand = compatible
+      ? set('economy.balances.CNY.cash', receipt)
+      : set(`economy.incomes[${incomeId}]`, income);
+    const { settled, result } = await settle(set(path, { balance: 7500 }), registerShirt, registerAsset, incomeCommand,
+      set('protagonist.emotionText', '核对后放下心来'));
+    expect(settled.economy.balances.CNY).toEqual({ cash: 14000, onlineBalance: 20000 });
+    expect(settled.economy.balances.USD).toBeUndefined();
+    expect(settled.items).toEqual({});
+    expect(settled.economy.otherAssets).toEqual({});
+    expect(settled.economy.incomes).toEqual({ [incomeId]: receipt });
+    expect(settled.protagonist.emotionText).toBe('核对后放下心来');
+    expect(result.commands.map(command => command.type)).toEqual(['ReceiveIncome', 'UpdateProtagonist']);
+    expect(result.settlement).toMatchObject({ accepted: 2, skipped: [
+      { commandIndex: 0, category: 'economy' },
+      { commandIndex: 1, category: 'item', reason: 'dependency', detail: { dependsOn: 0 } },
+      { commandIndex: 2, category: 'economy', reason: 'dependency', detail: { dependsOn: 0 } },
+    ] });
+  });
+
   it.each([false, true])('失败购买同批的独立收入正常结算，走兼容路径 %s', async compatible => {
     const incomeCommand = compatible
       ? set('economy.balances.CNY.cash', receipt)

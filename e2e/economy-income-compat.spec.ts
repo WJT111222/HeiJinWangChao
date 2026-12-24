@@ -51,7 +51,10 @@ test('遗产到账的两种路径只结算正式记录，同批非法设余额�
   expect(model.calls).toEqual(stages);
 });
 
-test('失败扣款与物品、资产一起隔离，独立收入和回执刷新后保留', { tag: '@core' }, async ({ page }) => {
+for (const { value, rule, suffix } of [
+  { value: 7500, rule: 'balance_already_known', suffix: '' },
+  { value: { balance: 7500 }, rule: 'domain_schema', suffix: '（错误余额对象）' },
+]) test('失败扣款与物品、资产一起隔离，独立收入和回执刷新后保留' + suffix, { tag: '@core' }, async ({ page }) => {
   const initial = partnerAlbum({ empty: true });
   initial.economy.balances.CNY.cash = 10000;
   const ownerRef = { kind: 'protagonist', id: initial.protagonist.id };
@@ -60,7 +63,7 @@ test('失败扣款与物品、资产一起隔离，独立收入和回执刷新�
     narrative: () => '林舟核对了购买清单和单独到账的工资。',
     scene: () => [
       cmd('worldClock', clock(1)),
-      cmd('economy.balances[CNY].cash', 7500),
+      cmd('economy.balances[CNY].cash', value),
       cmd('items[review-shirt]', { name: '上衣', category: 'top', quantity: 1, ownerRef, conditionText: '完好' }),
       cmd('economy.otherAssets[review-asset]', { name: '收藏品', category: '收藏', details: '原盒保存', ownerRef,
         estimatedValue: 2500, currencyId: 'CNY', source: '购买', statusText: '完好' }),
@@ -87,7 +90,7 @@ test('失败扣款与物品、资产一起隔离，独立收入和回执刷新�
   }, initial.saveId);
   const settlement = await readSettlement();
   expect(settlement).toMatchObject({ accepted: 2, skipped: [
-    { commandIndex: 1, detail: { rule: 'balance_already_known' } },
+    { commandIndex: 1, detail: { rule } },
     { commandIndex: 2, reason: 'dependency', detail: { dependsOn: 1 } },
     { commandIndex: 3, reason: 'dependency', detail: { dependsOn: 1 } },
     { commandIndex: 5, detail: { rule: 'income_receipt_shadowed' } },
