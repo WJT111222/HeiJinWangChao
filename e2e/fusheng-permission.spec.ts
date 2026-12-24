@@ -57,6 +57,8 @@ for (const [protocol, stream] of [['text', false], ['native', true], ['text', tr
     const receipt = (index: number) => protocol === 'text' ? results(requests[index])[0] :
       JSON.parse(requests[index].messages.find(message => message.tool_call_id === correction.id)!.content);
     const opening = before.state.economy.balances.CNY.onlineBalance;
+    expect(requests[0].messages[0].content).toContain('玩家已开启自主模式');
+    expect(requests[0].messages[0].content).not.toContain('收到明确操作委托后');
     expect(receipt(1).operation).toMatchObject({ status: 'applied',
       changes: [{ path: balancePath, before: opening, after: opening + 58_000_000 }] });
     const after = await data(page);
@@ -88,6 +90,7 @@ for (const [protocol, stream] of [['text', false], ['native', true], ['text', tr
     await expect(delegated).toBeEnabled();
     expect(requests).toHaveLength(4);
     expect(requests.map(wire => Boolean(wire.stream))).toEqual([stream, stream, stream, stream]);
+    expect(requests[2].messages[0].content).toContain('收到明确操作委托后');
     expect(receipt(3)).toMatchObject({ operation: { status: 'failed', detail: expect.stringContaining('超出本次委托') } });
     expect(await data(page)).toEqual(after);
   });

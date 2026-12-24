@@ -35,7 +35,7 @@
 | --- | --- |
 | `src/assistant/permissions.ts` | 官方浮生的本地权限偏好及旧设置默认值 |
 | `src/assistant/execution.ts`、`src/assistant/session.ts`、`src/assistant/task.ts` | 固定本次请求权限，执行对应的工具授权与校验 |
-| `src/assistant/prompts.ts`、`src/assistant/actions/writing.ts` | 自主提示及现有提示词、预设写入工具的授权切换 |
+| `src/assistant/fusheng/identity.txt`、`src/assistant/prompts.ts`、`src/assistant/actions/writing.ts` | 自主提示及现有提示词、预设写入工具的授权切换 |
 | `src/ui/assistant/Composer.tsx`、`src/ui/assistant/composer.css`、`src/ui/assistant/useAssistant.ts` | 浮生输入区权限按钮、双端样式、忙碌状态及持久化 |
 | `src/executors/variableText/transactions.ts`、`src/executors/variableText/aggregateDiagnostics.ts`、`src/services/validation/partialOutputs.ts` | 复用正式收款命令处理误放的结构化到账记录，隔离已知余额错误并返回诊断 |
 | `src/executors/variableText/catalog.ts`、`src/services/validation/commandCatalogSchemas.json` | 经济命令契约及生成目录 |
