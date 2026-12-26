@@ -10,11 +10,17 @@ export type VertexConfig = z.infer<typeof VertexConfigSchema>;
 export const defaultVertex: VertexConfig = { auth: 'oauth', projectId: '', location: 'global' };
 export const vertexRoot = 'https://aiplatform.googleapis.com/v1';
 
-export function vertexConfigValid(vertex?: VertexConfig): vertex is VertexConfig {
-  if (!vertex) return false;
+export function vertexConfigIssue(vertex?: VertexConfig) {
+  if (!vertex) return 'vertex_invalid';
+  if (vertex.auth === 'apiKey') return;
+  if (vertex.auth !== 'oauth') return 'vertex_invalid';
+  if (!/^[a-z0-9][a-z0-9.:-]*$/i.test(vertex.projectId.trim())) return 'vertex_project';
   // The location becomes part of the Google hostname. Never accept URL components here.
-  return vertex.auth === 'apiKey' || (vertex.auth === 'oauth' &&
-    /^[a-z0-9][a-z0-9.:-]*$/i.test(vertex.projectId.trim()) && /^[a-z0-9-]+$/i.test(vertex.location.trim()));
+  if (!/^[a-z0-9-]+$/i.test(vertex.location.trim())) return 'vertex_location';
+}
+
+export function vertexConfigValid(vertex?: VertexConfig): vertex is VertexConfig {
+  return vertexConfigIssue(vertex) === undefined;
 }
 
 // https://github.com/googleapis/js-genai/blob/main/src/_api_client.ts

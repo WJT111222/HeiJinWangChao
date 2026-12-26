@@ -1,4 +1,5 @@
-import { readAiConfig, type AiConfig, type Channel } from './configuration';
+import { configError } from './errors';
+import { channelOwner, readAiConfig, type AiConfig, type AiStage, type Channel } from './configuration';
 // 密钥独立于渠道配置、游戏状态及提示词。默认 sessionStorage；长期保留只由显式用户选择触发。
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const keyFor = (id: string) => `heijin.credential.v1:${id}`;
@@ -7,8 +8,25 @@ const keyFor = (id: string) => `heijin.credential.v1:${id}`;
 export function credentialId(channel: Pick<Channel, 'id' | 'protocol' | 'vertex'>) {
   return channel.protocol === 'vertex' ? `vertex/${channel.vertex?.auth ?? 'oauth'}/${channel.id}` : channel.id;
 }
-export function channelCredentials(config: AiConfig, vault: CredentialVault) {
-  return config.channels.map(channel => vault.get(credentialId(channel))).filter(Boolean);
+export function browserAiInputs(stage?: AiStage) {
+  let storage: Storage;
+  try { storage = localStorage; }
+  catch { throw configError('storage_unavailable', 'aiConfig'); }
+  const config = readAiConfig(storage, stage);
+  try { return { config, vault: new CredentialVault(sessionStorage, storage) }; }
+  catch { throw configError('credential_unavailable', 'channel.credentials'); }
+}
+
+export function readChannelCredential(config: AiConfig, channel: Channel, vault: CredentialVault, stage?: AiStage) {
+  try { return vault.get(credentialId(channel)); }
+  catch {
+    const owner = channelOwner(config, channel, stage);
+    throw configError('credential_unavailable', 'channel.credentials', owner?.stage, owner?.source);
+  }
+}
+
+export function channelCredentials(config: AiConfig, vault: CredentialVault, stage?: AiStage) {
+  return config.channels.map(channel => readChannelCredential(config, channel, vault, stage)).filter(Boolean);
 }
 export class CredentialVault {
   constructor(

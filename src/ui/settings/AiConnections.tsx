@@ -2,7 +2,7 @@ import { compatibleBase, credentialScope } from '../../services/ai/compatibleEnd
 import { classifyAiAddress, isDirectOnlyAiAddress } from '../../services/ai/address';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  AiConfigSchema, captureAiConfigUndo,
+  AiConfigSchema, captureAiConfigUndo, configIssue,
   defaultAiConfig, defaultMaxOutputTokens,
   newChannel,
   readAiConfig,
@@ -88,8 +88,10 @@ function readStoredSettings() {
 function initial(): { draft: Draft; credentials: VaultSnapshot; vault?: CredentialVault; notice: string } {
   try {
     return readStoredSettings();
-  } catch {
-    return { credentials: [], draft: { config: defaultAiConfig(), keys: {}, remember: {}, presets: {} }, notice: 'AI 配置或浏览器存储无法读取；原始数据未被覆盖。' };
+  } catch (error) {
+    const safe = safeAiError(error);
+    const notice = safe.details?.configRule ? safe.message : 'AI 配置或浏览器存储无法读取；原始数据未被覆盖。';
+    return { credentials: [], draft: { config: defaultAiConfig(), keys: {}, remember: {}, presets: {} }, notice };
   }
 }
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -108,6 +110,7 @@ export function AiConnections(props: {
   workspace: ReturnType<typeof useAiSettingsDraft>;
 } & ({ page: 'dedicated'; modelLabel: string; onClear: () => void } | {
   page: 'channels' | 'routing';
+  initialChannelId?: string;
   navigate: (page: SettingsPage) => void;
   onChannelName: (name: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -120,7 +123,7 @@ export function AiConnections(props: {
   const { onDirtyChange, editing, onEditingChange, onChannelName, navigate } = dedicated ? {} : props;
   const desktop = useDesktopFeedback();
   const { start, draft, setDraft, saved, setSaved, saving, setSaving, reloadReason, setReloadReason } = workspace;
-  const [selectedId, setSelectedId] = useState(draft.config.channels[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState((dedicated ? undefined : props.initialChannelId) ?? draft.config.channels[0]?.id ?? '');
   const [showKey, setShowKey] = useState(false);
   const [urlEditing, setUrlEditing] = useState<Record<string, boolean>>({});
   const [manual, setManual] = useState<Partial<Record<ModelRoute, boolean>>>({});
@@ -333,7 +336,7 @@ export function AiConnections(props: {
     if (saving || reloadReason) return;
     if (problems.length) { setNotice(problems[0], 'warn'); return; }
     const checked = AiConfigSchema.safeParse(config);
-    if (!checked.success) { setNotice('配置无效。请核对名称、服务地址、模型 ID 和生成参数。地址不能包含凭证、查询参数或片段。'); return; }
+    if (!checked.success) { setNotice('配置无效。请核对以下设置。' + configIssue(config, checked.error.issues[0]).message); return; }
     const vault = start.vault;
     if (!vault) { setNotice('保存失败，请检查浏览器存储权限或空间后重试。'); return; }
     setNotice('', 'info');
@@ -510,7 +513,7 @@ export function AiConnections(props: {
     const loading = list?.status === 'loading';
     const options = (list?.models ?? []).map((item) => ({ value: item, label: item }));
     if (model && !options.some((option) => option.value === model)) options.unshift({ value: model, label: list?.models.length ? `${model}（手动）` : model });
-    return <div className={`ai-use ${follow ? 'is-follow' : ''}`} key={stage}>
+    return <div data-model-route={stage} className={`ai-use ${follow ? 'is-follow' : ''}`} key={stage}>
       <div className="ai-use-name"><strong>{label}</strong><small>{hint}</small></div>
       <span className="ai-frequency">{frequency}</span>
       <div className="ai-use-controls">{stage === 'story' ? <span className="ai-pill">必填</span> : <div className="ai-seg" role="group" aria-label={`${label}模型来源`}>

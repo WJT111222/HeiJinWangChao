@@ -3,8 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { AiClient } from '../../services/ai/client';
-import { readAiConfig } from '../../services/ai/configuration';
-import { CredentialVault } from '../../services/ai/credentials';
+import { browserAiInputs } from '../../services/ai/credentials';
 import { VariableStage } from '../../workflows/variableStage';
 import { storyError } from '../../workflows/storyStage';
 import { captureRunInputs, executeWithAutoRetry } from '../../workflows/stageRetry';
@@ -57,8 +56,8 @@ export function useVariableGeneration(
     try {
       const frozen = captureRunInputs({
         settings,
-        config: readAiConfig(localStorage),
-        vault: new CredentialVault(sessionStorage, localStorage),
+        ...browserAiInputs(phaseName),
+        stage: phaseName,
       });
       const saved = await withHeldStageLock(draft.saveId, async (guard) => {
         const stage = new VariableStage(repository, new AiClient(), guard, phaseName);

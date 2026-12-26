@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiError, configError } from './errors';
 import { VertexConfigSchema, defaultVertex, vertexBaseUrl, vertexRoot } from './vertex';
 import { IdSchema } from '../../domain/common';
 import { readDocument } from '../local/documents';
@@ -93,20 +94,125 @@ export const AiConfigSchema = z
   })
   .superRefine((config, ctx) => {
     if (new Set(config.channels.map((c) => c.id)).size !== config.channels.length)
-      ctx.addIssue({ code: 'custom', message: '渠道 ID 重复' });
-    for (const route of Object.values(config.routes)) {
+      ctx.addIssue({ code: 'custom', path: ['channels'], message: '渠道 ID 重复' });
+    for (const [stage, route] of Object.entries(config.routes)) {
       const saved = 'independent' in route ? route.independent : undefined;
       if (
         'channelId' in route &&
         route.channelId &&
         !config.channels.some((c) => c.id === route.channelId)
       )
-        ctx.addIssue({ code: 'custom', message: '路由引用的渠道不存在' });
+        ctx.addIssue({ code: 'custom', path: ['routes', stage, 'channelId'], message: '路由引用的渠道不存在' });
       if (saved?.channelId && !config.channels.some((c) => c.id === saved.channelId))
-        ctx.addIssue({ code: 'custom', message: '独立模型选择引用的渠道不存在' });
+        ctx.addIssue({ code: 'custom', path: ['routes', stage, 'independent', 'channelId'], message: '独立模型选择引用的渠道不存在' });
     }
   });
 export type AiConfig = z.infer<typeof AiConfigSchema>;
+
+// Use the same chain for draft previews, request snapshots and error attribution.
+export function routeSelection(config: AiConfig, stage: ModelRoute) {
+  const seen = new Set<ModelRoute>();
+  let source = stage;
+  while (!seen.has(source)) {
+    seen.add(source);
+    const selected = config.routes?.[source];
+    if (!selected || typeof selected !== 'object') break;
+    if ('channelId' in selected) return { route: selected, source };
+    if (!Object.hasOwn(followTargets, selected.mode)) break;
+    source = followTargets[selected.mode];
+  }
+  throw configError(source === stage ? 'route_invalid' : 'follow_missing', `routes.${source}`, stage, source);
+}
+
+export function modelIssue(value: unknown) {
+  return typeof value === 'string' && value !== value.trim() ? 'model_whitespace' : 'model_invalid';
+}
+
+export function channelIssue(path: PropertyKey[], channel: Partial<Channel> | undefined, stage?: ModelRoute, source = stage) {
+  const [field, part] = path;
+  const fail = (rule: Parameters<typeof configError>[0], name: string) => configError(rule, name, stage, source);
+  switch (field) {
+    case 'id': return fail('channel_invalid', 'channel.id');
+    case 'name': return fail('channel_name', 'channel.name');
+    case 'protocol': return fail('protocol_invalid', 'channel.protocol');
+    case 'generationRoute': return fail('channel_invalid', 'channel.generationRoute');
+    case 'baseUrl': return fail(channel?.baseUrl ? 'base_url_invalid' : 'base_url_missing', 'channel.baseUrl');
+    case 'defaultModel': return fail(modelIssue(channel?.defaultModel), 'channel.defaultModel');
+    case 'vertex':
+      if (part === 'projectId') return fail('vertex_project', 'channel.vertex.projectId');
+      if (part === 'location') return fail('vertex_location', 'channel.vertex.location');
+      return fail('vertex_invalid', part === 'auth' ? 'channel.vertex.auth' : 'channel.vertex');
+    case 'parameters':
+      if (part === 'maxOutputTokens') return fail('output_tokens_invalid', 'channel.parameters.maxOutputTokens');
+      if (part === 'temperature') return fail('temperature_invalid', 'channel.parameters.temperature');
+      return fail('parameters_invalid', 'channel.parameters');
+    case 'compatibility': return fail('compatibility_invalid', part === 'cotModels' ? 'channel.compatibility.cotModels' : 'channel.compatibility');
+    default: return fail('channel_invalid', 'channel');
+  }
+}
+
+function routeName(value: unknown): value is ModelRoute {
+  return value === 'story' || typeof value === 'string' && Object.hasOwn(routeDefaults, value);
+}
+
+// A shared or unused channel has no unique owner during global document validation.
+export function channelOwner(config: AiConfig, channel: Channel, requested?: ModelRoute) {
+  if (!channel?.id) return;
+  if (requested) {
+    try {
+      const { source, route } = routeSelection(config, requested);
+      if (route.channelId === channel.id) return { stage: requested, source };
+    } catch { /* The document may also have a broken route. */ }
+  }
+  const owners = Object.keys(config.routes ?? {}).filter(routeName).filter(stage => {
+    const selection = config.routes[stage];
+    return selection && typeof selection === 'object' && 'channelId' in selection && selection.channelId === channel.id;
+  });
+  if (owners.length === 1) return { stage: owners[0], source: owners[0] };
+}
+
+// Only translate a schema failure. Never copy raw issue text, unknown keys or channel identifiers.
+export function configIssue(config: AiConfig, issue: z.ZodIssue, requested?: ModelRoute) {
+  const [root, key, field, nested] = issue.path;
+  if (root === 'channels') {
+    if (issue.code === 'custom' && key === undefined) return configError('duplicate_channel', 'channels');
+    if (typeof key !== 'number') return configError('channel_invalid', 'channels');
+    const channel = config.channels[key];
+    const owner = channelOwner(config, channel, requested);
+    return channelIssue(issue.path.slice(2), channel, owner?.stage, owner?.source);
+  }
+  if (root !== 'routes') return configError('config_invalid', 'aiConfig');
+  if (!routeName(key)) return configError('config_invalid', 'routes');
+  const route = config.routes[key];
+  const saved = field === 'independent';
+  const part = saved ? nested : field;
+  const prefix = `routes.${key}${saved ? '.independent' : ''}`;
+  const path = part === 'modelId' || part === 'channelId' || part === 'mode' ? prefix + '.' + part : prefix;
+  let stage = key;
+  if (!saved && requested && requested !== key) {
+    try {
+      if (routeSelection(config, requested).source === key) stage = requested;
+    } catch (error) {
+      if (error instanceof AiError && error.details?.configSource === key) return error;
+    }
+  }
+  if (issue.code === 'custom' && part === 'channelId')
+    return configError(saved ? 'saved_channel_missing' : 'channel_not_found', path, stage, key);
+  if (route && typeof route === 'object') {
+    const direct = saved && 'independent' in route ? route.independent : route;
+    if (part === 'modelId' && direct && typeof direct === 'object' && 'modelId' in direct && typeof direct.modelId === 'string')
+      return configError(modelIssue(direct.modelId), path, stage, key);
+    if (saved || 'mode' in route && route.mode === 'independent') return configError('independent_incomplete', path, stage, key);
+  }
+  return configError('route_invalid', path, stage, key);
+}
+
+export function parseAiConfig(value: unknown, stage?: ModelRoute) {
+  const result = AiConfigSchema.safeParse(value);
+  if (!result.success) throw configIssue(value as AiConfig, result.error.issues[0], stage);
+  return result.data;
+}
+
 export function defaultAiConfig(): AiConfig {
   return AiConfigSchema.parse({ version: 1, channels: [], routes: {
     story: { channelId: '', modelId: '' }, variables: { mode: routeDefaults.variables }, world: { mode: routeDefaults.world },
@@ -143,9 +249,12 @@ function readAssistantRoute(storage: Pick<Storage, 'getItem'>) {
   catch { return undefined; } // 助手偏好不可读时仍能用原有渠道和模型分配。
 }
 
-export function readAiConfig(storage: Pick<Storage, 'getItem'>) {
-  const config = readDocument(storage, aiConfigKey, AiConfigSchema);
-  if (!config) return defaultAiConfig();
+export function readAiConfig(storage: Pick<Storage, 'getItem'>, stage?: ModelRoute) {
+  let raw: unknown;
+  try { raw = readDocument(storage, aiConfigKey, z.unknown()); }
+  catch (error) { throw configError(error instanceof SyntaxError ? 'json_invalid' : 'storage_unavailable', 'aiConfig'); }
+  if (raw === undefined) return defaultAiConfig();
+  const config = parseAiConfig(raw, stage);
   // 第二阶段集成页会内嵌独立选择或备份。它自动补出的默认跟随不应覆盖新页的选择。
   const inline = config.routes.assistant;
   if (inline.mode === 'independent' || inline.independent) return config;

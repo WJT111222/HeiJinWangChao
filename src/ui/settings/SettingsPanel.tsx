@@ -1,3 +1,4 @@
+import { type ConfigTarget } from '../../services/ai/configDiagnostic';
 import { DialogHeading } from '../DialogHeading';
 import { ReadingPreferences } from './ReadingPreferences';
 import { SuggestionFeedback } from '../feedback/FeedbackForms';
@@ -53,6 +54,7 @@ function literarySettingsActive() {
   try { return Boolean(captureStoryPreset()); } catch { return false; }
 }
 export function SettingsPanel({
+  initialTarget,
   settings,
   onSave,
   onOpenPlayerInstructions,
@@ -68,6 +70,7 @@ export function SettingsPanel({
   storageDiagnostics,
   haremPreference,
 }: {
+  initialTarget?: ConfigTarget;
   settings: Settings;
   repository?: SaveRepository;
   activeSaveId?: string;
@@ -97,10 +100,22 @@ export function SettingsPanel({
   const [orderDirty, setOrderDirty] = useState(false);
   const [imageDirty, setImageDirty] = useState(false);
   const [literaryDirty, setLiteraryDirty] = useState(false);
-  const [mobileHome,setMobileHome]=useState(!desktop);
+  const [mobileHome,setMobileHome]=useState(!desktop && !initialTarget);
   const host=useRef<HTMLDivElement>(null),lastCategory=useRef<SettingsPage>('channels'),homeScroll=useRef(0),categoryHeading=useRef<HTMLHeadingElement>(null);
-  const [tab, setTab] = useState<SettingsPage>('channels');
-  const [editingChannel, setEditingChannel] = useState(false);
+  const [tab, setTab] = useState<SettingsPage>(initialTarget?.page ?? 'channels');
+  const [initialChannelId] = useState(() => {
+    if (initialTarget?.page !== 'channels' || !initialTarget.source) return;
+    const route = aiWorkspace.saved.config.routes[initialTarget.source];
+    return 'channelId' in route && route.channelId ? route.channelId : undefined;
+  });
+  const [editingChannel, setEditingChannel] = useState(Boolean(initialChannelId));
+  useEffect(() => {
+    if (initialTarget?.page !== 'routing' || !initialTarget.source) return;
+    const frame = requestAnimationFrame(() => {
+      host.current?.querySelector(`[data-model-route="${initialTarget.source}"]`)?.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialTarget]);
   const channelListScroll = useRef(0);
   const channelScrollPending = useRef(false);
   const mobileBack = useRef<HTMLButtonElement>(null);
@@ -340,7 +355,7 @@ export function SettingsPanel({
                 : creationWorldbook} />
           </Suspense>
         )}
-        {(tab === 'channels' || tab === 'routing') && <AiConnections workspace={aiWorkspace} page={tab} navigate={navigate} onChannelName={setChannelName} timeoutSeconds={settings.runtime.timeoutSeconds} onDirtyChange={aiDirtyChanged}
+        {(tab === 'channels' || tab === 'routing') && <AiConnections initialChannelId={initialChannelId} workspace={aiWorkspace} page={tab} navigate={navigate} onChannelName={setChannelName} timeoutSeconds={settings.runtime.timeoutSeconds} onDirtyChange={aiDirtyChanged}
           editing={editingChannel} onEditingChange={changeChannelEditor} />}
         {tab === 'writing' && (
           <>

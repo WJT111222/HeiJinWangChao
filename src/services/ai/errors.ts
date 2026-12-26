@@ -1,3 +1,5 @@
+import { configMessage, safeConfigDiagnostic, type ConfigDiagnostic, type ConfigRule } from './configDiagnostic';
+import type { ModelRoute } from './configuration';
 import { unexpectedException } from './unexpectedException';
 import { safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
@@ -155,6 +157,10 @@ type GenerationFailureAdvice = 'content_filter' | 'generation_timeout' | 'local_
 const generationFailureAdvice = new WeakMap<AiError, GenerationFailureAdvice>();
 
 function aiErrorMessage(code: AiErrorCode, details?: AiError['details'], advice?: GenerationFailureAdvice) {
+  if (details?.configRule && (code === 'configuration' || code === 'credentials')) {
+    const config = safeConfigDiagnostic(details);
+    return config ? configMessage(config) : messages[code];
+  }
   if (details?.storyRule) return storyDiagnosticMessage(safeStoryDiagnostic(details));
   const fieldPath = details?.fieldPath;
   const fieldMessage = fieldMessages.get(fieldPath ?? '') ?? (code === 'invalid_output' ? invalidDeliveryMessages.get(fieldPath ?? '') : undefined);
@@ -175,13 +181,22 @@ export class AiError extends Error {
   constructor(
     public readonly code: AiErrorCode,
     public readonly status?: number,
-    public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic>,
+    public readonly details?: { fieldPath?: string; commandType?: string; commandIndex?: number; relatedCommandIndices?: number[]; worldRule?: WorldRule; eventEntryReason?: EventEntryReason; variableStep?: VariableStep; retryAfterMs?: number; quota?: boolean } & Partial<ExecutionDiagnostic> & Partial<StoryDiagnostic> & Partial<ConfigDiagnostic>,
   ) {
     super(aiErrorMessage(code, details));
     if (details?.storyRule) this.details = safeStoryDiagnostic(details);
     this.name = 'AiError';
   }
 }
+export function configError(configRule: ConfigRule, fieldPath: string, stage?: ModelRoute, source = stage) {
+  const credentials = configRule === 'credential_unavailable' || configRule === 'api_key_missing' || configRule === 'vertex_token_missing';
+  return new AiError(credentials ? 'credentials' : 'configuration', undefined, {
+    configRule, fieldPath, configStage: stage ?? 'global',
+    ...(source && { configSource: source }),
+    ...(source && configRule !== 'route_invalid' && { routeMode: stage === source ? 'independent' : 'follow' }),
+  });
+}
+
 // 内置交付的 Story 失败会重新包装。保留安全展示路径，不把它写入重试和草稿流程读取的 details。
 const deliveryPresentation = new WeakMap<AiError, string>();
 export function storyDeliveryFailure(error: AiError) {

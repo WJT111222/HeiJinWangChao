@@ -249,6 +249,51 @@ describe('真实三阶段顺序协调及恢复，正式 GameState 不变', () =>
     });
     expect(transport).toHaveBeenCalledTimes(1);
   });
+  it.each(stages)('%s 的渠道或模型未选时准确定位，预检不请求也不写草稿', async stage => {
+    for (const field of ['channelId', 'modelId'] as const) {
+      const input = setup();
+      Object.assign(input.config.routes[stage], { [field]: '' });
+      const transport = vi.fn<typeof fetch>();
+      await expect(runner(transport).generate({ ...input, draft })).rejects.toMatchObject({
+        code: 'configuration', details: {
+          configStage: stage, configSource: stage, routeMode: 'independent',
+          configRule: field === 'channelId' ? 'channel_missing' : 'model_missing', fieldPath: `routes.${stage}.${field}`,
+        },
+      });
+      expect(transport).not.toHaveBeenCalled();
+      expect(await currentDraft()).toEqual(draft);
+    }
+  });
+  it('关闭场外时不要求配置，开启后只检查待生成阶段，修复前后都保留已完成候选', async () => {
+    const input = setup(), calls: AiStage[] = [];
+    const coordinator = runner(async (_url, init) => {
+      const stage = model(init);
+      calls.push(stage);
+      return wire(stage);
+    });
+    input.settings.runtime.useWorldStage = false;
+    const { channelId } = input.config.routes.story;
+    input.config.routes.world = { mode: 'independent', channelId, modelId: '' };
+    const partial = await coordinator.generate({ ...input, draft });
+    expect(calls).toEqual(['story', 'entities', 'variables']);
+    input.settings.runtime.useWorldStage = true;
+    input.config.routes.world = { mode: 'follow-story' };
+    input.config.routes.story.modelId = '';
+    await expect(coordinator.generate({ ...input, draft: partial.draft })).rejects.toMatchObject({
+      code: 'configuration', details: {
+        configStage: 'world', configSource: 'story', routeMode: 'follow',
+        configRule: 'model_missing', fieldPath: 'routes.story.modelId',
+      },
+    });
+    expect(await currentDraft()).toEqual(partial.draft);
+    expect(calls).toEqual(['story', 'entities', 'variables']);
+    input.config.routes.world = { mode: 'independent', channelId, modelId: 'world' };
+    const final = await coordinator.generate({ ...input, draft: partial.draft });
+    expect(final.status).toBe('complete');
+    for (const field of ['story', 'entities', 'variables'] as const)
+      expect(final.draft[field]).toEqual(partial.draft[field]);
+    expect(calls).toEqual(stages);
+  });
   it.each(['variables', 'world'] as const)('下游 %s 配置缺失，在首次付费前拒绝', async (stage) => {
     const input = setup();
     input.config.routes[stage] = { mode: 'independent', channelId: '', modelId: '' };

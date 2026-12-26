@@ -6,8 +6,7 @@ import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { withWorldbookLibrary, type StoryWorldview } from '../../services/worldbook/mainWorldview';
 import { AiClient } from '../../services/ai/client';
-import { readAiConfig } from '../../services/ai/configuration';
-import { CredentialVault } from '../../services/ai/credentials';
+import { browserAiInputs } from '../../services/ai/credentials';
 import { StoryStage, storyError } from '../../workflows/storyStage';
 import type { StoryProgress } from '../../workflows/storyStage';
 import { captureRunInputs, executeWithAutoRetry } from '../../workflows/stageRetry';
@@ -69,8 +68,8 @@ export function useStoryGeneration(
     try {
       const frozen = captureRunInputs({
         settings,
-        config: readAiConfig(localStorage),
-        vault: new CredentialVault(sessionStorage, localStorage),
+        ...browserAiInputs('story'),
+        stage: 'story',
         companionProfile,
       });
       const saved = await withHeldStageLock(draft.saveId, async (guard) => {

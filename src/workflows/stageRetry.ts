@@ -1,9 +1,9 @@
 import { AiError, manualRetryOnly, programFailureCodes } from '../services/ai/errors';
 import type { AiErrorCode } from '../services/ai/errors';
 import { automaticRetryLimit, carryFailureDiagnostic, markRetryIssued, noteRetryDecision, readFailureDiagnostic } from '../services/ai/failureDiagnostic';
-import { AiConfigSchema } from '../services/ai/configuration';
-import type { AiConfig } from '../services/ai/configuration';
-import { CredentialVault, credentialId } from '../services/ai/credentials';
+import { parseAiConfig } from '../services/ai/configuration';
+import type { AiConfig, AiStage } from '../services/ai/configuration';
+import { CredentialVault, credentialId, readChannelCredential } from '../services/ai/credentials';
 import { freeze } from '../services/ai/snapshot';
 import type { CompanionProfile } from '../services/local/companionProfile';
 import { browserPromptOrder } from '../prompts/order';
@@ -67,12 +67,13 @@ export function extendedStageRetryable(error: unknown) {
 /** 本次运行的设置、渠道、密钥和提示词顺序。重试不得再读之后改过的本地配置。 */
 export function captureRunInputs(input: {
   settings: Settings;
+  stage?: AiStage;
   config: AiConfig;
   vault: CredentialVault;
   companionProfile?: CompanionProfile;
 }) {
   const settings = freeze(SettingsSchema.parse(input.settings));
-  const config = freeze(AiConfigSchema.parse(input.config));
+  const config = freeze(parseAiConfig(input.config, input.stage));
   const memory = new Map<string, string>();
   const store = {
     getItem: (key: string) => memory.get(key) ?? null,
@@ -80,7 +81,7 @@ export function captureRunInputs(input: {
     removeItem: (key: string) => { memory.delete(key); },
   };
   const vault = new CredentialVault(store, store);
-  for (const id of config.channels.map(credentialId)) vault.set(id, input.vault.get(id));
+  for (const channel of config.channels) vault.set(credentialId(channel), readChannelCredential(config, channel, input.vault, input.stage));
   return {
     settings,
     config,

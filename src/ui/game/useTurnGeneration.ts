@@ -2,8 +2,7 @@ import type { GenerationReceipt } from './generationReceipt';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { TurnDraft } from '../../domain/drafts';
-import { readAiConfig } from '../../services/ai/configuration';
-import { CredentialVault } from '../../services/ai/credentials';
+import { browserAiInputs } from '../../services/ai/credentials';
 import type { CompanionProfile } from '../../services/local/companionProfile';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import { storyError } from '../../workflows/storyStage';
@@ -78,8 +77,7 @@ export function useTurnGeneration(
         draft: expected, consent, expectedInstance,
         settings,
         companionProfile,
-        config: readAiConfig(localStorage),
-        vault: new CredentialVault(sessionStorage, localStorage),
+        ...browserAiInputs(),
         onAttemptFailure: (stage, error) => {
           reported = error;
           if (token.current === id) onRuntimeEvent?.(stage, 'failed', error, expected.turnId, { retain: true });
