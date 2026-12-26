@@ -78,11 +78,12 @@ function setup(protocol: Protocol, native: boolean, stream: boolean, profile?: t
     scope: { saveId: state.saveId, createdAt: state.createdAt },
   }));
   const updates: string[] = [];
+  const onFailure = vi.fn();
   const run = () => runTask({
     model, native, custom: profile, question, previous: [], tools, inGame: true, secrets: [secret], label: '模拟',
-    signal: new AbortController().signal, update: turn => updates.push(turn.answer),
+    signal: new AbortController().signal, update: turn => updates.push(turn.answer), onFailure,
   });
-  return { run, send, read, updates, model, tools };
+  return { run, send, read, updates, model, tools, onFailure };
 }
 
 function payload(raw: string) {
@@ -268,9 +269,23 @@ function withShadow(protocol: Protocol, stream: boolean, text: string) {
 
 describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)('%s 原生夹带正文工具副本', protocol => {
   it.each([[true, true], [true, false], [false, true], [false, false]])(
+    '原生调用混有可见自然语言时拒绝执行且不纠正 · 原生工具=%s 流式=%s', async (native, stream) => {
+      for (const text of ['我先说明一下，稍后再执行。', '准备查询。' + dsml + '\n' + jsonShadow]) {
+        const { run, send, read, onFailure, updates } = setup(protocol, native, stream);
+        send.mockResolvedValueOnce(withShadow(protocol, stream, text)).mockResolvedValueOnce(reply(protocol, stream, answer));
+        const turn = await run();
+        expect({ requests: send.mock.calls.length, reads: read.mock.calls.length, receipts: turn.receipts.length })
+          .toEqual({ requests: 1, reads: 0, receipts: 0 });
+        expect(turn).toMatchObject({ status: 'failed', answer: '', requests: 1, receipts: [] });
+        expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+        expect(updates.join('')).not.toMatch(/DSML|echo/);
+      }
+    });
+
+  it.each([[true, true], [true, false], [false, true], [false, false]])(
     '仅执行原生调用 · 流式=%s 双分隔符正文=%s', async (stream, standalone) => {
       const { run, send, read, updates } = setup(protocol, true, stream);
-      const shadow = standalone ? doubleShadow : '准备查询。' + dsml + '\n' + jsonShadow;
+      const shadow = standalone ? doubleShadow : jsonShadow;
       const final = '上轮正文生成超时 [K1]。';
       send.mockResolvedValueOnce(withShadow(protocol, stream, shadow)).mockResolvedValueOnce(reply(protocol, stream, final));
       const turn = await run();
@@ -291,6 +306,20 @@ describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)(
     expect(read).not.toHaveBeenCalled();
     expect(updates.join('')).not.toMatch(/kind|echo/);
   });
+});
+
+it.each(['openai', 'deepseek'] as const)('%s 原生调用之后的流式文本块也参与混合判断', async protocol => {
+  const { run, send, read, onFailure } = setup(protocol, true, true);
+  const call = { index: 0, id: 'native', type: 'function', function: { name: 'workflow_status', arguments: '{}' } };
+  send.mockResolvedValueOnce(sse([
+    { choices: [{ delta: { tool_calls: [call] } }] },
+    { choices: [{ delta: { content: [{ type: 'text', text: '仅是说明。' }] }, finish_reason: 'tool_calls' }] },
+  ])).mockResolvedValueOnce(reply(protocol, true, answer));
+  const turn = await run();
+  expect(send).toHaveBeenCalledOnce();
+  expect(read).not.toHaveBeenCalled();
+  expect(turn).toMatchObject({ status: 'failed', answer: '', receipts: [], requests: 1 });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
 });
 
 it.each([

@@ -1,4 +1,4 @@
-import { streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
+import { checkNativeText, streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
@@ -172,6 +172,12 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       signal.throwIfAborted();
       if (reply.outputLimited) throw new AiError('output_limit');
       const structured = Boolean(reply.calls?.length);
+      // Check this response only, before either correction or dispatch. A
+      // streaming adapter may expose prose in deltas but omit it at finish.
+      if (structured) {
+        checkNativeText(reply.text);
+        if (partial && partial !== reply.text) checkNativeText(partial);
+      }
       let calls: ToolCall[] | undefined;
       try {
         calls = structured ? reply.calls : textCalls(reply.text);

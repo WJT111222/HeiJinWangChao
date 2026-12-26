@@ -1,4 +1,6 @@
-import { expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { createThreads } from '../assistant/threads';
 import { streamingText, textCalls, ToolProtocolError } from '../assistant/toolEnvelope';
 import { z } from 'zod';
 import { runTask, type AssistantTask } from '../assistant/task';
@@ -341,4 +343,72 @@ it('展示文本与供应商工具结束标记冲突时不请求下一条写入'
   const turn = await runTask({ ...setup(), model });
   expect(model).toHaveBeenCalledOnce();
   expect(turn.receipts).toEqual([]);
+});
+
+const quotedWrite = sample(previewCall).split('\n').map(line => '> ' + line).join('\n');
+const saveCall = { id: 'save', name: 'save_test', args: {} };
+it.each([
+  '我先说明一下，稍后再执行。', quotedWrite, '> ' + sample(previewCall),
+  '**' + sample(previewCall) + '**', '*' + sample(previewCall) + '*', '### ' + sample(previewCall),
+  '```xml\n' + sample(previewCall) + '\n```', '**示例**：\n' + sample(previewCall),
+  sample(previewCall) + '稍后再执行。', sample('请勿执行。\n' + previewCall),
+])('已授权的原生调用与展示内容并存时不执行或纠正 · %s', async text => {
+  const save = vi.fn(async () => ({ evidence: { kind: 'live' as const, title: '写入', excerpt: '', references: [] } }));
+  const action = defineTool({ ...read, id: 'save_test', kind: 'action' }, z.object({}), save);
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({ text, calls: [saveCall], usage: { totalTokens: 13 } })
+    .mockResolvedValueOnce({ text: '', calls: [saveCall] }).mockResolvedValue({ text: answer });
+  const onFailure = vi.fn();
+  const turn = await runTask({ ...setup(), model, tools: registerTools([action]), onFailure });
+  expect({ requests: model.mock.calls.length, writes: save.mock.calls.length }).toEqual({ requests: 1, writes: 0 });
+  expect(turn).toMatchObject({ status: 'failed', answer: '', receipts: [], requests: 1, usage: { totalTokens: 13 } });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+});
+
+it('纯原生调用保留参数中的自然语言和 Markdown 引用', async () => {
+  const query = '我先说明一下，稍后再执行。\n' + quotedWrite;
+  const search = vi.fn(async () => ({ evidence: { kind: 'live' as const, title: '查询', excerpt: '', references: [] } }));
+  const tool = defineTool({ ...read, id: 'query' }, z.object({ query: z.string() }), search);
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({
+    text: ' \n ', calls: [{ id: 'id', name: 'query', args: { query } }],
+  }).mockResolvedValue({ text: answer });
+  const turn = await runTask({ ...setup(), model, tools: registerTools([tool]) });
+  expect(turn).toMatchObject({ status: 'done', answer, requests: 2, receipts: [{ tool: 'query' }] });
+  expect(search).toHaveBeenCalledExactlyOnceWith({ query }, expect.any(AbortSignal));
+});
+
+it('结束帧省略流式正文时仍不能执行同轮的原生调用', async () => {
+  workflow.mockClear();
+  const onFailure = vi.fn();
+  const model = vi.fn<AssistantTask['model']>().mockImplementationOnce(async ({ onDelta }) => {
+    onDelta('先说明。');
+    return { text: '', calls: [{ id: 'read', name: 'workflow_status', args: {} }] };
+  }).mockResolvedValue({ text: answer });
+  const turn = await runTask({ ...setup(), model, onFailure });
+  expect(model).toHaveBeenCalledOnce();
+  expect(workflow).not.toHaveBeenCalled();
+  expect(turn).toMatchObject({ status: 'failed', requests: 1, answer: '', receipts: [] });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+});
+
+it.each([true, false])('旧会话重开后只解析当前回复，后续问答保留本地历史 · native=%s', async native => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const turns = [fullSample, mixed, hermes, quotedWrite, '之前正常的答复。'].map((answer, i): Turn => ({
+    id: String(i), question: '旧问题' + i, answer, status: 'done', requests: 1, receipts: [],
+  }));
+  const old = { id: 'legacy', title: '旧会话', updatedAt: 1, turns };
+  await createThreads(null).save(old);
+  const store = createThreads(null);
+  const [restored] = await store.list();
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValue({ text: '我们继续。' });
+  const onFailure = vi.fn();
+  const turn = await runTask({ ...setup(), native, previous: restored.turns, model, onFailure });
+  expect(turn).toMatchObject({ status: 'done', requests: 1, answer: '我们继续。', receipts: [] });
+  expect(onFailure).not.toHaveBeenCalled();
+  expect(model).toHaveBeenCalledOnce();
+  const { messages, results } = model.mock.calls[0][0];
+  expect(results).toEqual([]);
+  expect(messages.filter(row => row.role === 'assistant').map(row => row.content)).toEqual([quotedWrite, turns[4].answer]);
+  await store.save({ ...restored, turns: [...restored.turns, turn] });
+  expect(await createThreads(null).list()).toEqual([{ ...old, turns: [...turns, turn] }]);
 });

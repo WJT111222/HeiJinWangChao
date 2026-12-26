@@ -200,3 +200,15 @@ export function textCalls(raw: string): ToolCall[] | undefined {
   if (new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
   return parsed.data.calls;
 }
+
+// A gateway may echo a complete tool envelope alongside native calls. Only
+// validate that copy, never dispatch it or repair it into a second request.
+export function checkNativeText(text: string) {
+  if (!text.trim()) return;
+  try {
+    if (textCalls(text)) return;
+  } catch (error) {
+    if (!(error instanceof ToolProtocolError)) throw error;
+  }
+  throw new ToolProtocolError(false);
+}

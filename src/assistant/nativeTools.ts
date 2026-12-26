@@ -1,5 +1,5 @@
 import { isGeminiCompatible, isOpenAiCompatible, type Protocol } from '../services/ai/configuration';
-import { toolJson, toolLike } from './toolEnvelope';
+import { toolJson, ToolProtocolError } from './toolEnvelope';
 import { AiError } from '../services/ai/errors';
 import { array, record, string } from '../services/ai/protocols';
 import type { ToolCall, ToolResult, ToolSpec } from './taskTypes';
@@ -26,6 +26,7 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
   const partialInputs = new Map<number, string>();
   let hasCalls = false;
   let toolFinish = false;
+  let unparsedText = false;
 
   function prepare(body: Frame) {
     if (!tools.length) return;
@@ -43,6 +44,10 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
   function captureChat(data: Frame, streaming: boolean) {
     const choice = record(array(data.choices)[0]);
     const message = record(streaming ? choice.delta : choice.message);
+    // The chat SSE reader forwards string deltas only. Do not lose visible
+    // text supplied as content parts when a gateway also emits native calls.
+    if (streaming) unparsedText ||= array(message.content).some(part =>
+      record(part).type === 'text' && !!string(record(part).text).trim());
     // DeepSeek requires the original reasoning_content together with tool calls, even if empty.
     if (typeof message.reasoning_content === 'string') reasoning = (reasoning ?? '') + message.reasoning_content;
     const calls = array(message.tool_calls);
@@ -107,8 +112,11 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
 
   // Assemble only after AiClient has checked completion, timeout and cancellation for the entire response.
   function exchange(text: string) {
+    if (unparsedText) throw new ToolProtocolError(false);
     const calls: ToolCall[] = [];
-    const shadow = toolLike(text);
+    // The task checks visible text against the complete response. Never
+    // carry a second copy of that text in the native exchange.
+    const shadow = !!text.trim();
     let message: Frame;
     if (openAi) {
       const rows = [...fragments.entries()].sort(([a], [b]) => a - b);

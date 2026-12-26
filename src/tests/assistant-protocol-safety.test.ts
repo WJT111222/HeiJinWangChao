@@ -351,3 +351,52 @@ it('读取后遇到 DSML 内部说明时保留已完成的查询回执，不再�
   expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
   expect(await load()).toEqual(state);
 });
+
+it.each([false, true])('原生写入同时夹带可见正文时不执行、不纠正，保留先前回执 · 已查询=%s', async queried => {
+  const { task, save, state, load } = await setup();
+  const model = replies();
+  if (queried) model.mockResolvedValueOnce({ text: '', calls: [{ id: 'balance', name: 'save_query', args: {} }] });
+  const calls = [{ id: 'deposit', name: 'variables_edit', args: { changes: [deposit] } }];
+  model.mockResolvedValueOnce({ text: '这次只解释余额变化，不会修改现金。', calls })
+    .mockResolvedValueOnce({ text: '', calls });
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(true), model, onFailure });
+  const requests = queried ? 2 : 1;
+  expect({ requests: model.mock.calls.length, commits: save.mock.calls.length }).toEqual({ requests, commits: 0 });
+  expect(result).toMatchObject({ status: 'failed', requests, answer: '',
+    receipts: queried ? [{ tool: 'save_query', evidence: { kind: 'live' } }] : [] });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  expect(await load()).toEqual(state);
+});
+
+const quote = (prefix: string) => write.replaceAll('｜', '｜｜').replaceAll('><', '>\n<')
+  .split('\n').map(line => prefix + line).join('\n');
+it.each([
+  ['逐行引用', quote('> ')],
+  ['带引言', '这是玩家看到的内容。\n\n' + quote('> ')],
+  ['嵌套引用', quote('> > ')],
+  ['引用后跟正文', quote('> ') + '\n\n这些标签仅供说明。'],
+])('双竖线 DSML 的 Markdown 引用保留原文，不执行、不纠正 · %s', async (_, text) => {
+  const { task, state, load, save } = await setup();
+  const model = replies(text, write);
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(), model, onFailure });
+  expect(result).toMatchObject({ status: 'done', answer: text, requests: 1, receipts: [] });
+  expect(model).toHaveBeenCalledOnce();
+  expect(onFailure).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('仅首行带引用符的双竖线 DSML 不执行、不纠正', async () => {
+  const { task, save, state, load } = await setup();
+  const text = '> ' + quote('');
+  const model = replies(text, write);
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(true), model, onFailure });
+  expect(model).toHaveBeenCalledOnce();
+  expect(result).toMatchObject({ status: 'failed', requests: 1, receipts: [], answer: '' });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
