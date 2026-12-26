@@ -1,13 +1,15 @@
 // Detect protocol-shaped replies without extracting executable substrings.
 // This classifier is also used for native shadow text and tool-free analysis.
 export const maxJsonDepth = 32;
-const tags = ['dsml', 'tool_call', 'tool_use', 'function_call', 'invoke', 'parameter', 'function='];
+const tags = ['dsml', 'tool_call', 'tool_use', 'function_call', 'invoke', 'function='];
+const markedTags = [...tags, 'parameter'];
 function tagStart(text: string) {
   const prefix = /^[<＜]\s*\/?\s*([|｜‖∣ǀ︱¦│┃\s]*)/u.exec(text)!;
   const token = text.slice(prefix[0].length, prefix[0].length + 16).toLowerCase();
   const bars = prefix[1].trim();
-  if (tags.some(t => token.startsWith(t)) || bars && /^(?:tool|d)/u.test(token)) return 'tag';
-  if (tags.some(t => t.startsWith(token))) return 'partial';
+  const names = bars ? markedTags : tags;
+  if (names.some(t => token.startsWith(t)) || bars && /^(?:tool|d)/u.test(token)) return 'tag';
+  if (names.some(t => t.startsWith(token))) return 'partial';
 }
 
 function jsonOpening(c: string, next: string) {
@@ -23,13 +25,28 @@ function skipSpace(text: string, i: number) {
 // objects. Leave validation (including duplicates, names and depth) to the parser.
 function jsonSpan(text: string, start: number) {
   const fields: Set<string>[] = [];
+  let child = '';
   let depth = 0, tool = false, envelope = false, extra = false, i = start;
   for (; i < text.length; i++) {
     const c = text[i];
     if (c === '{' || c === '[') {
-      if (++depth <= maxJsonDepth) fields.push(new Set());
+      if (++depth <= maxJsonDepth) {
+        const keys = new Set<string>();
+        if (child) keys.add(child);
+        if (fields.at(-1)?.has('wrapperArray')) keys.add('wrapped');
+        fields.push(keys);
+      }
+      child = '';
     } else if (c === '}' || c === ']') {
-      if (depth <= maxJsonDepth) fields.pop();
+      // Generic labels such as name, arguments, type and function also
+      // occur in ordinary data. Check the completed sibling shape.
+      const keys = depth <= maxJsonDepth ? fields.pop() : undefined;
+      if (keys?.has('name')) {
+        if (keys.has('callee')) fields.at(-1)?.add('namedFunction');
+        if (keys.has('arguments') && !keys.has('data') || keys.has('toolType') ||
+          keys.has('args') && keys.has('id') || keys.has('wrapped')) tool = true;
+      }
+      if (keys?.has('namedFunction') && (keys.has('id') && keys.has('type') || keys.has('wrapped'))) tool = true;
       depth--;
       if (!depth) { i++; break; }
     } else if (c === '"' || c === "'") {
@@ -49,20 +66,26 @@ function jsonSpan(text: string, start: number) {
         tool = true;
         if (depth === 1 && c === '"') envelope = true;
       }
-      if (key === 'type' && /^["'](?:tool_use|function_call)["']/u.test(value)) tool = true;
-      if (['tool_call', 'tool_calls', 'tool_use', 'function_call'].includes(key) && (!value || value[0] === '[' || value[0] === '{')) tool = true;
       if (depth > maxJsonDepth || tool) continue;
       const keys = fields[depth - 1];
+      if (key === 'type' && /^["'](?:tool_use|function_call)["']/u.test(value)) keys.add('toolType');
+      if (['tool_call', 'tool_calls', 'tool_use', 'function_call'].includes(key)) {
+        if (!value) tool = true;
+        if (value.startsWith('[')) child = 'wrapperArray';
+        if (value.startsWith('{')) child = 'wrapped';
+      }
+      if (key === 'function' && value.startsWith('{')) child = 'callee';
+      if (!['id', 'type', 'name', 'arguments', 'content', 'text'].includes(key)) keys.add('data');
       if (key === 'id' || key === 'calls' && value.startsWith('[') ||
         key === 'type' && /^["']function["']/u.test(value) ||
-        key === 'function' && value.startsWith('{') ||
         key === 'name' && /^["'][\w-]+["']/u.test(value) ||
         key === 'arguments' && /^["']?\s*\{/u.test(value) ||
         key === 'args' && value.startsWith('{') && (fields[depth - 3]?.has('calls') || text[start] === '[')) keys.add(key);
-      if (keys.has('name') && (keys.has('arguments') || keys.has('args') && keys.has('id')) ||
-        keys.has('id') && keys.has('type') && keys.has('function')) tool = true;
     }
   }
+  // A visibly truncated call never reaches its closing brace.
+  if (fields.some(keys => keys.has('wrapperArray') || keys.has('wrapped') || keys.has('toolType') ||
+    keys.has('name') && keys.has('arguments'))) tool = true;
   return { end: i, tool, envelope: envelope && !extra };
 }
 
@@ -96,7 +119,8 @@ export function toolSurface(raw: string) {
       continue;
     }
     if (c !== '<' && c !== '＜' && c !== '{' && c !== '[') continue;
-    const example = /(?:示例|举例|例如|比如|样例|格式如下|example)\s*[：:]?\s*$/iu.test(raw.slice(Math.max(0, i - 32), i));
+    const label = raw.slice(Math.max(0, i - 64), i).replace(/(\*{1,3}|_{1,3})([^*_\n]+)\1/gu, '$2');
+    const example = /(?:示例|举例|例如|比如|样例|格式如下|example)\s*[：:]?\s*$/iu.test(label);
     if (c === '<' || c === '＜') {
       if (tagStart(raw.slice(i)) !== 'tag') continue;
       if (!example) return i === first ? 'tag' : 'mixed';

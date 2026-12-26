@@ -267,3 +267,78 @@ it.each([true, false])('复审原句的同一批诊断只有独立 JSON 可以�
     if (!valid) expect(faults).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
   }
 });
+
+const previewCall = '<｜｜DSML｜｜invoke name="save_test"/>';
+const statusCall = '<｜｜DSML｜｜invoke name="workflow_status"/>';
+const sample = (body: string) => '<｜｜DSML｜｜calls>\n' + body + '\n</｜｜DSML｜｜calls>';
+
+it.each([
+  '这里只是示例，不要执行。\n' + previewCall,
+  previewCall + '\n以上内容仅供预览，请勿执行。',
+  previewCall + '\n以下是第二种示例。\n' + statusCall,
+])('根标签内的说明不得诱发纠正后的合法写入 · %s', async body => {
+  const save = vi.fn(async () => ({ evidence: { kind: 'live' as const, title: '写入', excerpt: '', references: [] } }));
+  const action = defineTool({ ...read, id: 'save_test', kind: 'action' }, z.object({}), save);
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({ text: sample(body) })
+    .mockResolvedValueOnce({ text: sample(previewCall) }).mockResolvedValue({ text: answer });
+  const failure = vi.fn();
+  const turn = await runTask({ ...setup(), model, tools: registerTools([action, tools.find('workflow_status')!]), onFailure: failure });
+  expect({ requests: model.mock.calls.length, writes: save.mock.calls.length }).toEqual({ requests: 1, writes: 0 });
+  expect(turn).toMatchObject({ status: 'failed', receipts: [], answer: '' });
+  expect(failure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+});
+
+it.each([
+  '你可以使用 <parameter> 标签记录参数。', '在 XML 中，<parameter> 表示传入参数。',
+  'XML 文档中的 <parameter name="x">文字</parameter> 是元素。',
+  '**示例**：\n\n' + sample(statusCall), '*示例：*\n' + hermes, '### __工具调用示例__\n\n' + jsonSample,
+  '## 示例\n' + sample(statusCall), '> **示例**\n> ' + hermes, '```xml\n' + sample(statusCall) + '\n```',
+  '{"name":"Alice","level":8,"arguments":{"topic":"天气"}}', '{"type":"tool_use","count":12}',
+  '{"tool_calls":[],"function_call":{"today":3}}', '{"id":1,"type":"function","function":{"score":5}}',
+])('展示内容按原文回答，不调用或纠正 · %s', async text => {
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({ text }).mockResolvedValue({ text: answer });
+  const result = await runTask({ ...setup(), model });
+  expect(result).toMatchObject({ status: 'done', answer: text, requests: 1, receipts: [] });
+  expect(model).toHaveBeenCalledOnce();
+});
+
+it('展示标记只管紧接的例子，后续混合调用不能借用', () => {
+  for (const text of ['**示例**：\n' + sample(statusCall) + mixed, '### 示例\n' + hermes + fullSample,
+    '普通 <parameter> 说明。' + jsonSample, '我来查一下。<invoke name="workflow_status"/>',
+    '我来查一下。\n' + sample(statusCall)])
+    expect(() => textCalls(text)).toThrow(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+});
+
+it('合法参数内允许说明和换行，纯结构残缺仍可纠正', async () => {
+  const query = '  这里只是示例，不要执行。\n ｜｜ & <parameter> "预览"  ';
+  const body = JSON.stringify({ query });
+  for (const text of [wrap(param('query', query.replace('&', '&amp;').replace('<', '&lt;'), true)),
+    wrap(body), '<tool_call>{"name":"query","arguments":' + body + '}</tool_call>',
+    '{"kind":"calls","calls":[{"id":"a","name":"query","args":' + body + '}]}'])
+    expect(textCalls(text)?.[0].args).toEqual({ query });
+  for (const text of [sample(statusCall).slice(0, -1), jsonSample.slice(0, -1), hermes.slice(0, -1)]) {
+    const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({ text })
+      .mockResolvedValueOnce({ text: sample(statusCall) }).mockResolvedValue({ text: answer });
+    expect(await runTask({ ...setup(), model })).toMatchObject({
+      status: 'done', answer, requests: 3, receipts: [{ tool: 'workflow_status' }],
+    });
+  }
+});
+
+it('JSON 包装内的说明和未闭合的原始调用也不能变成普通答案或重发', () => {
+  for (const text of ['<tool_call>"仅供预览"</tool_call>', '<tool_call>["示例",{}]</tool_call>',
+    hermes.replace('{', '"仅供预览"{'), jsonSample.replace('[{', '["示例"{'),
+    '{"kind":"calls","calls":"只供讨论"}', '{"name":"workflow_status","arguments":{',
+    '我来查一下。{"tool_calls":[{"function":{"name":"workflow_status"'])
+    expect(() => textCalls(text), text).toThrow(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+  expect(textCalls('{"function_call":false,"profile":{"name":"NPC"}}')).toBeUndefined();
+});
+
+it('展示文本与供应商工具结束标记冲突时不请求下一条写入', async () => {
+  const text = '**示例**：\n' + sample(statusCall);
+  const model = vi.fn<AssistantTask['model']>().mockResolvedValueOnce({ text, toolFinish: true })
+    .mockResolvedValueOnce({ text: sample(statusCall) }).mockResolvedValue({ text: answer });
+  const turn = await runTask({ ...setup(), model });
+  expect(model).toHaveBeenCalledOnce();
+  expect(turn.receipts).toEqual([]);
+});

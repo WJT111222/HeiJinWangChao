@@ -26,9 +26,10 @@ function invalid(): never { throw new ToolProtocolError(); }
 
 // JSON.parse alone silently replaces repeated keys. Inspect structural tokens before
 // parsing, decoding key escapes so e.g. "name" and "\u006eame" cannot alias.
-export function toolJson(source: string): unknown {
+export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown {
   if (source.length > maxLength) invalid();
   const stack: Set<string>[] = [];
+  const token = /(?:true|false|null|[-+\d.eE,:\s]+)/uy;
   try {
     for (let i = 0; i < source.length; i++) {
       const c = source[i];
@@ -36,6 +37,10 @@ export function toolJson(source: string): unknown {
         if (stack.push(new Set()) > maxJsonDepth) invalid();
       } else if (c === '}' || c === ']') stack.pop();
       else if (c === '"') {
+        // A quoted fragment beside a call is still prose. Strings inside
+        // argument values, including nested arrays, are data.
+        if (envelope && (!stack.length || envelope === 'calls' && stack.length === 2))
+          throw new ToolProtocolError(false);
         const start = i;
         while (++i < source.length && source[i] !== '"') if (source[i] === '\\') i++;
         let end = i + 1;
@@ -46,10 +51,19 @@ export function toolJson(source: string): unknown {
           if (!keys || keys.has(key) || key === '__proto__') invalid();
           keys.add(key);
         }
+      } else {
+        // Outside strings only JSON tokens belong to the envelope. A parser
+        // error caused by embedded prose must not invite a second request.
+        token.lastIndex = i;
+        if (!token.test(source)) throw new ToolProtocolError(false);
+        i = token.lastIndex - 1;
       }
     }
     return JSON.parse(source, (_, value) => typeof value === 'number' && !Number.isFinite(value) ? invalid() : value);
-  } catch { return invalid(); }
+  } catch (error) {
+    if (error instanceof ToolProtocolError) throw error;
+    return invalid();
+  }
 }
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -84,6 +98,15 @@ function tagged(text: string): ToolCall[] {
     cursor = end + close.length;
     return value;
   }
+  function finish(close: string) {
+    if (!text.startsWith(close, cursor)) {
+      // A truncated closing tag is recoverable. Unexpected text before
+      // that tag (including between two invocations) is mixed content.
+      const tail = text.slice(cursor);
+      throw new ToolProtocolError(close.startsWith(tail) || /^<\/[|｜]{1,2}DSML[|｜]{1,2}\w+>$/u.test(tail));
+    }
+    cursor += close.length;
+  }
   function append(tool: string, args: Record<string, unknown>) {
     if (calls.length >= maxCalls || Object.keys(args).length > maxParameters) invalid();
     calls.push({ name: tool, args, id: 'call_' + calls.length });
@@ -92,8 +115,13 @@ function tagged(text: string): ToolCall[] {
 
   if (text.startsWith('<tool_call>')) {
     while (take(/<tool_call>/uy)) {
-      const item = hermes.safeParse(toolJson(body('</tool_call>')));
-      if (!item.success) return invalid();
+      const data = toolJson(body('</tool_call>'), 'hermes');
+      const item = hermes.safeParse(data);
+      if (!item.success) {
+        if (Array.isArray(data) ||
+            item.error.issues.some(issue => issue.code === 'unrecognized_keys')) throw new ToolProtocolError(false);
+        return invalid();
+      }
       append(item.data.name, item.data.arguments);
     }
   } else {
@@ -142,14 +170,11 @@ function tagged(text: string): ToolCall[] {
           } else invalid();
           whitespace();
         }
-        if (!text.startsWith(close, cursor)) invalid();
-        cursor += close.length;
+        finish(close);
       }
       append(invoke[2], params);
     }
-    const close = '</' + prefix + root[2] + '>';
-    if (!text.startsWith(close, cursor)) return invalid();
-    cursor += close.length;
+    finish('</' + prefix + root[2] + '>');
   }
   if (cursor !== text.length) throw new ToolProtocolError(false);
   if (!calls.length) return invalid();
@@ -164,7 +189,14 @@ export function textCalls(raw: string): ToolCall[] | undefined {
   const text = raw.trim();
   if (text.length > maxLength) return invalid();
   if (surface === 'tag') return tagged(text);
-  const parsed = jsonCalls.safeParse(toolJson(text));
-  if (!parsed.success || new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
+  const data = toolJson(text, 'calls');
+  const parsed = jsonCalls.safeParse(data);
+  if (!parsed.success) {
+    const calls = data && typeof data === 'object' && 'calls' in data ? data.calls : undefined;
+    if (typeof calls === 'string' ||
+        parsed.error.issues.some(issue => issue.code === 'unrecognized_keys')) throw new ToolProtocolError(false);
+    return invalid();
+  }
+  if (new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
   return parsed.data.calls;
 }

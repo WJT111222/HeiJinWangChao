@@ -175,7 +175,8 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       let calls: ToolCall[] | undefined;
       try {
         calls = structured ? reply.calls : textCalls(reply.text);
-        if (!calls && reply.toolFinish) throw new ToolProtocolError();
+        // A tool stop cannot turn display-only text into permission to retry.
+        if (!calls && reply.toolFinish) throw new ToolProtocolError(!reply.text.trim());
         // A malformed later member must not follow an already committed earlier
         // member. Check recovered batches before dispatch, never bind extra tools.
         const recovered = structured !== native || !structured && reply.text.trimStart().startsWith('<');

@@ -319,3 +319,35 @@ it('双竖线授权写入后遇到残缺信封，保留已生效回执且不再�
   expect(save).toHaveBeenCalledOnce();
   expect((await load()).economy.balances.CNY.cash).toBe(60025);
 });
+
+const prose = '这里只是说明，请勿执行。';
+const hermesWrite = JSON.stringify({ name: 'variables_edit', arguments: { changes: [deposit] } });
+it.each([
+  ['DSML 首个调用前', envelope(prose, edit(deposit))],
+  ['DSML 两个调用之间', envelope(edit(deposit), prose, invoke('save_query'))],
+  ['DSML 调用内参数前', write.replace('<｜DSML｜parameter', prose + '<｜DSML｜parameter')],
+  ['JSON 调用前', jsonWrite.replace('[{', '[' + prose + '{')],
+  ['JSON 调用数组附带文本项', jsonWrite.slice(0, -2) + ',"' + prose + '"]}'],
+  ['Hermes 对象前', '<tool_call>' + prose + hermesWrite + '</tool_call>'],
+  ['Hermes 对象后', '<tool_call>' + hermesWrite + prose + '</tool_call>'],
+])('信封内部混入说明时即使已有授权也不纠正、不写入 · %s', async (_, text) => {
+  const { task, save, state, load } = await setup();
+  const model = replies(text, write);
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(), model, onFailure });
+  expect({ requests: model.mock.calls.length, commits: save.mock.calls.length }).toEqual({ requests: 1, commits: 0 });
+  expect(result).toMatchObject({ status: 'failed', requests: 1, receipts: [], answer: '' });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  expect(await load()).toEqual(state);
+});
+
+it('读取后遇到 DSML 内部说明时保留已完成的查询回执，不再纠正或写入', async () => {
+  const { task, save, state, load } = await setup();
+  const model = replies(envelope(invoke('save_query')), envelope(edit(deposit), prose), write);
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(true), model, onFailure });
+  expect({ requests: model.mock.calls.length, commits: save.mock.calls.length }).toEqual({ requests: 2, commits: 0 });
+  expect(result).toMatchObject({ status: 'failed', requests: 2, answer: '', receipts: [{ tool: 'save_query', evidence: { kind: 'live' } }] });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  expect(await load()).toEqual(state);
+});
