@@ -1,4 +1,5 @@
 /* The expanded workbench uses the game palette on both sides of the portal. */
+.app-shell-game #action-recovery-guidance.wf-banner,
 .app-shell-game :is(.workflow, .workflow-floating-drawer) {
   --feedback-err: var(--warning-text);
   --feedback-warn: var(--gold);

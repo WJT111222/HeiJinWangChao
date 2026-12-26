@@ -95,8 +95,8 @@ it.each([
   [rawGuide('时间另核。'), 'opening_missing', 'none'],
   [rawGuide('[{"group":"time",'), 'opening_json', 'story'],
   [story([{ ...openingGuide[0], observedFact: '{' }]), 'opening_json', 'story'],
-  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-02-30T08:00:00+08:00', endAt } }]), 'opening_format', 'story'],
-  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-06-01T00:00:00Z', endAt } }]), 'opening_timezone', 'story'],
+  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-02-30T08:00:00+08:00', endAt } }]), 'opening_calendar', 'story'],
+  [story([{ ...openingGuide[0], observedFact: { startAt: '2015-06-01T00:00:00Z', endAt } }]), 'opening_offset', 'story'],
   [story([{ ...openingGuide[0], observedFact: JSON.stringify({ startAt: endAt, endAt: startAt }) }]), 'opening_reversed', 'story'],
   [story([...openingGuide, ...openingGuide]), 'opening_duplicate', 'story'],
 ])('关闭变量管理，扩展重试开启时仍保存开局正文并诊断时钟 %s / %s', async (reply, reason, clockSource) => {

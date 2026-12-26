@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { StoryRule } from '../../domain/storyDiagnostics';
-import { openingTimeFailureReasons, parseOpeningTimeFact } from '../../domain/openingTime';
+import type { OpeningTimeIssue } from '../../domain/openingTimeDiagnostic';
+import { OpeningClockError, openingTimeFailureReasons, parseOpeningTimeFact } from '../../domain/openingTime';
 import { ordinaryGuideGroup, StorySchema, storyGuideReferenceChars, storyGuideReferenceLimit, storyGuideRawLimit } from '../../domain/state';
 import { AiError } from '../ai/errors';
 import { storyFailure, storySchemaError } from './storyDiagnostics';
@@ -26,6 +27,8 @@ function parseJson(text: string): unknown {
 /** Frame each array item and its object keys so a malformed item cannot absorb its neighbors. */
 class GuideReader {
   offset = 0;
+  // Only the current top-level item can identify a broken opening JSON fragment.
+  currentHint?: Map<string, unknown>;
   constructor(readonly source: string) {}
   private match(pattern: RegExp) {
     pattern.lastIndex = this.offset;
@@ -87,6 +90,7 @@ class GuideReader {
   object(recover = false) {
     this.expect('{');
     const entries = new Map<string, unknown>();
+    if (recover) this.currentHint = entries;
     let singleQuoted = false, wrapped = false, factObject: string | undefined;
     if (!this.take('}')) {
       do {
@@ -143,13 +147,14 @@ function checkLegacyControlKeys(value: unknown) {
     new GuideReader(value).object();
 }
 
-function parseLegacyHints(source: string, timeZone?: string) {
-  const reader = new GuideReader(source), notes = new Set<string>();
+function parseLegacyHints(reader: GuideReader, timeZone?: string) {
+  const { source } = reader, notes = new Set<string>();
   if (!reader.take('[')) invalidJson();
   const variableGuide: Story['variableGuide'] = [], references: NonNullable<Story['variableGuideReferences']> = [];
   if (!reader.take(']')) {
     let index = 0;
     do {
+      reader.currentHint = undefined;
       const first = reader.peek(), start = reader.offset;
       const path = ['variableGuide', index++];
       if (first !== '{') {
@@ -166,7 +171,7 @@ function parseLegacyHints(source: string, timeZone?: string) {
         // occurrence. Both inputs use the same calendar/time validator as commit.
         new GuideReader(factObject).object();
         try { value.observedFact = JSON.stringify(parseOpeningTimeFact(parseJson(factObject), timeZone)); }
-        catch (error) { throw storyFailure(error); }
+        catch (error) { throw error instanceof OpeningClockError ? error : storyFailure(error); }
         notes.add(wrapped ? '变量规划：已恢复开局时间对象外多余的引号。' : '变量规划：已规范化开局时间对象。');
       } else if (opening || (value.group === 'time' && value.subjectHint === 'time:retrospective'))
         checkLegacyControlKeys(value.observedFact);
@@ -199,22 +204,30 @@ export function parseStoryGuide(source: string, timeZone?: string): {
   guide: Pick<Story, 'variableGuide' | 'variableGuideRaw' | 'variableGuideRawTruncated' | 'variableGuideReferences'>;
   notes: string[];
   failureRule?: StoryRule;
+  timeIssue?: OpeningTimeIssue;
 } {
   if (source.length > storyGuideRawLimit)
     return { guide: { variableGuideRaw: source.slice(0, storyGuideRawLimit), variableGuideRawTruncated: true as const,
       variableGuide: [] }, notes: ['变量参考笔记过长，仅保留开头部分。'] };
+  const reader = new GuideReader(source);
   try {
-    const { notes, ...guide } = parseLegacyHints(source, timeZone);
+    const { notes, ...guide } = parseLegacyHints(reader, timeZone);
     return { guide: { variableGuideRaw: source, ...guide }, notes };
   }
   catch (error) {
+    const failed = { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [] };
+    if (error instanceof OpeningClockError) return { ...failed, failureRule: error.diagnostic.storyRule, timeIssue: error.issue };
     if (!(error instanceof AiError)) throw error;
-    return { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [], failureRule: error.details?.storyRule };
+    const failureRule = error.details?.storyRule;
+    const hint = reader.currentHint;
+    if (failureRule === 'guide_json' && hint?.get('group') === 'time'
+        && (!hint.has('subjectHint') || hint.get('subjectHint') === 'time:opening'))
+      return { ...failed, failureRule, timeIssue: { timeRule: 'opening_json' } };
+    return { ...failed, failureRule };
   }
 }
 
-/** Free-form notes carry no structured opening time. Only an attempted guide array can supply a discarded clock diagnostic. */
-export function discardedOpeningTimeReason(raw: string, failureRule: StoryRule | undefined) {
-  if (!raw.trimStart().startsWith('[')) return undefined;
-  return failureRule === 'guide_json' ? 'opening_json' : openingTimeFailureReasons.find(rule => rule === failureRule);
+// Preserve the Story rule for legacy notes. Diagnostics prefer the richer timeIssue.
+export function discardedOpeningTimeReason(parsed: ReturnType<typeof parseStoryGuide>) {
+  return openingTimeFailureReasons.find(rule => rule === parsed.failureRule) ?? parsed.timeIssue?.timeRule;
 }

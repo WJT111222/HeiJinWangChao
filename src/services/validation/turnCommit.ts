@@ -9,34 +9,30 @@ import type { GameState } from '../../domain/state';
 import { projectTurn } from '../../domain/turnProjection';
 import { parseVariables, revalidateWorld } from './aiOutputs';
 import { validateCommittedTime, timeOutcome, validateTimeCommands } from '../../domain/timePreflight';
-import { openingTimeFailureReasons, variablesChooseOpening } from '../../domain/openingTime';
+import { OpeningClockError, openingTimeFailureReasons, storyOpeningStartId, variablesChooseOpening } from '../../domain/openingTime';
 import { StoryValidationError } from '../../domain/storyDiagnostics';
-import { attachFailureDiagnostic, type FailureDiagnostic } from '../ai/failureDiagnostic';
-import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
+import { openingDiagnostic } from './openingDiagnostic';
+import { attachFailureDiagnostic } from '../ai/failureDiagnostic';
 
 /** Only inspect the effective draft, after the same stage projection used at commit. */
 export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
-  const { story, useVariableStage, useWorldStage } = effective;
+  const { story } = effective;
   if (!state.openingTimePending || !story) return undefined;
   const commands = effective.variables?.result.commands ?? [];
   try { validateTimeCommands(state, effective, commands); }
   catch (error) {
     if (!(error instanceof DataError) || !['OPENING_TIME', 'TIME_PREFLIGHT'].includes(error.code)) throw error;
     const useVariables = variablesChooseOpening(effective);
-    const raw = story.variableGuideRaw;
-    // The optional notes parser deliberately drops invalid hint batches. On the Story
-    // clock path alone, recover its safe failure category without accepting those hints.
-    const discarded = !useVariables && story.variableGuide.length === 0 && raw
-      ? discardedOpeningTimeReason(raw, parseStoryGuide(raw, state.timeZone).failureRule) : undefined;
     const rule = error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined;
-    const reason = discarded ?? openingTimeFailureReasons.find(value => value === rule)
-      ?? (error.code === 'TIME_PREFLIGHT' ? 'opening_protocol' : 'opening_format');
-    const hasVariableClock = commands.some(command => command.type === 'SetWorldClock');
-    const hasStoryClock = Boolean(discarded || story.variableGuide.some(entry => entry.group === 'time' && entry.subjectHint?.startsWith('time:')));
-    const diagnostic: NonNullable<FailureDiagnostic['openingTime']> = {
-      pending: true, useVariableStage, useWorldStage, reason,
-      clockSource: useVariables ? (hasVariableClock ? 'variables' : 'none') : (hasStoryClock ? 'story' : 'none'),
-    };
+    const timeRule = openingTimeFailureReasons.find(value => value === rule)
+      ?? (error.code === 'TIME_PREFLIGHT' ? 'opening_preflight' : 'opening_unknown');
+    const issue = error instanceof OpeningClockError ? error.issue : { timeRule };
+    const clocks = commands.filter(command => command.type === 'SetWorldClock');
+    const borrowed = clocks[0]?.commandId === storyOpeningStartId(effective.storyRevision);
+    const storyClock = !useVariables && timeRule !== 'opening_clock_conflict'
+      && story.variableGuide.some(entry => entry.group === 'time' && entry.subjectHint?.startsWith('time:'));
+    const diagnostic = openingDiagnostic(state, effective, issue, borrowed ? 0 : clocks.length,
+      borrowed || storyClock ? 'story' : clocks.length ? 'variables' : 'none');
     return { error, diagnostic };
   }
 }

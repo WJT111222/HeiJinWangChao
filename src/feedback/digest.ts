@@ -1,5 +1,6 @@
 import { summaryNames } from '../domain/memories/configuration';
 import { memoryFailureReasons, memoryRecordCodes } from '../domain/memories/diagnostics';
+import { openingTimeFailureReasons } from '../domain/openingTime';
 import { aiErrorCodes } from '../services/ai/errors';
 import { publicDiagnosticLabels, retryStops } from '../services/ai/failureDiagnostic';
 import { feedbackAdminPath, feedbackCategories, feedbackErrorStages } from '../services/feedback/contract';
@@ -30,7 +31,7 @@ export interface FeedbackDigestEnv {
   FEEDBACK_DIGEST_TO?: string;
 }
 
-type Dimension = 'total' | 'category' | 'stage' | 'code' | 'model' | 'build' | 'memory_task' | 'memory_reason' | 'upstream_class' | 'retry_stop';
+type Dimension = 'total' | 'category' | 'stage' | 'code' | 'model' | 'build' | 'memory_task' | 'memory_reason' | 'upstream_class' | 'retry_stop' | 'opening_reason';
 interface CountRow {
   dimension: Dimension;
   label: string;
@@ -72,16 +73,18 @@ async function collect(db: FeedbackDatabase, start: number, end: number) {
           'tool_incompatible','content_filter','internal','relay_timeout_suspected','unrecognized','unknown')
           THEN json_extract(data, '$.diagnostic.upstreamClass') END AS upstream_class,
         CASE WHEN data ->> '$.diagnostic.retry.stop' IN (SELECT value FROM json_each(?))
-          THEN data ->> '$.diagnostic.retry.stop' END AS retry_stop
+          THEN data ->> '$.diagnostic.retry.stop' END AS retry_stop,
+        CASE WHEN data ->> '$.diagnostic.openingTime.reason' IN (SELECT value FROM json_each(?))
+          THEN data ->> '$.diagnostic.openingTime.reason' END AS opening_reason
       FROM entries
     ), totals AS (
       SELECT 'all' AS label, count(*) AS reports, 0 AS logs FROM receipts
       UNION ALL SELECT 'error', count(*), (SELECT count(*) FROM labels) FROM receipts WHERE kind = 'error'
-    ), log_dimensions(dimension) AS (VALUES ('stage'), ('code'), ('model'), ('memory_task'), ('memory_reason'), ('upstream_class'), ('retry_stop')),
+    ), log_dimensions(dimension) AS (VALUES ('stage'), ('code'), ('model'), ('memory_task'), ('memory_reason'), ('upstream_class'), ('retry_stop'), ('opening_reason')),
     log_groups AS (
       SELECT dimension, CASE dimension WHEN 'stage' THEN stage WHEN 'code' THEN code WHEN 'memory_task' THEN memory_task
         WHEN 'memory_reason' THEN memory_reason WHEN 'upstream_class' THEN upstream_class
-        WHEN 'retry_stop' THEN retry_stop ELSE model END AS label,
+        WHEN 'retry_stop' THEN retry_stop WHEN 'opening_reason' THEN opening_reason ELSE model END AS label,
         count(DISTINCT id) AS reports, count(*) AS logs
       FROM labels CROSS JOIN log_dimensions WHERE label IS NOT NULL GROUP BY dimension, label
     )
@@ -91,7 +94,8 @@ async function collect(db: FeedbackDatabase, start: number, end: number) {
       FROM ranked_builds GROUP BY bucket
     UNION ALL SELECT dimension, label, reports, logs FROM log_groups
   `).bind(start, end, JSON.stringify(Object.keys(stages)), unknown, JSON.stringify(codes), unknown,
-    JSON.stringify(publicModels), unknown, JSON.stringify(memoryTasks), JSON.stringify(memoryReasons), JSON.stringify(retryStops)).all<CountRow>();
+    JSON.stringify(publicModels), unknown, JSON.stringify(memoryTasks), JSON.stringify(memoryReasons),
+    JSON.stringify(retryStops), JSON.stringify(openingTimeFailureReasons)).all<CountRow>();
   return results;
 }
 
@@ -113,6 +117,7 @@ function textSummary(rows: CountRow[], start: number, end: number) {
     ...Object.entries(feedbackCategories).map(([category, name]) => `- ${name} · ${count('category', category)} 份`),
     '', '失败阶段', distribution('stage', label => stages[label as keyof typeof stages] ?? unknown),
     '', '错误代码', distribution('code'),
+    '', '开局时间错误原因', distribution('opening_reason'),
     '', '记忆总结任务', distribution('memory_task', label => summaryNames[label as keyof typeof summaryNames]),
     '', '记忆总结原因', distribution('memory_reason', label => memoryFailureReasons[label as keyof typeof memoryFailureReasons]),
     '', '上游错误类型', distribution('upstream_class', label => {

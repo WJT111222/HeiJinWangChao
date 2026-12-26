@@ -90,15 +90,20 @@ export function formatInstant(ms: number, zone: string): string {
 }
 
 /** Advisory preflight. A wall time with no offset must have one unique round trip, including on DST days. */
-export function resolveWallTime(wallMs: number, zone?: string): string | undefined {
+export function wallTimeCandidates(wallMs: number, zone?: string) {
   const stamp = wallStamp(wallMs);
-  if (!stamp) return;
-  if (zone === undefined) return stamp + legacyOffset;
+  if (!stamp) return { candidates: [], complete: false };
+  if (zone === undefined) return { candidates: [stamp + legacyOffset], complete: true };
   // Probe both sides of a possible transition without assuming its size (e.g. Lord Howe or Apia).
   const offsets = new Set([wallMs - day, wallMs, wallMs + day].map(ms => offsetAt(ms, zone)));
   const candidates: string[] = [];
   for (const offset of offsets) {
     if (offset && offsetAt(Date.parse(stamp + offset), zone) === offset) candidates.push(stamp + offset);
   }
+  return { candidates, complete: !offsets.has(undefined) };
+}
+
+export function resolveWallTime(wallMs: number, zone?: string): string | undefined {
+  const { candidates } = wallTimeCandidates(wallMs, zone);
   if (candidates.length === 1) return candidates[0];
 }

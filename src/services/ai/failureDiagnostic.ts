@@ -3,7 +3,10 @@ import { unexpectedExceptionSchema } from './unexpectedException';
 import { variableContextDiagnosticSchema } from './variableContextDiagnostic';
 import { timeoutKinds } from '../../presets/tavern/timing';
 import { z } from 'zod';
+import { openingTimeMessage } from '../../domain/openingTimeDiagnostic';
 import { openingTimeFailureReasons } from '../../domain/openingTime';
+import { TimeZoneIdSchema } from '../../domain/cities/international';
+import { isSupportedTimeZone } from '../../domain/localTime';
 import { envelopeTreatments } from '../../domain/envelopeDiagnostics';
 import { PRODUCT_VERSION } from '../../app/product';
 import { modelIdSchema, ProtocolSchema } from './configuration';
@@ -96,6 +99,20 @@ const tagScan = z.strictObject({
   reasoningSample: z.literal(true).optional(),
   order: z.enum(['ok', 'early', 'missing', 'unknown']),
 });
+// No dates, location IDs, model-declared zones or free text. Reused at the anonymous feedback boundary.
+const offset = z.string().regex(/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/);
+export const openingTimeDiagnosticSchema = z.strictObject({
+  pending: z.boolean(),
+  useVariableStage: z.boolean(),
+  useWorldStage: z.boolean(),
+  clockSource: z.enum(['story', 'variables', 'none']),
+  reason: z.enum(openingTimeFailureReasons),
+  clockCount: z.int().min(0).max(100_000).optional(),
+  storyTimeAvailable: z.boolean().optional(),
+  savedTimeZone: TimeZoneIdSchema.refine(isSupportedTimeZone).optional(),
+  expectedOffset: offset.optional(),
+  receivedOffset: offset.optional(),
+});
 export const failureDiagnosticSchema = z.strictObject({
   systemShopStep: z.enum(['preparation', 'request', 'json', 'products', 'save']).optional(),
   blackbook: blackbookDiagnosticSchema.optional(),
@@ -142,13 +159,7 @@ export const failureDiagnosticSchema = z.strictObject({
   removedActionLines: count.optional(),
   complete: z.boolean().optional(),
   phase: z.enum(failurePhases).optional(),
-  openingTime: z.strictObject({
-    pending: z.boolean(),
-    useVariableStage: z.boolean(),
-    useWorldStage: z.boolean(),
-    clockSource: z.enum(['story', 'variables', 'none']),
-    reason: z.enum(openingTimeFailureReasons),
-  }).optional(),
+  openingTime: openingTimeDiagnosticSchema.optional(),
   upstreamClass: z.enum(upstreamClasses).optional(),
   upstreamCode: z.string().regex(token).optional(),
   upstreamType: z.string().regex(token).optional(),
@@ -328,12 +339,18 @@ function acceptDiagnostic(value: Record<string, unknown>) {
 export function readFailureDiagnostic(error: unknown) {
   return typeof error === 'object' && error !== null ? attached.get(error) : undefined;
 }
+// The response inspector and retry notices read AiError.message directly.
+function rememberDiagnostic(error: object, diagnostic: FailureDiagnostic) {
+  attached.set(error, diagnostic);
+  if (error instanceof AiError && diagnostic.openingTime) error.message = openingTimeMessage(diagnostic.openingTime);
+}
+
 export function carryFailureDiagnostic(from: unknown, to: unknown) {
   const responseId = failureResponseId(from);
   if (responseId) linkFailureResponse(to, responseId);
   const diagnostic = readFailureDiagnostic(from);
   if (!diagnostic || typeof to !== 'object' || to === null || to === from) return;
-  if (!readFailureDiagnostic(to)) attached.set(to, diagnostic);
+  if (!readFailureDiagnostic(to)) rememberDiagnostic(to, diagnostic);
   else attachFailureDiagnostic(to, diagnostic);
 }
 export function diagnosticSecrets(snapshot: RequestSnapshot) {
@@ -384,7 +401,7 @@ export function attachFailureDiagnostic(error: unknown, patch: Partial<FailureDi
   if (!upstreamType || upstreamType === upstreamCode) delete merged.upstreamType;
   const parsed = failureDiagnosticSchema.safeParse(merged);
   if (parsed.success) {
-    attached.set(error, parsed.data);
+    rememberDiagnostic(error, parsed.data);
     if (suspectedRelayTimeout && error instanceof AiError) {
       const requestElapsedMs = Math.max(0, parsed.data.elapsedMs === undefined ? parsed.data.bodyWaitMs ?? 0
         : parsed.data.elapsedMs - (parsed.data.requestSentMs ?? 0));
@@ -704,7 +721,7 @@ export function failureDiagnosticSummary(diagnostic: FailureDiagnostic) {
     diagnostic.variableContext ? `变量上下文：${diagnostic.variableContext.phase} · ${diagnostic.variableContext.location} · ${diagnostic.variableContext.exception}`
       : diagnostic.blackbook ? `失败环节：${blackbookSteps[diagnostic.blackbook.step]}`
       : diagnostic.toolParse?.reason === 'wrapper_shape' ? '环节：上游响应协议检查'
-      : diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : '环节：未知',
+      : diagnostic.phase ? `环节：${phaseNames[diagnostic.phase]}` : diagnostic.openingTime ? '环节：开局时间校验' : '环节：未知',
     diagnostic.upstreamClass ? `上游：${classNames[diagnostic.upstreamClass]}` : undefined,
     diagnostic.upstreamError?.message ? `上游说明：${diagnostic.upstreamError.message}`
       : diagnostic.upstreamError?.sample ? `错误正文片段：${diagnostic.upstreamError.sample}` : undefined,

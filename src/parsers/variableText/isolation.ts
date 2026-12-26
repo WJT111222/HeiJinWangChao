@@ -6,14 +6,17 @@ import type { CommandValueReader } from './value';
 export interface VariableStatement { text: string; ast?: ParsedVariableCommand; parseError?: ParseErrorCode }
 
 /** Split only at top-level physical line boundaries; never recover an ambiguous tail. */
-export function variableStatements(text: string, readValue?: CommandValueReader): ParseResult<VariableStatement[]> {
+export function variableStatements(text: string, readValue?: CommandValueReader): ParseResult<VariableStatement[]> & { clockValueError?: true } {
   const block = extractCommandBlock(text);
   if (!block.ok) return block;
   const { text: body, source } = block.value;
   const statements: VariableStatement[] = [];
   const closers: string[] = [];
   let quoted = false, escaped = false, start = 0;
-  const error = (offset: number) => failure('json_value', text, source.start.offset + offset);
+  const error = (offset: number) => ({
+    ...failure('json_value', text, source.start.offset + offset),
+    ...(/^\s*set[ \t]+(?:gameState\.)?worldClock\s*=/u.test(body.slice(start)) && { clockValueError: true as const }),
+  });
   function add(end: number) {
     const statement = body.slice(start, end);
     if (!statement.trim()) return;

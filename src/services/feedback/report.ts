@@ -11,7 +11,7 @@ import { browserCredentials } from '../ai/credentials';
 import { requestInspections } from '../ai/inspection';
 import { safeStreamResponseText, stageResponses } from '../ai/stageResponses';
 import type { StageResponse } from '../ai/stageResponses';
-import { feedbackAttachmentLimit, feedbackAttachmentTotal, feedbackTextLimit } from './contract';
+import { feedbackAttachmentLimit, feedbackAttachmentTotal, feedbackTextLimit, timeClassification } from './contract';
 import type { FeedbackCategory, FeedbackReport } from './contract';
 import { diagnosticSampleBudget, presentFailureDiagnostic } from '../ai/failureDiagnostic';
 import { publicDiagnosticText } from '../ai/diagnosticSource';
@@ -176,6 +176,7 @@ function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeo
   const link = links.get(entry);
   const safe = (value?: string) => value && sanitize(value) === value ? value : undefined;
   const diagnostic = presentFailureDiagnostic(entry.diagnostic, sanitize, samples, reasoning);
+  const opening = diagnostic?.openingTime ? diagnostic : undefined;
   if (entry.stage === 'memory' && entry.memory) {
     const { model, protocol, httpStatus, ...fields } = entry.memory;
     const safeModel = safe(model);
@@ -184,8 +185,9 @@ function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeo
   }
   return {
     ref, time: entry.timestamp, stage: entry.stage, code: safe(entry.code) ?? 'unknown',
+    classification: timeClassification(entry.code, diagnostic?.openingTime?.reason, entry.domainRule, entry.storyRule),
     model: safe(link?.model),
-    protocol: link?.protocol, httpStatus: entry.httpStatus,
+    protocol: link?.protocol ?? opening?.protocol, httpStatus: entry.httpStatus ?? opening?.httpStatus,
     ...(entry.configRule ? safeConfigDiagnostic(entry) : { fieldPath: safe(entry.fieldPath)?.slice(0, 160) }),
     commandIndex: entry.commandIndex,
     commandType: safe(entry.commandType),

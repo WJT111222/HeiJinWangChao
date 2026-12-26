@@ -397,7 +397,9 @@ describe('完整回包的顶层块恢复', () => {
     }));
     const invalidGuide = parse(playerUnclosedReply.replace(playerGuide, '[破损'));
     expect(invalidGuide.story).toMatchObject({ variableGuide: [], variableGuideRaw: '[破损\n\n' });
-    expect(invalidGuide.notes).toContain('正文未提供合法开局时间，交由变量阶段确立（开局时间不是合法 JSON）。');
+    expect(invalidGuide.notes).toContain('正文未提供合法开局时间，交由变量阶段确立（开局时间未填写，缺少有效的起止时间）。');
+    const invalidTime = parse(playerUnclosedReply.replace(playerGuide, '[{"group":"time",'));
+    expect(invalidTime.notes).toContain('正文未提供合法开局时间，交由变量阶段确立（开局时间不是合法 JSON）。');
   });
 });
 

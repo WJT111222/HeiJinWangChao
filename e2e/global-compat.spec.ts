@@ -170,3 +170,37 @@ test('旧纪事 Z 与显式零偏移同刻分组，跨年展示、详情和年�
   }
   expect(await readGame(page)).toEqual(before);
 });
+
+test('设备时区与旧国际档不同，正文诊断与开局结算均采用城市快照', tags, async ({ page }) => {
+  await page.goto('/prompts/manifest.json');
+  const result = await page.evaluate(async () => {
+    const { sfOpening: sf } = await import('/src/tests/fixtures/openingSanFrancisco.ts' as string);
+    const { buildCreationState, newCreation } = await import('/src/ui/creation/model.ts' as string);
+    const { defaultSettings } = await import('/src/ui/settings/model.ts' as string);
+    const { createTurnDraft, rerollStory } = await import('/src/domain/drafts.ts' as string);
+    const { openingTimeZone } = await import('/src/domain/openingTime.ts' as string);
+    const { parseStoryEnvelope } = await import('/src/services/validation/aiOutputs.ts' as string);
+    const { openingSettlementIssue } = await import('/src/services/validation/turnCommit.ts' as string);
+    const { settleTurn } = await import('/src/domain/turnCommit.ts' as string);
+    const settings = defaultSettings();
+    settings.runtime.useVariableStage = false;
+    settings.prompts.actionOptions = false;
+    const state = buildCreationState({ ...newCreation(), ...sf.form }, settings);
+    delete state.timeZone;
+    const initial = createTurnDraft(state.saveId, 0, 'open', 'opening', '', false, false, false);
+    const candidate = (startAt: string, endAt: string) => {
+      const raw = JSON.stringify([{ group: 'time', subjectHint: 'time:opening', observedFact: { startAt, endAt } }]);
+      const text = sf.story.replace(/<变量规划>.*<\/变量规划>/, '<变量规划>' + raw + '</变量规划>');
+      return rerollStory(initial, parseStoryEnvelope(text, 'opening', settings, 1, true, true, true, [], false, openingTimeZone(state)).story);
+    };
+    const bad = candidate(sf.startAt.replace('-07:00', '-08:00'), sf.endAt.replace('-07:00', '-08:00'));
+    const failure = openingSettlementIssue(state, bad);
+    const saved = settleTurn(state, candidate(sf.startAt, sf.endAt), state.updatedAt);
+    return { diagnostic: failure?.diagnostic, before: state.worldClock, after: saved.worldClock, zone: saved.timeZone };
+  });
+  expect(result).toMatchObject({
+    diagnostic: { reason: 'opening_offset', clockSource: 'story', expectedOffset: '-07:00', receivedOffset: '-08:00',
+      savedTimeZone: 'America/Los_Angeles', useVariableStage: false },
+    before: pendingOpeningClock, after: '1980-09-15T18:20:00-07:00', zone: 'America/Los_Angeles',
+  });
+});

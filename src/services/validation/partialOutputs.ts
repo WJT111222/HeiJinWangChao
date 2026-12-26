@@ -1,3 +1,5 @@
+import { invalidOpeningValue } from '../../domain/openingTimeDiagnostic';
+import { annotateOpeningFailure } from './openingDiagnostic';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { partialObservation } from './partnerSuggestions';
 import { jsonCommandReader } from './commandJson';
@@ -364,7 +366,21 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   const envelope = commandEnvelope(text);
   if (!envelope) throw new AiError('variable_text_syntax', undefined, { variableStep: 'envelope', fieldPath: 'text.block_structure' });
   const statements = variableStatements(envelope.text, jsonCommandReader(repair ?? {}));
-  if (!statements.ok) throw new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
+  if (!statements.ok) {
+    const error = new AiError('variable_text_syntax', undefined, { variableStep: 'commands', fieldPath: `text.${statements.error.code}` });
+    if (phase !== 'entities' && statements.clockValueError)
+      throw annotateOpeningFailure(error, state, draft, {}, { timeRule: 'opening_json' });
+    throw error;
+  }
+  // Opening objects carry a stationary clock. Strip arrival-only fields before
+  // collecting references, or an isolated location will reject a valid clock.
+  if (phase !== 'entities' && draft.turnKind === 'opening') {
+    for (const statement of statements.value) {
+      const [root, child] = variablePath(statement);
+      if (statement.ast?.operation === 'set' && !child && root && 'name' in root && root.name === 'worldClock')
+        statement.ast.value = stationaryClockValue(statement.ast.value);
+    }
+  }
   const hasLooseBalanceChange = statements.value.some(unit => {
     if (balanceSetKind(unit, state)) return false;
     if (/^\s*[^\s=]+\s+(?:gameState\.)?economy\.(?:(?:balances\[[^\]\s]+\]\.)?(?:cash|onlineBalance))\s*=/iu.test(unit.text)) return true;
@@ -469,25 +485,30 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   }
   const hero = addSceneDependencies(state, units);
   // A world-clock statement is the temporal basis shared by application groups.
+  let invalidPathIndex: number | undefined;
   const clocks = entityStage ? [] : units.filter(unit => {
     const path = variablePath(unit.input);
     if (!path.length || !('name' in path[0])) return false;
-    if (path[0].name === 'timeZone' || path[0].name === 'worldClock' && path.length !== 1) {
-      const error = new AiError('time_data', undefined, { commandIndex: unit.position.commandIndex,
-        fieldPath: 'worldClock', domainRule: 'travel_location' });
-      manualRetryOnly.add(error);
-      throw error;
-    }
-    return path[0].name === 'worldClock';
+    if (path[0].name === 'timeZone' || path[0].name === 'worldClock' && path.length !== 1)
+      invalidPathIndex ??= unit.position.commandIndex;
+    return path[0].name === 'worldClock' && path.length === 1;
   });
+  if (invalidPathIndex !== undefined) {
+    const error = new AiError('time_data', undefined, { commandIndex: invalidPathIndex,
+      fieldPath: 'worldClock', domainRule: 'travel_location' });
+    manualRetryOnly.add(error);
+    throw annotateOpeningFailure(error, state, draft, { count: clocks.length }, { timeRule: 'opening_unrecognized' });
+  }
   const required = new Set(clocks);
   let clockBase = state;
   let geographicBasis: ReturnType<typeof clockDestination> | undefined;
   for (const unit of clocks) {
     const ast = unit.input.ast;
-    if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
-    // 开局对象与字符串共用日期规范化，不将附带的地点纳入抵达依赖。
-    if (draft.turnKind === 'opening') ast.value = stationaryClockValue(ast.value);
+    if (!ast || ast.operation !== 'set') {
+      const error = new AiError('variable_text_syntax', undefined, { fieldPath: 'worldClock', commandIndex: unit.position.commandIndex,
+        ...(draft.turnKind === 'opening' && { variableStep: 'commands' }) });
+      throw annotateOpeningFailure(error, state, draft, { count: clocks.length }, { timeRule: unit.input.parseError === 'json_value' ? 'opening_json' : 'opening_unrecognized' });
+    }
     normalizeClockCandidate(ast);
     if (!geographicBasis && draft.turnKind === 'regular' && ast.value && typeof ast.value === 'object') {
       try { clockBase = projectStoredEntities(state, draft); }
@@ -495,7 +516,13 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       geographicBasis = clockDestination(clockBase, units.flatMap(unit => unit.input.ast ? [unit.input.ast] : []));
     }
     const parsed = readClockInput(ast.value, geographicBasis?.destination === clockBase.protagonist.locationId);
-    if (!parsed.success) throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+    if (!parsed.success) {
+      if (draft.turnKind !== 'opening') throw new InvalidClockCandidate(envelope.text, ast, unit.position.commandIndex, clocks.length === 1);
+      // Openings have no single-clock repair. A missing at is a format error, not a travel-zone error.
+      const error = new AiError('time_data', undefined, { commandIndex: unit.position.commandIndex, fieldPath: 'worldClock', variableStep: 'mapping' });
+      manualRetryOnly.add(error);
+      throw annotateOpeningFailure(error, state, draft, { count: clocks.length }, { timeRule: invalidOpeningValue(ast.value) });
+    }
     if (typeof parsed.data === 'string' || geographicBasis &&
         typeof normalizeClockInput(clockBase, parsed.data, geographicBasis.destination, geographicBasis.locations) === 'string') continue;
     // Isolation may retry a bare basis before re-adding unrelated updates.
@@ -550,7 +577,17 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
       const local = failed ? selected.indexOf(failed) : undefined;
       throw new AiError(error.code, error.status, { ...error.details, commandIndex: local });
     }
-  }).catch((error: unknown) => { throw error instanceof BatchBasisFailure ? error.error : error; });
+  }).catch((error: unknown) => {
+    const cause = error instanceof BatchBasisFailure ? error.error : error;
+    if (entityStage) throw cause;
+    const malformedClock = !clocks.length && cause instanceof AiError && cause.details?.timeIssue?.timeRule === 'opening_missing'
+      && units.some(unit => /^\s*(?:[a-z]+\s+)?(?:gameState\.)?worldClock\b/iu.test(unit.input.text));
+    const index = cause instanceof AiError ? cause.details?.commandIndex : undefined;
+    throw annotateOpeningFailure(cause, state, draft, {
+      count: clocks.length, first: clocks[0]?.input.ast?.value,
+      failedAt: clocks.find(unit => unit.position.commandIndex === index)?.input.ast?.value,
+    }, malformedClock ? { timeRule: 'opening_unrecognized' } : undefined);
+  });
   const { result } = verified;
   if (skipped.length || envelope.formatWarning)
     result.settlement = { skipped, accepted: result.commands.filter(command => command.commandId.startsWith(entityStage ? 'entity-v1:' : 'text-v1:')).length, ...(envelope.formatWarning ? { formatWarning: true } : {}) };

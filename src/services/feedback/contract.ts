@@ -3,13 +3,14 @@ import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
 import { aiErrorCodes, isVariableStep } from '../ai/errors';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { isStoryRule } from '../../domain/storyDiagnostics';
+import type { OpeningTimeFailureReason } from '../../domain/openingTime';
 import { isDomainRule } from '../../executors/variableText/aggregateDiagnostics';
 import { isWorldRule } from '../validation/worldDiagnostics';
 import { configFields, safeConfigDiagnostic } from '../ai/configDiagnostic';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema, memoryRecordCodes } from '../../domain/memories/diagnostics';
 import { ProtocolSchema } from '../ai/configuration';
-import { failureDiagnosticSchema } from '../ai/failureDiagnostic';
+import { failureDiagnosticSchema, openingTimeDiagnosticSchema } from '../ai/failureDiagnostic';
 
 export const feedbackPath = '/api/feedback';
 export const feedbackAdminPath = '/admin/feedback';
@@ -35,11 +36,29 @@ export const statusSchema = z.enum(Object.keys(feedbackStatuses) as (keyof typeo
 export const feedbackSources = { manual: '玩家手动提交', assistant: '浮生受托提交', automatic: '系统自动上报' } as const;
 export const feedbackClassifications = {
   program: '游戏程序异常', model: '模型输出异常', channel: '渠道异常', configuration: '玩家配置问题',
+  save: '存档或地理数据异常', environment: '浏览器兼容异常', conflict: '时间依据冲突', unknown: '证据不足',
 } as const;
 export const feedbackSourceSchema = z.enum(Object.keys(feedbackSources) as (keyof typeof feedbackSources)[]);
 export const feedbackClassificationSchema = z.enum(Object.keys(feedbackClassifications) as (keyof typeof feedbackClassifications)[]);
 export type FeedbackSource = z.infer<typeof feedbackSourceSchema>;
 export type FeedbackClassification = z.infer<typeof feedbackClassificationSchema>;
+
+const openingClassifications: Record<OpeningTimeFailureReason, FeedbackClassification> = {
+  opening_missing: 'model', opening_duplicate: 'model', opening_json: 'model', opening_format: 'model',
+  opening_calendar: 'model', opening_year: 'model', opening_protocol: 'model', opening_reversed: 'model', opening_gap: 'model',
+  opening_start_conflict: 'conflict', opening_clock_conflict: 'conflict', opening_offset: 'conflict',
+  opening_zone_missing: 'save', opening_zone_invalid: 'save', opening_geography: 'save', opening_context: 'save', opening_legacy: 'save',
+  opening_zone_unsupported: 'environment', opening_candidate: 'program',
+  opening_timezone: 'unknown', opening_preflight: 'unknown', opening_unknown: 'unknown', opening_unrecognized: 'unknown',
+};
+/** Legacy time_data and opening_time_unavailable alone do not identify the source of a fault. */
+export function timeClassification(code?: string, reason?: OpeningTimeFailureReason, domainRule?: unknown, storyRule?: unknown) {
+  if (reason) return openingClassifications[reason];
+  if (code !== 'time_data') return;
+  const rule = storyRule ?? domainRule;
+  if (rule === undefined || rule === 'opening_time_unavailable') return 'unknown';
+  if (typeof rule === 'string' && Object.hasOwn(openingClassifications, rule)) return openingClassifications[rule as OpeningTimeFailureReason];
+}
 export const technicalErrorCodes: ReadonlySet<string> = new Set([
   ...aiErrorCodes, ...memoryRecordCodes, 'ALL_UPDATES_ISOLATED', 'TURN_TIME_REQUIRED', 'MISSING_SUMMARY',
   'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'unknown', 'tool_failed',
@@ -131,6 +150,11 @@ export const technicalError = errorFields.pick({
   storyRule: z.custom<string>(isStoryRule).optional(),
   worldRule: z.custom<string>(isWorldRule).optional(),
   variableStep: z.custom<string>(isVariableStep).optional(),
+  // Never permit the full manual diagnostic (samples, model, upstream errors) in a technical report.
+  diagnostic: z.strictObject({
+    version: z.string().regex(/^V\d+\.\d+\.\d+$/),
+    openingTime: openingTimeDiagnosticSchema,
+  }).optional(),
 });
 const modelAttachment = z.strictObject({
   errorRef: index,

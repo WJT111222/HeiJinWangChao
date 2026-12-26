@@ -1,5 +1,6 @@
 import { isEntityDependencyReason, type EntityDependencyReason } from '../../domain/entityDependencyError';
-import { isStoryRule, storyRuleNames, safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
+import { isStoryRule, safeStoryDiagnostic, storyDiagnosticMessage } from '../../domain/storyDiagnostics';
+import { openingTimeMessage } from '../../domain/openingTimeDiagnostic';
 import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
 import { storyFailure } from '../../services/validation/storyDiagnostics';
 import { DataError, IdSchema } from '../../domain/common';
@@ -165,7 +166,7 @@ export function runtimeLogEvent(
     ? eventEntryReasonNames[details.eventEntryReason] : undefined;
   return {
     ...entry, code: safe.code, message: diagnostic?.openingTime
-      ? `${storyRuleNames[diagnostic.openingTime.reason]}，正文已保留，本回合未结算。`
+      ? openingTimeMessage(diagnostic.openingTime)
       : isStoryRule(details?.storyRule) ? safe.message : safe.message.split(' 字段：')[0] + (entryReason ? ` ${entryReason}。` : ''),
     ...(config || {}),
     ...(isStoryRule(details?.storyRule) ? safeStoryDiagnostic(details) : {}),

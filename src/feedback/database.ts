@@ -98,17 +98,18 @@ async function frequentFaults(db: FeedbackDatabase) {
       json_extract(err.value, '$.code') AS code, json_extract(err.value, '$.classification') AS classification,
       json_extract(err.value, '$.protocol') AS protocol, json_extract(err.value, '$.httpStatus') AS httpStatus,
       json_extract(err.value, '$.domainRule') AS domainRule, json_extract(err.value, '$.storyRule') AS storyRule,
+      json_extract(err.value, '$.diagnostic.openingTime.reason') AS timeRule,
       json_extract(err.value, '$.worldRule') AS worldRule, json_extract(err.value, '$.variableStep') AS variableStep,
       sum(coalesce(json_extract(err.value, '$.count'), 1)) AS occurrences,
       min(strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(json_extract(err.value, '$.firstAt'), json_extract(err.value, '$.time')))) AS firstAt,
       max(strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(err.value, '$.time'))) AS lastAt
     FROM feedback, json_each(payload, '$.errors') AS err
-    GROUP BY version, stage, code, classification, protocol, httpStatus, domainRule, storyRule, worldRule, variableStep
+    GROUP BY version, stage, code, classification, protocol, httpStatus, domainRule, storyRule, timeRule, worldRule, variableStep
     ORDER BY occurrences DESC, lastAt DESC LIMIT 10
   `).all<{
     version: string; stage: keyof typeof feedbackErrorStages; code: string; classification: FeedbackClassification | null;
     protocol: string | null; httpStatus: number | null; domainRule: string | null;
-    storyRule: string | null; worldRule: string | null; variableStep: string | null;
+    storyRule: string | null; timeRule: string | null; worldRule: string | null; variableStep: string | null;
     occurrences: number; firstAt: string; lastAt: string;
   }>();
   return results;
