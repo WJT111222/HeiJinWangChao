@@ -1,5 +1,8 @@
-import { createHash } from 'node:crypto';
-import { accessSync, constants, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  accessSync, closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync,
+  realpathSync, renameSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { URL } from 'node:url';
@@ -24,11 +27,32 @@ function read(file) {
   return utf8.decode(readFileSync(path));
 }
 
+// Keep the old module (or receipt) intact until its complete replacement is ready.
+function replaceFile(path, content) {
+  const temp = `${path}.${randomUUID()}.tmp`;
+  const fd = openSync(temp, 'wx', 0o600);
+  try {
+    try {
+      writeFileSync(fd, content);
+      fchmodSync(fd, statSync(path).mode & 0o777);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    if (readFileSync(temp, 'utf8') !== content) throw Error(`${path} 临时文件写入不完整`);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
 function run(mode) {
   if (process.argv.length !== 3 || !['--list', '--check', '--sync'].includes(mode))
     throw Error('用法：node scripts/sync-command-catalog-fragment.mjs --list | --check | --sync');
   const text = read(source);
-  if (!/^[^\r\n\uFEFF]+\n$/u.test(text)) throw Error(`${source} 应是一行 UTF-8 原文，以 LF 结束`);
+  if (!text.trim() || !/^[^\r\n\uFEFF]+\n$/u.test(text))
+    throw Error(`${source} 应是一行非空白 UTF-8 原文，以 LF 结束`);
   const rule = text.slice(0, -1);
   const last = read(receipt);
   if (!/^[a-f0-9]{64}\n$/u.test(last)) throw Error(`${receipt} 同步摘要损坏`);
@@ -61,7 +85,7 @@ function run(mode) {
   if (mode === '--check' && changes.size)
     throw Error(`请执行 --sync 同步 L002\n${[...changes.keys()].join('\n')}`);
   for (const file of changes.keys()) accessSync(join(root, file), constants.W_OK);
-  for (const [file, content] of changes) writeFileSync(join(root, file), content);
+  for (const [file, content] of changes) replaceFile(join(root, file), content);
   process.stdout.write(`L002 八处一致，写入 ${changes.size} 个文件（含同步摘要）。\n`);
 }
 

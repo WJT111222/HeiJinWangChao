@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -64,6 +64,69 @@ it('仅改源中一个字，八处随之变化并可还原，保留局部编辑�
   write(source, rule + '\n');
   run('--sync');
   expect(snapshot()).toEqual(before);
+});
+
+it.each(['   ', '\t', '\u3000', ' \t\u3000'])('拒绝纯空白来源 %j，成品和摘要均不变', blank => {
+  write(source, blank + '\n');
+  const before = snapshot();
+  for (const mode of ['--list', '--check', '--sync']) {
+    expect(() => run(mode)).toThrow(source);
+    expect(snapshot()).toEqual(before);
+  }
+});
+
+it('非空来源保留首尾空白', () => {
+  const text = ' \t' + rule + '\u3000';
+  write(source, text + '\n');
+  run('--sync');
+  run('--check');
+  for (const file of targets)
+    expect(read(file)).toBe(readFileSync(file, 'utf8').replace(rule, text));
+});
+
+it.each([
+  [3, 3002, 'exit'],
+  [3, 3002, 'throw'],
+  [3, 3002, 'short'],
+  [9, 10, 'exit'],
+] as const)('第 %i 次写入只完成 %i 字节后 %s，重跑保留所有独立内容', (nth, bytes, fault) => {
+  const before = targets.map(read);
+  const after = before.map(text => text.replace(rule, edited));
+  const oldReceipt = read(receipt);
+  write(source, edited + '\n');
+  // Only the child doing the real sync sees the interrupted write.
+  write('interrupt.cjs', `
+    const fs = require('node:fs');
+    const write = fs.writeFileSync;
+    let count = 0;
+    fs.writeFileSync = (file, data, ...options) => {
+      if (++count !== ${nth}) return write(file, data, ...options);
+      write(file, Buffer.from(data).subarray(0, ${bytes}), ...options);
+      if ('${fault}' === 'exit') process.exit(86);
+      if ('${fault}' === 'throw') throw Error('simulated write failure');
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const paths = () => readdirSync(root, { recursive: true }).sort();
+  const originalPaths = paths();
+  const result = spawnSync(process.execPath, ['--require', join(root, 'interrupt.cjs'), join(root, script), '--sync'],
+    { encoding: 'utf8' });
+  if (fault === 'exit') expect(result.status).toBe(86);
+  else {
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(fault === 'throw' ? 'simulated write failure' : '临时文件写入不完整');
+    expect(paths()).toEqual(originalPaths);
+  }
+  expect(read(receipt)).toBe(oldReceipt);
+  expect(targets.map(read)).toEqual(before.map((text, i) => i < nth - 1 ? after[i] : text));
+  expect(() => run('--check')).toThrow('--sync');
+  run('--sync');
+  run('--check');
+  expect(targets.map(read)).toEqual(after);
+  write(source, rule + '\n');
+  run('--sync');
+  expect(targets.map(read)).toEqual(before);
+  expect(read(receipt)).toBe(oldReceipt);
 });
 
 it.each([
