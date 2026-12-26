@@ -65,6 +65,7 @@ const descriptions: Record<string, string[]> = {
   network: ['网络', '网络请求', '网络连接', '连接失败', '断网'],
   timeout: ['超时', '请求超时', '连接超时'],
   stream_interrupted: ['流式中断', '流式响应中断', '流式传输中断', '断流'],
+  tool_protocol: ['工具协议', '工具调用格式'],
   tool_failed: ['工具调用', '工具失败', '工具执行失败'],
   time_data: ['时间冲突', '日期无效', '时间校验', '时间倒退', '时钟冲突', '时间数据', '时间'],
   time_preflight: ['时间预检'], candidate_conflict: ['候选冲突', '变量冲突'],

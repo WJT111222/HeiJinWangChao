@@ -38,7 +38,13 @@ export function createInbox() {
     const preferences = readDiagnosticSettings();
     // A retained attempt may still be recovered by the game's own retry.
     if (entry?.diagnostic?.retry?.scheduled) return;
-    if (preferences.automatic) queueAutomaticReport(incident);
+    if (preferences.automatic) {
+      // Keep the original incident for explicit delegation. Its object identity
+      // can link to model output, which may contain private tool arguments.
+      const { stage, time, code, classification } = incident;
+      queueAutomaticReport(stage === 'assistant' && code === 'tool_protocol'
+        ? { stage, time, code, classification } : incident);
+    }
     const now = Date.now();
     for (const [key, until] of recentlySeen) if (now >= until) recentlySeen.delete(key);
     const key = incidentKey(incident) + '|' + (fault.assistantId ?? '');

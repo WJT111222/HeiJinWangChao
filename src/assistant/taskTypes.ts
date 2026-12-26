@@ -29,6 +29,8 @@ export interface ModelInput {
 export interface ModelReply {
   text: string;
   calls?: ToolCall[];
+  /** An explicit tool stop without structured calls is not an ordinary answer. */
+  toolFinish?: boolean;
   usage?: Usage;
   outputLimited?: boolean;
 }

@@ -1,6 +1,7 @@
 import { incidentSummary, type Incident } from '../services/feedback/incidents';
 import { storyStreamLimits, type Settings } from '../ui/settings/model';
 import { assistantSnapshot } from './api';
+import { toolLike } from './toolEnvelope';
 import { createAssistantModel } from './transport';
 
 // Opt-in analysis gets the same finite projection as anonymous reporting. No chat,
@@ -17,6 +18,6 @@ export async function analyzeFault(incident: Incident, runtime: Settings['runtim
     ],
     tools: [], results: [], signal, onDelta() {},
   });
-  if (!answer.text.trim() || answer.outputLimited) throw new Error('没有完整分析结果');
+  if (!answer.text.trim() || answer.outputLimited || answer.toolFinish || answer.calls?.length || toolLike(answer.text)) throw new Error('没有完整分析结果');
   return answer.text.trim();
 }

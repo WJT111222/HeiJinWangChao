@@ -9,6 +9,7 @@ function guidance({ incident, entry }: Fault) {
   if (entry?.domainRule) return domainRuleNames[entry.domainRule] + '。请核对对应变量与本回合候选，保留已生成的正文。';
   if (incident.stage === 'storage') return '先检查本机空间、浏览器存储权限及其他标签页。保留本地数据，重新读档前先备份。';
   if (incident.stage === 'memory') return '核对记忆总结模型和待总结的范围。可在记忆设置里查看断点，再决定是否手动总结。';
+  if (incident.code === 'tool_protocol') return '请核对本次已有回执，检查渠道的工具调用支持，或切换助手的工具协议后重新提问。';
   if (incident.code === 'tool_failed') return '请查看本次工具回执。先核实已执行的操作与当前存档，避免重复修改。';
   if (incident.classification === 'configuration') return '请核对所选渠道、模型和授权。密钥仅在本机设置中填写。';
   if (incident.classification === 'channel') return '先检查网络和渠道状态。服务恢复前请勿连续重发，已发出的请求可能计费。';

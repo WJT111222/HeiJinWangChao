@@ -61,7 +61,7 @@ export function timeClassification(code?: string, reason?: OpeningTimeFailureRea
 }
 export const technicalErrorCodes: ReadonlySet<string> = new Set([
   ...aiErrorCodes, ...memoryRecordCodes, 'ALL_UPDATES_ISOLATED', 'TURN_TIME_REQUIRED', 'MISSING_SUMMARY',
-  'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'unknown', 'tool_failed',
+  'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'unknown', 'tool_failed', 'tool_protocol',
 ]);
 export const feedbackErrorStages = { story: '正文生成', entities: '人物与实体', variables: '主角与现场', world: '场外与网络',
   workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', assistant: '智能助手', storage: '存档读写', ...auxiliaryModelOperations } as const;

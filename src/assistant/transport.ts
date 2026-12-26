@@ -20,12 +20,15 @@ export function createAssistantModel(
   const round = async ({ messages, signal, tools, results, onDelta }: ModelInput, onRawTextDelta: (delta: string) => void) => {
     const secrets = [secretFor(snapshot), ...browserCredentials()];
     const clean = (value: string) => safeResponseText(value, secrets);
+    // After a rejected native batch the next round has no paired results.
+    // The task supplies the earlier valid exchanges as canonical text pairs.
+    if (!results.length) history.length = 0;
     const previous = history.at(-1);
     if (tools.length && results.length && previous) {
       const safeResults = results.map(({ id, name, content }) => ({ id: clean(id), name: clean(name), content: clean(content) }));
       history.push(...resultMessages(protocol, safeResults, previous));
     }
-    const assistantTools = tools.length ? nativeRound(protocol, redactInspection(tools, secrets), history) : undefined;
+    const assistantTools = nativeRound(protocol, redactInspection(tools, secrets), history);
     const prompt = messages.map(({ role, content }) => ({ role, content: clean(content) }));
     const reply = await client.generate(snapshot, prompt, {
       onRawTextDelta,
@@ -33,12 +36,12 @@ export function createAssistantModel(
       automaticRelay: true, signal, onDelta, assistantTools, recordInspection: false,
     });
     const text = clean(reply.text);
-    if (!assistantTools?.hasCalls) {
+    if (!assistantTools.hasCalls || assistantTools.needsEnvelope) {
       history.length = 0;
-      return { text, usage: reply.usage };
+      return { text, usage: reply.usage, ...(assistantTools.needsEnvelope && { toolFinish: true }) };
     }
     const { message, calls } = assistantTools.exchange(text);
-    history.push(redactInspection(message, secrets));
+    if (tools.length) history.push(redactInspection(message, secrets));
     return { text, calls: redactInspection(calls, secrets), usage: reply.usage };
   };
 
