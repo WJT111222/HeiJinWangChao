@@ -5,7 +5,7 @@ import {
   AiConfigSchema, captureAiConfigUndo, configIssue,
   defaultAiConfig, defaultMaxOutputTokens,
   newChannel,
-  readAiConfig,
+  readAiConfigForEditing,
   saveAiConfig,
   setModelRouteFollow, removeChannel, routeDefaults, followTargets, isOpenAiCompatible,
 } from '../../services/ai/configuration';
@@ -19,7 +19,7 @@ import { channelSnapshot, selectedModelRoute } from '../../services/ai/snapshot'
 import { AiClient } from '../../services/ai/client';
 import { clearGenerationRelayProbe, observeGenerationRelayAddress } from '../../services/ai/generationRelayProbe';
 import { relayTarget } from '../../services/ai/relayTarget';
-import { safeAiError } from '../../services/ai/errors';
+import { configError, safeAiError } from '../../services/ai/errors';
 import { ThemedSelect } from '../components/ThemedSelect';
 import { ModelCatalog } from './modelCatalog';
 import { Feedback, useDesktopFeedback } from '../Feedback';
@@ -80,9 +80,15 @@ function memoryStore() {
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); }, removeItem: (key: string) => { data.delete(key); } };
 }
 function readStoredSettings() {
-  const config = readAiConfig(localStorage);
-  const vault = new CredentialVault(sessionStorage, localStorage);
-  const credentials = vault.snapshot(config.channels.map(credentialId));
+  let storage: Storage;
+  try { storage = localStorage; }
+  catch { throw configError('storage_unavailable', 'aiConfig'); }
+  const config = readAiConfigForEditing(storage);
+  let vault: CredentialVault, credentials: VaultSnapshot;
+  try {
+    vault = new CredentialVault(sessionStorage, storage);
+    credentials = vault.snapshot(config.channels.map(credentialId));
+  } catch { throw configError('credential_unavailable', 'channel.credentials'); }
   return { draft: storedDraft(config, credentials), vault, credentials, notice: '' };
 }
 function initial(): { draft: Draft; credentials: VaultSnapshot; vault?: CredentialVault; notice: string } {
@@ -90,7 +96,12 @@ function initial(): { draft: Draft; credentials: VaultSnapshot; vault?: Credenti
     return readStoredSettings();
   } catch (error) {
     const safe = safeAiError(error);
-    const notice = safe.details?.configRule ? safe.message : 'AI 配置或浏览器存储无法读取；原始数据未被覆盖。';
+    const rule = safe.details?.configRule;
+    const reason = rule ? safe.message.split('\n')[0] : '无法完整读取本地 AI 配置。';
+    const recovery = rule === 'storage_unavailable' || rule === 'credential_unavailable'
+      ? '请允许此网站使用浏览器存储，再关闭并重新打开设置。'
+      : '请用保存配置时的版本打开，或从可信的浏览器站点数据备份恢复。请勿清除站点数据。';
+    const notice = reason + '为避免覆盖原数据，已暂停保存，未写入任何更改。' + recovery;
     return { credentials: [], draft: { config: defaultAiConfig(), keys: {}, remember: {}, presets: {} }, notice };
   }
 }
@@ -103,7 +114,8 @@ export function useAiSettingsDraft(create: () => ReturnType<typeof initial> = in
   const credentials = useRef(start.credentials);
   const [saving, setSaving] = useState(false);
   const [reloadReason, setReloadReason] = useState('');
-  return { credentials, start, saved, setSaved, draft, setDraft, saving, setSaving, reloadReason, setReloadReason };
+  const repair = useMemo(() => create === initial ? AiConfigSchema.safeParse(saved.config).error?.issues[0] : undefined, [create, saved]);
+  return { credentials, start, saved, setSaved, draft, setDraft, saving, setSaving, reloadReason, setReloadReason, repair };
 }
 export function AiConnections(props: {
   timeoutSeconds: number;
@@ -126,7 +138,10 @@ export function AiConnections(props: {
   const [selectedId, setSelectedId] = useState((dedicated ? undefined : props.initialChannelId) ?? draft.config.channels[0]?.id ?? '');
   const [showKey, setShowKey] = useState(false);
   const [urlEditing, setUrlEditing] = useState<Record<string, boolean>>({});
-  const [manual, setManual] = useState<Partial<Record<ModelRoute, boolean>>>({});
+  const [manual, setManual] = useState<Partial<Record<ModelRoute, boolean>>>(() => {
+    const path = workspace.repair?.path;
+    return path?.[0] === 'routes' && path[2] === 'modelId' ? { [String(path[1])]: true } : {};
+  });
   const [spinStage, setSpinStage] = useState<ModelRoute>();
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const [confirm, setConfirm] = useState<{ kind: 'delete'; id: string } | { kind: 'preset'; id: string; preset: PresetId }>();
@@ -136,6 +151,7 @@ export function AiConnections(props: {
   const lists = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot);
   const active = useRef<{id: string; controller: AbortController} | undefined>(undefined);
   const { config } = draft;
+  const repairs = useMemo(() => workspace.repair ? AiConfigSchema.safeParse(config).error?.issues : undefined, [workspace.repair, config]);
   const channel = config.channels.find((item) => item.id === selectedId);
   useEffect(() => { onChannelName?.(channel?.name || '新渠道'); }, [channel?.name, onChannelName]);
   function setNotice(message: string, level: FeedbackLevel = 'err') { setNoticeText(message); setNoticeLevel(level); }
@@ -344,7 +360,7 @@ export function AiConnections(props: {
     try {
       const committed = await withAiSaveLock((publish, registerUndo) => {
         if (!mounted.current) return;
-        const latest = readAiConfig(localStorage);
+        const latest = readAiConfigForEditing(localStorage);
         const candidates = [...latest.channels, ...config.channels, ...saved.config.channels];
         const ids = new Set(candidates.map(credentialId));
         const credentials = vault.snapshot(ids);
@@ -504,6 +520,7 @@ export function AiConnections(props: {
   const listCount = (id: string) => lists[id]?.models.length ?? 0;
 
   function stageRow([stage, label, hint, frequency]: typeof stages[number]) {
+    const issue = repairs?.find(item => item.path[0] === 'routes' && item.path[1] === stage);
     const follow = follows(stage);
     const source = stage === 'story' ? '' : short[followTargets[routeDefaults[stage]]];
     const route = routeOf(stage);
@@ -522,7 +539,7 @@ export function AiConnections(props: {
       </div>}
       {follow ? <p className="ai-inherit">跟随{source} · {routeChannel?.name || '未设置'} / {model || '未选模型'}</p> : <div className="ai-route-pick">
         <div className="ai-route-channel">
-          <ThemedSelect label={`${label}渠道`} value={route.channelId}
+          <ThemedSelect label={`${label}渠道`} value={routeChannel ? route.channelId : ''}
             hint={config.channels.length ? undefined : '请先到「渠道与密钥」添加渠道。'}
             options={[{ value: '', label: '① 选择渠道' }, ...config.channels.map((item) => ({ value: item.id, label: `${item.name || '未命名渠道'}` }))]}
             onChange={(channelId) => { if (channelId !== route.channelId) setRoute(stage, { channelId, modelId: '' }); if (channelId && !lists[channelId]) loadModels(channelId, false, stage); }} />
@@ -550,12 +567,21 @@ export function AiConnections(props: {
           {manual[stage] && routeChannel && <input className="ai-manual" aria-label={`${label}模型 ID`} value={route.modelId} spellCheck={false}
             placeholder="例如 deepseek-chat" onChange={(event) => setRoute(stage, { modelId: event.target.value.trim() })} />}
         </div></>}
-      </div>}</div>
+      </div>}
+      {issue && <div className="ai-repair">
+        <p role="alert" className="ai-hint warn">{configIssue(config, issue).message.split('\n')[0]}</p>
+        {follow && issue.path[2] === 'independent' && <button type="button" className="ai-btn ghost" onClick={() => update(next => {
+          const row = next.config.routes[stage];
+          if ('independent' in row) delete row.independent;
+        })}>清除失效的独立配置</button>}
+      </div>}
+      </div>
     </div>;
   }
 
   function editor() {
     if (!channel) return <section className="ai-card ai-editor"><p className="ai-hint">还没有渠道。点「＋ 添加渠道」开始。</p></section>;
+    const issue = repairs?.find(item => item.path[0] === 'channels' && item.path[1] === config.channels.indexOf(channel));
     const preset = draft.presets[channel.id];
     const vertex = channel.protocol === 'vertex' ? channel.vertex ?? defaultVertex : undefined;
     const keyLabel = vertex?.auth === 'oauth' ? credentialLabel(channel) : 'API 密钥';
@@ -578,6 +604,8 @@ export function AiConnections(props: {
           ? <button type="button" className="ai-del" onClick={props.onClear}>清除专属配置</button>
           : <button type="button" className="ai-del" onClick={() => setConfirm({ kind: 'delete', id: channel.id })}>删除渠道</button>}
       </div>
+      {issue && <p className="ai-hint warn" role="alert">{configIssue(config, issue).message.split('\n')[0]}
+        {issue.path[2] === 'baseUrl' && '更换服务地址后可能需要重新填写密钥。'}</p>}
       <div className="ai-lbl">服务商 <em>选好后地址和接口格式自动填写</em></div>
       <div className="ai-presets" role="group" aria-label="服务商">
         {presets.map((item) => <button type="button" key={item.id} className="ai-preset" aria-pressed={preset === item.id} aria-label={item.label} title={`${item.label}（${item.sub}）`}
@@ -702,6 +730,13 @@ export function AiConnections(props: {
     </section>;
   }
 
+  if (!dedicated && !start.vault) return <div className="ai-conn">
+    <section className="ai-card ai-editor">
+      <h4>AI 配置暂时只读</h4>
+      <p className="ai-hint warn" role="alert">{start.notice}</p>
+    </section>
+    <div className="ai-save-bar"><button type="button" className="primary" disabled>保存 AI 配置</button></div>
+  </div>;
   const usage = new Map<string, { model: string; count: number }>();
   for (const [stage] of stages) {
     const route = routeOf(stage), model = effectiveModel(route);
@@ -709,7 +744,7 @@ export function AiConnections(props: {
     const key = JSON.stringify([route.channelId, model]);
     usage.set(key, { model, count: (usage.get(key)?.count ?? 0) + 1 });
   }
-  const blocked = problems[0];
+  const blocked = repairs?.length ? configIssue(config, repairs[0]).message : problems[0];
   const confirmChannel = confirm ? config.channels.find((item) => item.id === confirm.id) : undefined;
   return (
     <div inert={saving || undefined} className={`ai-conn ${desktop ? 'is-desktop' : 'is-mobile'} ${!desktop && editing ? 'is-editing' : ''}`}>
@@ -737,6 +772,8 @@ export function AiConnections(props: {
               <span className="ai-chi-s"><span className={`ai-dot is-${status.tone}`} aria-hidden="true" />
                 {status.tone === 'ok' ? `${status.title}${listCount(item.id) ? ` · ${listCount(item.id)} 个模型` : ''}` : status.tone === 'err' ? status.title : status.tone === 'loading' ? '正在连接…'
                   : !draft.presets[item.id] ? '未完成：先选服务商' : !draft.keys[item.id] ? `还没填${credentialLabel(item)}` : '尚未连接'}</span>
+              {repairs?.some(issue => issue.path[0] === 'channels' && issue.path[1] === config.channels.indexOf(item)) &&
+                <span className="ai-hint warn">需要修正</span>}
               <span className="ai-chi-s">{used.length ? `单独用于：${used.join(' · ')}` : '暂未被任何阶段使用'}</span>
             </button>;
           })}
@@ -748,7 +785,7 @@ export function AiConnections(props: {
       </fieldset>
       {!dedicated && <div className="ai-save-bar">
         <Feedback role="status" level={reloadReason ? 'err' : notice ? noticeLevel : dirty ? 'warn' : 'info'} className="ai-save-msg" mobileAs="p">
-          {reloadReason || notice || (dirty ? `有 ${changeCount} 处修改尚未保存${blocked ? `；${blocked}` : ''}` : desktop ? '设置本身不会发起生成请求。' : '')}
+          {reloadReason || notice || (!dirty && repairs?.length ? '当前为修复草稿，修正后请保存。' : dirty ? `有 ${changeCount} 处修改尚未保存${blocked ? `；${blocked}` : ''}` : desktop ? '设置本身不会发起生成请求。' : '')}
         </Feedback>
         <button type="button" className="ai-btn ghost" disabled={!dirty && !reloadReason}
           onClick={reloadReason ? () => setConfirmReload(true) : discard}>{reloadReason ? '重新读取最新配置' : '放弃修改'}</button>

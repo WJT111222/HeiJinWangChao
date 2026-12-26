@@ -188,12 +188,17 @@ export class AiError extends Error {
     this.name = 'AiError';
   }
 }
-export function configError(configRule: ConfigRule, fieldPath: string, stage?: ModelRoute, source = stage) {
+export interface ConfigContext {
+  stage: ModelRoute;
+  source?: ModelRoute;
+  mode?: ConfigDiagnostic['routeMode'];
+}
+export function configError(configRule: ConfigRule, fieldPath: string, context?: ConfigContext) {
   const credentials = configRule === 'credential_unavailable' || configRule === 'api_key_missing' || configRule === 'vertex_token_missing';
   return new AiError(credentials ? 'credentials' : 'configuration', undefined, {
-    configRule, fieldPath, configStage: stage ?? 'global',
-    ...(source && { configSource: source }),
-    ...(source && configRule !== 'route_invalid' && { routeMode: stage === source ? 'independent' : 'follow' }),
+    configRule, fieldPath, configStage: context?.stage ?? 'global',
+    ...(context?.source && { configSource: context.source }),
+    ...(context?.mode && { routeMode: context.mode }),
   });
 }
 

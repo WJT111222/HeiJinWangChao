@@ -225,3 +225,6 @@
 .ai-conn .ai-connect-more{margin-top:.25rem;font-size:.72rem;color:var(--ac-muted)}
 .ai-conn .ai-connect-more summary{cursor:pointer;color:var(--ac-dim);width:max-content}
 .ai-conn .ai-connect-more p{margin:.25rem 0 0;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+.ai-conn.is-mobile .ai-use:has(.ai-repair) {scroll-margin-bottom:8rem}
+.ai-conn .ai-repair {display:grid;gap:.4rem;justify-items:start;overflow-wrap:anywhere}
+.ai-conn .ai-repair button {min-height:44px;white-space:normal}

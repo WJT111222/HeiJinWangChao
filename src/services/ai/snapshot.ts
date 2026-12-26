@@ -2,7 +2,7 @@ import { ChannelSchema, channelIssue, defaultMaxOutputTokens, modelIdSchema, mod
 import type { AiConfig, ModelRoute, ModelUse, Channel } from './configuration';
 import { credentialId, type CredentialVault } from './credentials';
 import { vertexConfigIssue } from './vertex';
-import { AiError, configError } from './errors';
+import { AiError, configError, type ConfigContext } from './errors';
 import { thinkingCapability } from './thinking';
 import type { ThinkingCapability } from './thinking';
 
@@ -27,29 +27,28 @@ export function channelSnapshot(
   vault: CredentialVault,
   model = channel.defaultModel,
   stage: RequestSnapshot['stage'] = 'story',
-  selection?: { route: ModelRoute; source: ModelRoute; useDefault: boolean },
+  selection?: ConfigContext & { useDefault: boolean },
 ): RequestSnapshot {
   // A channel test or model listing alone does not establish a workflow stage.
-  const { route, source } = selection ?? {};
   const parsed = ChannelSchema.safeParse(channel);
-  if (!parsed.success) throw channelIssue(parsed.error.issues[0].path, channel, route, source);
-  const modelPath = selection && !selection.useDefault ? `routes.${source}.modelId` : 'channel.defaultModel';
-  if (model && !modelIdSchema.safeParse(model).success) throw configError(modelIssue(model), modelPath, route, source);
+  if (!parsed.success) throw channelIssue(parsed.error.issues[0].path, channel, selection);
+  const modelPath = selection?.source && !selection.useDefault ? `routes.${selection.source}.modelId` : 'channel.defaultModel';
+  if (model && !modelIdSchema.safeParse(model).success) throw configError(modelIssue(model), modelPath, selection);
   if (channel.protocol === 'vertex') {
     const issue = vertexConfigIssue(parsed.data.vertex);
     if (issue) throw configError(issue, issue === 'vertex_project' ? 'channel.vertex.projectId'
-      : issue === 'vertex_location' ? 'channel.vertex.location' : 'channel.vertex', route, source);
+      : issue === 'vertex_location' ? 'channel.vertex.location' : 'channel.vertex', selection);
   }
   let secret: string;
   try { secret = vault.get(credentialId(parsed.data)); }
-  catch { throw configError('credential_unavailable', 'channel.credentials', route, source); }
+  catch { throw configError('credential_unavailable', 'channel.credentials', selection); }
   if (!secret) {
     if (channel.protocol === 'vertex' && channel.vertex?.auth === 'oauth')
-      throw configError('vertex_token_missing', 'channel.vertex.token', route, source);
-    throw configError('api_key_missing', 'channel.credentials', route, source);
+      throw configError('vertex_token_missing', 'channel.vertex.token', selection);
+    throw configError('api_key_missing', 'channel.credentials', selection);
   }
-  if (parsed.data.baseUrl.includes(secret)) throw configError('credential_in_address', 'channel.baseUrl', route, source);
-  if (model.includes(secret)) throw configError('credential_in_model', modelPath, route, source);
+  if (parsed.data.baseUrl.includes(secret)) throw configError('credential_in_address', 'channel.baseUrl', selection);
+  if (model.includes(secret)) throw configError('credential_in_model', modelPath, selection);
   parsed.data.parameters.maxOutputTokens ??= defaultMaxOutputTokens;
   const diagnostics: string[] = [];
   const compatibility = parsed.data.compatibility;
@@ -67,16 +66,16 @@ export function selectedModelRoute(config: AiConfig, stage: ModelRoute) {
 }
 function resolvedRoute(config: AiConfig, stage: ModelRoute) {
   const checked = parseAiConfig(config, stage);
-  const { route, source } = routeSelection(checked, stage);
+  const { route, context } = routeSelection(checked, stage);
   const channel = checked.channels.find((c) => c.id === route.channelId);
   if (!channel) {
-    if (!checked.channels.length) throw configError('channels_empty', 'channels', stage, source);
-    throw configError(route.channelId ? 'channel_not_found' : 'channel_missing', `routes.${source}.channelId`, stage, source);
+    if (!checked.channels.length) throw configError('channels_empty', 'channels', context);
+    throw configError(route.channelId ? 'channel_not_found' : 'channel_missing', `routes.${context.source}.channelId`, context);
   }
   const model = route.modelId || channel.defaultModel;
   if (!modelIdSchema.safeParse(model).success)
-    throw configError(model ? modelIssue(model) : 'model_missing', `routes.${source}.modelId`, stage, source);
-  return { channel, model, source, useDefault: !route.modelId };
+    throw configError(model ? modelIssue(model) : 'model_missing', `routes.${context.source}.modelId`, context);
+  return { channel, model, selection: { ...context, useDefault: !route.modelId } };
 }
 export function resolveModelRoute(config: AiConfig, stage: ModelRoute) {
   const { channel, model } = resolvedRoute(config, stage);
@@ -93,8 +92,8 @@ export function requestSnapshot(
   options?: { route: ModelRoute },
 ): RequestSnapshot {
   const route = options?.route ?? stage;
-  const { channel, model, source, useDefault } = resolvedRoute(config, route);
-  return channelSnapshot(channel, vault, model, stage, { route, source, useDefault });
+  const { channel, model, selection } = resolvedRoute(config, route);
+  return channelSnapshot(channel, vault, model, stage, selection);
 }
 /** Narrow an existing request's output budget without re-reading routing or credentials. */
 export function cappedSnapshot(snapshot: RequestSnapshot, max: number): RequestSnapshot {

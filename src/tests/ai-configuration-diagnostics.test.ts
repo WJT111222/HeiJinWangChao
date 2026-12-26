@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAiConfig, newChannel, parseAiConfig, readAiConfig } from '../services/ai/configuration';
+import { aiConfigKey, defaultAiConfig, newChannel, parseAiConfig, readAiConfig, readAiConfigForEditing, routeDefaults, saveAiConfig } from '../services/ai/configuration';
 import { configRules, configTarget, safeConfigDiagnostic } from '../services/ai/configDiagnostic';
 import { CredentialVault } from '../services/ai/credentials';
 import { AiError } from '../services/ai/errors';
@@ -119,7 +119,15 @@ describe('模型来源与凭证', () => {
     Object.assign(config.routes, { world: { mode: 'private-mode' } });
     expect(check().details?.configRule).toBe('route_invalid');
     config.routes.world = { mode: 'follow-story', independent: { channelId: 'private-deleted', modelId: '' } };
-    expect(check().details).toMatchObject({ configRule: 'saved_channel_missing', fieldPath: 'routes.world.independent.channelId' });
+    const error = check();
+    expect(error.details).toEqual({ configStage: 'world', configSource: 'story', routeMode: 'follow',
+      configRule: 'saved_channel_missing', fieldPath: 'routes.world.independent.channelId' });
+    expect(configTarget(safeConfigDiagnostic(error.details)!)).toEqual({ page: 'routing', source: 'world' });
+    expect(error.message).toBe('【场外与网络】当前跟随正文生成，但此前保留的独立配置引用了已不存在的渠道。\n请前往「设置 → 模型分配 → 场外与网络」重新指定或清除失效的独立配置。');
+    const log = runtimeLogEvent(1, 'workflow', 'failed', error);
+    const report = prepareErrorPayload([log], [], { content: false, reasoning: false })('');
+    expect(feedbackSchema.parse(report)).toMatchObject({ errors: [{ ...error.details }] });
+    expect(JSON.stringify([log, report])).not.toMatch(/private-|https:|Zod|Authorization/);
   });
 
   it('会话访问失败与缺少密钥保留 credentials，凭证错填地址或模型保留 configuration', () => {
@@ -168,6 +176,111 @@ describe('模型来源与凭证', () => {
     channel.vertex = { auth: 'apiKey', projectId: '', location: '' };
     expect(check().details?.configRule).toBe('api_key_missing');
     expect(requestSnapshot(config, 'story', vault()).channel.protocol).toBe('vertex');
+  });
+});
+
+describe('修复草稿与正式读取隔离', () => {
+  function document(value: unknown) {
+    let raw = JSON.stringify(value);
+    return { getItem: (key: string) => key === aiConfigKey ? raw : null,
+      setItem(key: string, data: string) { if (key === aiConfigKey) raw = data; } };
+  }
+
+  it('只保留可编辑字段原值，完整校验前禁止请求或写回，修正后保留其他渠道和参数', () => {
+    const { config, channel } = setup();
+    const unused = { ...newChannel(), parameters: { temperature: 0.5, maxOutputTokens: 8192 } };
+    config.channels.push(unused);
+    config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: ' private-model ' };
+    channel.baseUrl = 'invalid';
+    channel.defaultModel = ' wrong ';
+    channel.parameters.temperature = 10;
+    const storage = document(config);
+    const draft = readAiConfigForEditing(storage);
+    expect(draft).toEqual(config);
+    expect(failure(() => readAiConfig(storage)).details?.configRule).toBe('base_url_invalid');
+    expect(failure(() => requestSnapshot(draft, 'story', vault())).details?.configRule).toBe('base_url_invalid');
+    expect(() => saveAiConfig(storage, draft)).toThrow();
+    expect(storage.getItem(aiConfigKey)).toBe(JSON.stringify(config));
+    Object.assign(draft.channels[0], { baseUrl: 'https://private-url.invalid', defaultModel: 'fixed', parameters: { temperature: 1 } });
+    draft.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'fixed' };
+    saveAiConfig(storage, draft);
+    expect(readAiConfig(storage)).toEqual(draft);
+    expect(readAiConfig(storage).channels[1]).toEqual(unused);
+  });
+
+  it('拒绝损坏的存储、版本、身份、协议或路由，不生成可覆盖原文的空白草稿', () => {
+    const { config, channel } = setup();
+    for (const bad of [null, { ...config, version: 2 }, { ...config, routes: {} }, { ...config, channels: [channel, channel] },
+      ...[{ id: 'bad/id' }, { protocol: 'private-protocol' }, { baseUrl: false }, { parameters: null },
+        { unknown: secret }].map(patch => ({ ...config, channels: [{ ...channel, ...patch }] }))]) {
+      const storage = document(bad);
+      failure(() => readAiConfigForEditing(storage));
+      expect(storage.getItem(aiConfigKey)).toBe(JSON.stringify(bad));
+    }
+    expect(failure(() => readAiConfigForEditing({ getItem: () => '{private-' })).details?.configRule).toBe('json_invalid');
+    expect(failure(() => readAiConfigForEditing({ getItem() { throw Error(secret); } })).details?.configRule).toBe('storage_unavailable');
+  });
+
+  it.each(Object.keys(routeDefaults) as (keyof typeof routeDefaults)[])('%s 失效备份归属本行，来源沿实际跟随链解析', stage => {
+    const { config } = setup();
+    Object.assign(config.routes[stage], { independent: { channelId: 'private-deleted', modelId: '' } });
+    const storage = document(config);
+    const error = failure(() => readAiConfig(storage, 'story'));
+    expect(error.details).toEqual({ configStage: stage, routeMode: 'follow', configSource: 'story',
+      fieldPath: `routes.${stage}.independent.channelId`, configRule: 'saved_channel_missing' });
+    expect(configTarget(safeConfigDiagnostic(error.details)!)).toEqual({ page: 'routing', source: stage });
+    expect(error.message).toContain('当前跟随正文生成，但此前保留的独立配置');
+    expect(readAiConfigForEditing(storage)).toEqual(config);
+  });
+
+  it('旧配置省略中间路由时沿既有默认值追踪，非法跟随模式不猜来源', () => {
+    const { config } = setup();
+    config.routes.phoneGroup = { mode: 'follow-phone', independent: { channelId: 'private-deleted', modelId: '' } };
+    const legacy = { ...config, routes: { ...config.routes, phone: undefined } };
+    expect(failure(() => parseAiConfig(legacy)).details).toEqual({ configStage: 'phoneGroup', configSource: 'story',
+      routeMode: 'follow', configRule: 'saved_channel_missing', fieldPath: 'routes.phoneGroup.independent.channelId' });
+    const invalid = { ...config, routes: { ...config.routes, world: { mode: 'private-invalid' } } };
+    const error = failure(() => parseAiConfig(invalid, 'world'));
+    expect(error.details?.configStage).toBe('world');
+    expect(error.details).not.toHaveProperty('configSource');
+    expect(error.details).not.toHaveProperty('routeMode');
+  });
+
+  it('多级跟随终止于独立变量阶段，区分当前配置与本行的历史模型', () => {
+    const { config, channel } = setup();
+    config.routes.variables = { mode: 'independent', channelId: channel.id, modelId: 'private-model' };
+    const check = () => failure(() => requestSnapshot(config, 'phone', vault(null), { route: 'phoneGroup' }));
+    expect(check().details).toEqual({ configStage: 'phoneGroup', configSource: 'variables', routeMode: 'follow',
+      configRule: 'api_key_missing', fieldPath: 'channel.credentials' });
+    config.routes.variables.modelId = ' wrong ';
+    expect(check().details).toEqual({ configStage: 'phoneGroup', configSource: 'variables', routeMode: 'follow',
+      configRule: 'model_whitespace', fieldPath: 'routes.variables.modelId' });
+    expect(configTarget(safeConfigDiagnostic(check().details)!)).toEqual({ page: 'routing', source: 'variables' });
+    config.routes.variables.modelId = 'valid';
+    config.routes.phoneGroup = { mode: 'follow-phone', independent: { channelId: channel.id, modelId: ' wrong ' } };
+    expect(check().details).toEqual({ configStage: 'phoneGroup', configSource: 'variables', routeMode: 'follow',
+      configRule: 'model_whitespace', fieldPath: 'routes.phoneGroup.independent.modelId' });
+    expect(configTarget(safeConfigDiagnostic(check().details)!)).toEqual({ page: 'routing', source: 'phoneGroup' });
+    expect(check().message).toContain('当前跟随主角与现场，但此前保留的独立配置');
+  });
+
+  it('独立引用、空选择、共用和未使用的渠道只标记可确认的来源', () => {
+    const { config, channel } = setup();
+    config.routes.story.channelId = '';
+    expect(failure(() => requestSnapshot(config, 'story', vault())).details).toEqual({ configStage: 'story',
+      configSource: 'story', routeMode: 'independent', configRule: 'channel_missing', fieldPath: 'routes.story.channelId' });
+    config.routes.story.channelId = channel.id;
+    config.routes.world = { mode: 'independent', channelId: 'private-deleted', modelId: 'world' };
+    expect(failure(() => parseAiConfig(config, 'world')).details).toEqual({ configStage: 'world', configSource: 'world',
+      routeMode: 'independent', configRule: 'channel_not_found', fieldPath: 'routes.world.channelId' });
+    config.routes.world.channelId = channel.id;
+    channel.baseUrl = 'bad-address';
+    expect(failure(() => parseAiConfig(config)).details?.configStage).toBe('global');
+    expect(failure(() => parseAiConfig(config, 'world')).details?.configSource).toBe('world');
+    channel.baseUrl = 'https://private-url.invalid';
+    config.channels.push({ ...newChannel(), baseUrl: 'bad-address' });
+    expect(failure(() => parseAiConfig(config, 'world')).details).toEqual({ configStage: 'global',
+      configRule: 'base_url_invalid', fieldPath: 'channel.baseUrl' });
   });
 });
 

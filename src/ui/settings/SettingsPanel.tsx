@@ -1,4 +1,5 @@
-import { type ConfigTarget } from '../../services/ai/configDiagnostic';
+import { configIssue } from '../../services/ai/configuration';
+import { configTarget, safeConfigDiagnostic, type ConfigTarget } from '../../services/ai/configDiagnostic';
 import { DialogHeading } from '../DialogHeading';
 import { ReadingPreferences } from './ReadingPreferences';
 import { SuggestionFeedback } from '../feedback/FeedbackForms';
@@ -54,7 +55,7 @@ function literarySettingsActive() {
   try { return Boolean(captureStoryPreset()); } catch { return false; }
 }
 export function SettingsPanel({
-  initialTarget,
+  initialTarget: requestedTarget,
   settings,
   onSave,
   onOpenPlayerInstructions,
@@ -96,6 +97,11 @@ export function SettingsPanel({
   const displayEffectsId = useId();
   const diaryHintId = useId();
   const aiWorkspace = useAiSettingsDraft();
+  const [initialTarget] = useState(() => {
+    const issue = aiWorkspace.repair;
+    const details = issue && safeConfigDiagnostic(configIssue(aiWorkspace.saved.config, issue).details);
+    return details ? configTarget(details) : requestedTarget;
+  });
   const [channelName, setChannelName] = useState('');
   const [orderDirty, setOrderDirty] = useState(false);
   const [imageDirty, setImageDirty] = useState(false);
@@ -104,15 +110,28 @@ export function SettingsPanel({
   const host=useRef<HTMLDivElement>(null),lastCategory=useRef<SettingsPage>('channels'),homeScroll=useRef(0),categoryHeading=useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<SettingsPage>(initialTarget?.page ?? 'channels');
   const [initialChannelId] = useState(() => {
+    const index = aiWorkspace.repair?.path[1];
+    if (typeof index === 'number') return aiWorkspace.saved.config.channels[index]?.id;
     if (initialTarget?.page !== 'channels' || !initialTarget.source) return;
     const route = aiWorkspace.saved.config.routes[initialTarget.source];
     return 'channelId' in route && route.channelId ? route.channelId : undefined;
   });
   const [editingChannel, setEditingChannel] = useState(Boolean(initialChannelId));
   useEffect(() => {
-    if (initialTarget?.page !== 'routing' || !initialTarget.source) return;
+    if (!initialTarget) return;
     const frame = requestAnimationFrame(() => {
-      host.current?.querySelector(`[data-model-route="${initialTarget.source}"]`)?.scrollIntoView({ block: 'center' });
+      if (initialTarget.page === 'routing' && initialTarget.source) {
+        host.current?.querySelector(`[data-model-route="${initialTarget.source}"]`)?.scrollIntoView({ block: 'center' });
+        return;
+      }
+      const fields: Record<string, string> = { name: '渠道名称', baseUrl: '服务地址', defaultModel: '默认模型 ID',
+        maxOutputTokens: '自定义最大输出 Token', temperature: 'Temperature' };
+      const label = fields[String(aiWorkspace.repair?.path.at(-1))];
+      const input = label && host.current?.querySelector(`.ai-editor [aria-label="${label}"]`);
+      if (!input) return;
+      const advanced = input.closest('details');
+      if (advanced) advanced.open = true;
+      input.scrollIntoView({ block: 'center' });
     });
     return () => cancelAnimationFrame(frame);
   }, [initialTarget]);

@@ -88,6 +88,36 @@ async function requestMockWorld(page: Page, action: '自动生成开局' | '继�
 }
 const settled = (page: Page) => expect(page.getByRole('region', { name: '四阶段工作流' }).getByRole('status')).toContainText('本回合已结算');
 
+test('修复草稿 · 自动开局遇到多级跟随的历史引用，手动保存后只执行一轮', { tag: '@ui-webkit' }, async ({ page, isMobile }) => {
+  await seed(page);
+  const { calls } = await mock(page);
+  const before = await stored(page);
+  await page.evaluate(() => {
+    const config = JSON.parse(localStorage.getItem('heijin.ai.v1')!);
+    config.routes.phoneGroup = { mode: 'follow-phone', independent: { channelId: 'private-deleted', modelId: '' } };
+    localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
+  });
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  const failure = isMobile ? page.getByRole('dialog', { name: '重试与变更详情' }) : page.locator('.workflow-errors');
+  await expect(failure).toContainText('【群聊回复】当前跟随主角与现场，但此前保留的独立配置引用了已不存在的渠道。');
+  await failure.getByText('前往设置', { exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+  const row = dialog.locator('[data-model-route="phoneGroup"]');
+  await expect(row).toBeInViewport();
+  await row.getByRole('button', { name: '清除失效的独立配置' }).click();
+  await dialog.getByRole('button', { name: '保存 AI 配置' }).click();
+  await expect(dialog.locator('.ai-save-bar')).toContainText('已保存');
+  await dialog.getByRole('button', { name: '关闭资料界面' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await stored(page)).toEqual(before);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.ai.v1')!).routes.phoneGroup)).toEqual({ mode: 'follow-phone' });
+  expect(calls).toEqual([]);
+  await openGameTools(page);
+  await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await waitForCommittedTurn(page, 1);
+  expect(calls).toEqual(['story', 'entities', 'variables', 'world']);
+});
+
 test('世界书预算为零，World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
   await seed(page, false, false, undefined, false, false);
   const foundation = '必留旧港资料' + '潮'.repeat(1800);

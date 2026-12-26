@@ -14,7 +14,7 @@ export const configRules = {
   channels_empty: '尚未添加 AI 渠道。',
   channel_missing: '尚未选择渠道。',
   channel_not_found: '指定的渠道已不存在，请重新选择。',
-  saved_channel_missing: '保留的单独指定配置引用了已失效的渠道。',
+  saved_channel_missing: '此前保留的独立配置引用了已不存在的渠道。',
   channel_invalid: '渠道资料不完整或格式不正确。',
   duplicate_channel: '多个渠道使用了同一个内部标识。',
   channel_name: '渠道名称不能为空，且最多为 100 个字符。',
@@ -69,7 +69,9 @@ export function safeConfigDiagnostic(value: unknown) {
 
 export function configTarget(details: ConfigDiagnostic): ConfigTarget {
   const page = details.fieldPath.startsWith('routes') ? 'routing' : 'channels';
-  return { page, source: details.configSource };
+  // The row that owns a saved choice can differ from the active provider.
+  const owner = page === 'routing' ? route.safeParse(details.fieldPath.split('.')[1]).data : undefined;
+  return { page, source: owner ?? details.configSource };
 }
 
 export function configMessage(details: ConfigDiagnostic) {
@@ -78,11 +80,18 @@ export function configMessage(details: ConfigDiagnostic) {
   const follow = routeMode === 'follow' && configSource ? `当前跟随${names[configSource]}，` : '';
   const target = configTarget(details);
   const page = target.page === 'channels' ? '渠道与密钥' : '模型分配' + (target.source ? ' → ' + names[target.source] : '');
-  const action = configRule === 'model_missing' ? '选择模型'
+  const saved = details.fieldPath.includes('.independent');
+  const prefix = saved && follow ? follow + '但' : follow;
+  const subject = saved && configRule !== 'saved_channel_missing' ? '此前保留的独立配置有误。' : '';
+  const action = ['storage_unavailable', 'credential_unavailable', 'json_invalid', 'config_invalid', 'duplicate_channel',
+    'independent_incomplete', 'route_invalid', 'follow_missing', 'channel_invalid', 'protocol_invalid', 'compatibility_invalid',
+    'parameters_invalid'].includes(configRule) ? '查看恢复说明'
+    : saved ? '重新指定或清除失效的独立配置'
+    : configRule === 'model_missing' ? '选择模型'
     : configRule === 'channel_missing' || configRule === 'channel_not_found' ? '选择渠道'
     : configRule === 'api_key_missing' ? '补充密钥'
     : configRule === 'vertex_token_missing' ? '补充访问令牌'
     : configRule === 'channels_empty' ? '添加并配置渠道'
     : '检查配置';
-  return `【${label}】${follow}${configRules[configRule]}\n请前往「设置 → ${page}」${action}。`;
+  return `【${label}】${prefix}${subject}${configRules[configRule]}\n请前往「设置 → ${page}」${action}。`;
 }

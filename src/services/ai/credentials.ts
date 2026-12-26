@@ -21,7 +21,7 @@ export function readChannelCredential(config: AiConfig, channel: Channel, vault:
   try { return vault.get(credentialId(channel)); }
   catch {
     const owner = channelOwner(config, channel, stage);
-    throw configError('credential_unavailable', 'channel.credentials', owner?.stage, owner?.source);
+    throw configError('credential_unavailable', 'channel.credentials', owner);
   }
 }
 
