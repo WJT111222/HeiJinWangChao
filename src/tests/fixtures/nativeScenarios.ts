@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { emptyPureLove } from '../../domain/pureLove/schema';
 import { initializeSystem, createSystemConfig } from '../../domain/systemFlow/templates';
-import { adventureTextContracts } from '../../prompts/adventureText';
+import { adventureTextContracts } from './adventureContracts';
 import { readPromptResource } from '../../prompts/loader';
 import { movePromptOrder, savePromptOrder } from '../../prompts/order';
 import { parsePromptScheme, promptOverrides, promptOverridesKey, savePromptOverrides } from '../../prompts/overrides';

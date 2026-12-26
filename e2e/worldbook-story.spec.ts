@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { brotliDecompressSync } from 'node:zlib';
 import { test, expect } from './helpers/test';
 import { openGameTools, openSettings } from './helpers/gameLayout';
 import { replyToModelProbe } from './helpers/modelProbe';
@@ -118,4 +121,55 @@ test('@ui-webkit 实际导入世界书后仅公开行动触发，关闭后另一
   await generate('worldbook-story-b');
   expect(sent).toHaveLength(2);
   expect(sent[1].some(m => m.content.includes('PLAYER_WORLDBOOK'))).toBe(false);
+});
+
+test('@ui-webkit 冒险开局与普通回合使用原规划和 V2/V3 世界书完整请求', async ({ page }, info) => {
+  const archive = new URL('../src/tests/fixtures/native-request-baseline.json.br', import.meta.url);
+  const { records } = JSON.parse(brotliDecompressSync(readFileSync(archive)).toString('utf8'));
+  await page.clock.setFixedTime('2026-10-18T00:00:00.000Z');
+  await page.route('https://**', route => route.abort());
+  await page.goto('/prompts/manifest.json');
+  const results = await page.evaluate(async () => {
+    const [{ organizationDomainFixture }, { talentAi }, { createTurnDraft }, { defaultSettings },
+      { loadMainWorldview }, { runStageRequest }, { AiClient }, { defaultUrls }] = await Promise.all([
+      '/src/tests/fixtures/organizationDomainScenarios.ts', '/src/tests/fixtures/talentAi.ts',
+      '/src/domain/drafts.ts', '/src/ui/settings/model.ts', '/src/services/worldbook/mainWorldview.ts',
+      '/src/services/ai/runtime.ts', '/src/services/ai/client.ts', '/src/services/ai/configuration.ts',
+    ].map(path => import(path)));
+    const results = [];
+    for (const [turns, edition] of [[0, 'v2'], [3, 'v3']] as const) {
+      const { state, draft } = organizationDomainFixture('adventure', turns, [], []);
+      const { turnId, turnKind: mode, userInput } = draft;
+      const settings = defaultSettings();
+      const { useVariableStage, useWorldStage, useEntityStage } = settings.runtime;
+      const input = { state, settings, mode, userInput, stage: 'story', worldview: await loadMainWorldview(edition),
+        draft: createTurnDraft(state.saveId, state.revision, turnId, mode, userInput, useVariableStage, useWorldStage, useEntityStage) };
+      const { config, vault } = talentAi('openai');
+      // Match #471's parameter names. The injected transport never contacts the provider.
+      config.channels[0].baseUrl = defaultUrls.openai;
+      config.channels[0].parameters = { temperature: 0.7, maxOutputTokens: 8192 };
+      config.channels[0].compatibility.cotMode = 'confirmation';
+      const calls: string[] = [], sends: string[] = [];
+      const client = new AiClient(async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname;
+        calls.push(init.method + ' ' + path);
+        if (init.method === 'GET' && path === '/v1/models') return Response.json({ data: [] });
+        sends.push(String(init.body));
+        return Response.json({}, { status: 401 });
+      });
+      const failure = await runStageRequest(input, config, vault,
+        { stream: false, presetSelection: null, recordInspection: false }, client).catch((error: { code: string }) => error.code);
+      results.push({ mode, edition, calls, sends, failure });
+    }
+    return results;
+  });
+  expect(results).toHaveLength(2);
+  for (const { mode, edition, calls, sends, failure } of results) {
+    const key = `core/adventure/${mode}/${edition}/story/openai`;
+    expect(failure).toBe('authorization');
+    expect(calls).toEqual(['GET /v1/models', 'POST /v1/chat/completions']);
+    expect(sends).toHaveLength(1);
+    await writeFile(info.outputPath(`${mode}-${edition}.body`), sends[0]);
+    expect(Buffer.from(sends[0]).equals(Buffer.from(records[key].body)), key).toBe(true);
+  }
 });
