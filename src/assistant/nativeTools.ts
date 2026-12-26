@@ -132,8 +132,15 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
         if (fn.partialArgs || fn.willContinue) throw new AiError('stream_interrupted');
         calls.push(call(fn.id, fn.name, fn.args ?? {}, calls.length));
       }
-      message = { role: 'model', parts: shadow
-        ? parts.filter(part => !part.text || part.thought || part.thoughtSignature || part.functionCall) : parts };
+      // A signature on a duplicate text part does not make it a tool call.
+      // Preserve actual function parts (including their signatures) and thoughts.
+      message = { role: 'model', parts: shadow ? parts.flatMap(part => {
+        if (part.thought || !part.text) return [part];
+        if (!part.functionCall) return [];
+        const callPart = { ...part };
+        delete callPart.text;
+        return [callPart];
+      }) : parts };
     } else {
       const content = [...blocks.entries()].sort(([a], [b]) => a - b).map(([i, block]) => {
         if (block.type !== 'tool_use') return block;

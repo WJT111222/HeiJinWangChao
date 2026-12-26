@@ -1,0 +1,145 @@
+// Detect protocol-shaped replies without extracting executable substrings.
+// This classifier is also used for native shadow text and tool-free analysis.
+export const maxJsonDepth = 32;
+const tags = ['dsml', 'tool_call', 'tool_use', 'function_call', 'invoke', 'parameter', 'function='];
+function tagStart(text: string) {
+  const prefix = /^[<＜]\s*\/?\s*([|｜‖∣ǀ︱¦│┃\s]*)/u.exec(text)!;
+  const token = text.slice(prefix[0].length, prefix[0].length + 16).toLowerCase();
+  const bars = prefix[1].trim();
+  if (tags.some(t => token.startsWith(t)) || bars && /^(?:tool|d)/u.test(token)) return 'tag';
+  if (tags.some(t => t.startsWith(token))) return 'partial';
+}
+
+function jsonOpening(c: string, next: string) {
+  return c === '[' ? next === '{' : next === '"' || next === "'";
+}
+
+function skipSpace(text: string, i: number) {
+  while (i < text.length && /\s/u.test(text[i])) i++;
+  return i;
+}
+
+// Track sibling keys, never match a word in a JSON value or combine unrelated
+// objects. Leave validation (including duplicates, names and depth) to the parser.
+function jsonSpan(text: string, start: number) {
+  const fields: Set<string>[] = [];
+  let depth = 0, tool = false, envelope = false, extra = false, i = start;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === '{' || c === '[') {
+      if (++depth <= maxJsonDepth) fields.push(new Set());
+    } else if (c === '}' || c === ']') {
+      if (depth <= maxJsonDepth) fields.pop();
+      depth--;
+      if (!depth) { i++; break; }
+    } else if (c === '"' || c === "'") {
+      const from = i;
+      while (++i < text.length && text[i] !== c) if (text[i] === '\\') i++;
+      if (i >= text.length) continue;
+      const colon = skipSpace(text, i + 1);
+      if (text[colon] !== ':') continue;
+      let key = text.slice(from + 1, i);
+      if (c === '"' && key.includes('\\') && key.length <= 96) {
+        try { key = JSON.parse(text.slice(from, i + 1)); }
+        catch { continue; }
+      }
+      if (depth === 1 && key !== 'kind' && key !== 'calls') extra = true;
+      const value = text.slice(skipSpace(text, colon + 1));
+      if (key === 'kind' && /^["']calls(?:["']|$)/u.test(value)) {
+        tool = true;
+        if (depth === 1 && c === '"') envelope = true;
+      }
+      if (key === 'type' && /^["'](?:tool_use|function_call)["']/u.test(value)) tool = true;
+      if (['tool_call', 'tool_calls', 'tool_use', 'function_call'].includes(key) && (!value || value[0] === '[' || value[0] === '{')) tool = true;
+      if (depth > maxJsonDepth || tool) continue;
+      const keys = fields[depth - 1];
+      if (key === 'id' || key === 'calls' && value.startsWith('[') ||
+        key === 'type' && /^["']function["']/u.test(value) ||
+        key === 'function' && value.startsWith('{') ||
+        key === 'name' && /^["'][\w-]+["']/u.test(value) ||
+        key === 'arguments' && /^["']?\s*\{/u.test(value) ||
+        key === 'args' && value.startsWith('{') && (fields[depth - 3]?.has('calls') || text[start] === '[')) keys.add(key);
+      if (keys.has('name') && (keys.has('arguments') || keys.has('args') && keys.has('id')) ||
+        keys.has('id') && keys.has('type') && keys.has('function')) tool = true;
+    }
+  }
+  return { end: i, tool, envelope: envelope && !extra };
+}
+
+const quotes: Record<string, string> = { '“': '”', '‘': '’', '「': '」', '『': '』', '«': '»', '"': '"', "'": "'" };
+
+// Only explicit display contexts exempt examples. A quote or a code block
+// earlier in the answer must not hide a separate raw tool block later on.
+export function toolSurface(raw: string) {
+  if (!/[<＜{]/u.test(raw)) return;
+  const first = skipSpace(raw, 0);
+  let fence = '';
+  for (let i = 0; i < raw.length; i++) {
+    if (!i || raw[i - 1] === '\n') {
+      const start = /^[ \t]*/u.exec(raw.slice(i))![0];
+      const line = raw.slice(i + start.length);
+      const mark = /^(?:`{3,}|~{3,})/u.exec(line)?.[0];
+      if (fence || mark || line.startsWith('>') || start.includes('\t') || start.length >= 4) {
+        if (mark && !fence) fence = mark;
+        else if (mark && mark.startsWith(fence)) fence = '';
+        const end = raw.indexOf('\n', i);
+        if (end < 0) break;
+        i = end;
+        continue;
+      }
+    }
+    const c = raw[i];
+    if (c === '`' || quotes[c]) {
+      const close = quotes[c] ?? /^`+/u.exec(raw.slice(i))![0];
+      const end = raw.indexOf(close, i + (c === '`' ? close.length : 1));
+      if (end >= 0) i = end + close.length - 1;
+      continue;
+    }
+    if (c !== '<' && c !== '＜' && c !== '{' && c !== '[') continue;
+    const example = /(?:示例|举例|例如|比如|样例|格式如下|example)\s*[：:]?\s*$/iu.test(raw.slice(Math.max(0, i - 32), i));
+    if (c === '<' || c === '＜') {
+      if (tagStart(raw.slice(i)) !== 'tag') continue;
+      if (!example) return i === first ? 'tag' : 'mixed';
+      const root = /^<((?:\|{1,2}|｜{1,2})DSML(?:\|{1,2}|｜{1,2})(?:calls|function_calls|tool_calls)|tool_call)>/u.exec(raw.slice(i));
+      if (root) {
+        const closing = '</' + root[1] + '>';
+        const end = raw.indexOf(closing, i);
+        if (end >= 0) i = end + closing.length - 1;
+      }
+    } else {
+      const next = raw[skipSpace(raw, i + 1)];
+      if (!jsonOpening(c, next)) continue;
+      const { end, tool, envelope } = jsonSpan(raw, i);
+      if (tool && !example) return envelope && i === first && skipSpace(raw, end) >= raw.length ? 'json' : 'mixed';
+      i = end - 1;
+    }
+  }
+}
+
+export function toolLike(raw: string) { return !!toolSurface(raw); }
+
+// Hold a potential opening even after ordinary prose. Once an object starts,
+// only the complete reply can distinguish data or examples from a tool call.
+export function streamingText() {
+  let pending = '', blocked = false;
+  return (delta: string) => {
+    if (blocked) return false;
+    const text = pending + delta;
+    pending = '';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '<' || c === '＜') {
+        const tag = tagStart(text.slice(i));
+        if (tag === 'tag') blocked = true;
+        if (tag === 'partial') pending = text.slice(i);
+      } else if (c === '{' || c === '[') {
+        const next = text[skipSpace(text, i + 1)];
+        if (!next) pending = c;
+        else if (jsonOpening(c, next)) blocked = true;
+      }
+      if (pending.length > 32) { blocked = true; pending = ''; }
+      if (blocked || pending) return false;
+    }
+    return !!text.trim();
+  };
+}

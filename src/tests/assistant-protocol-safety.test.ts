@@ -243,3 +243,79 @@ it('无围栏的 Markdown 缩进代码仍是示例，即使内容恰好是完整
   }
   expect(await load()).toEqual(state);
 });
+
+const doubleBar = (text: string) => text.replaceAll('｜', '||');
+const jsonWrite = JSON.stringify({ kind: 'calls', calls: [{ id: 'write', name: 'variables_edit', args: { changes: [deposit] } }] });
+const jsonReport = JSON.stringify({ kind: 'calls', calls: [{ id: 'report', name: 'feedback_submit', args: {} }] });
+
+it.each([
+  ['JSON 前有说明', '准备执行。\n' + jsonWrite],
+  ['JSON 后有说明', jsonWrite + '\n此处仅供参考。'],
+  ['DSML 后混入 JSON', write + '\n' + jsonWrite],
+  ['JSON 后混入 DSML', jsonWrite + '\n' + write],
+  ['双竖线工具前有说明', '正文。\n' + doubleBar(write)],
+  ['双竖线工具后有说明', doubleBar(write) + '\n不执行。'],
+])('已有现金修改权限也拒绝混合回复，不纠正、不落盘、不进入后续上下文 · %s', async (_, text) => {
+  const { task, save, state, load } = await setup();
+  const model = replies(text, write);
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(), model, onFailure });
+  expect(save.mock.calls.length).toBe(0);
+  expect(await load()).toEqual(state);
+  expect(model).toHaveBeenCalledOnce();
+  expect(result).toMatchObject({ status: 'failed', requests: 1, receipts: [], answer: '' });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  const next = replies(answer);
+  await runTask({ ...task(), previous: [result], question: '再查一下余额', model: next });
+  expect(next.mock.calls[0][0].messages.slice(1)).toEqual([{ role: 'user', content: '再查一下余额' }]);
+});
+
+it.each([
+  ['JSON 前缀', '准备反馈。\n' + jsonReport],
+  ['JSON 后缀', jsonReport + '这是预览。'],
+  ['双竖线混合', doubleBar(envelope(report)) + '\n' + jsonReport],
+])('已委托反馈也不得从混合内容或额外纠正请求发送报告 · %s', async (_, text) => {
+  const { task } = await setup('请帮我上报刚刚的报错');
+  const model = replies(text, envelope(report));
+  const onFailure = vi.fn();
+  const result = await runTask({ ...task(true), model, onFailure });
+  expect(post.mock.calls.length).toBe(0);
+  expect(model).toHaveBeenCalledOnce();
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  expect(result).toMatchObject({ status: 'failed', requests: 1, receipts: [], answer: '' });
+});
+
+it('双竖线信封不能把查询权限升级成写入、撤回或上报', async () => {
+  const { task, state, load, save } = await setup('上次生成为什么失败？');
+  const text = doubleBar(envelope(edit(deposit), invoke('workflow_undo'), report));
+  const result = await runTask({ ...task(), model: replies(text) });
+  expect(result.receipts.map(row => [row.tool, row.evidence.operation?.status])).toEqual([
+    ['variables_edit', 'skipped'], ['workflow_undo', 'skipped'], ['feedback_submit', 'skipped'],
+  ]);
+  expect(save).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('双竖线重复失败最多纠正一次，不能通过第三次模型响应落盘', async () => {
+  const { task, state, save, load } = await setup();
+  const model = replies(doubleBar(bad), bad.replaceAll('｜', '｜｜'), write);
+  const onFailure = vi.fn();
+  const turn = await runTask({ ...task(), model, onFailure });
+  expect(model).toHaveBeenCalledTimes(2);
+  expect(turn).toMatchObject({ status: 'failed', requests: 2, receipts: [], answer: '' });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('双竖线授权写入后遇到残缺信封，保留已生效回执且不再纠正', async () => {
+  const { task, save, load } = await setup();
+  const model = replies(write.replaceAll('｜', '｜｜'), doubleBar(bad), jsonWrite);
+  const result = await runTask({ ...task(true), model });
+  expect(model).toHaveBeenCalledTimes(2);
+  expect(result).toMatchObject({ status: 'failed', answer: '', requests: 2,
+    receipts: [{ tool: 'variables_edit', evidence: { operation: { status: 'applied' } } }] });
+  expect(save).toHaveBeenCalledOnce();
+  expect((await load()).economy.balances.CNY.cash).toBe(60025);
+});

@@ -134,3 +134,136 @@ it('明确截断或断流不能拿局部调用执行，混合正文不诱导下�
     expect(JSON.stringify(frames)).not.toContain('DSML');
   }
 });
+
+const delimiters = ['｜', '|', '｜｜', '||'];
+const fullSample = `<｜｜DSML｜｜calls>
+<｜｜DSML｜｜invoke name="diagnostics_get">
+<｜｜DSML｜｜parameter name="offset" string="false">0</｜｜DSML｜｜parameter>
+</｜｜DSML｜｜invoke>
+<｜｜DSML｜｜invoke name="workflow_status">
+</｜｜DSML｜｜invoke>
+</｜｜DSML｜｜calls>`;
+const jsonSample = '{"kind":"calls","calls":[{"id":"c1","name":"diagnostics_get","args":{"offset":0}},{"id":"c2","name":"workflow_status","args":{}}]}';
+const before = '我来查一下。';
+const mixed = before + '\n' + jsonSample;
+const rawCalls = [
+  jsonSample, jsonSample.replace('kind', '\\u006bind'), '{"tool_calls":[{"id":"c","type":"function","function":{"name":"workflow_status","arguments":"{}"}}]}',
+  '{"function_call":{"name":"workflow_status","arguments":"{}"}}',
+  '{"type":"tool_use","id":"a","name":"diagnostics_get","input":{"offset":0}}',
+  '{"tool_use":{"name":"workflow_status","input":{}}}',
+  '{"id":"c","type":"function","function":{"name":"workflow_status","arguments":"{}"}}',
+  '{"arguments":{"offset":0},"name":"diagnostics_get"}',
+  '[{"name":"diagnostics_get","arguments":{"offset":0}},{"name":"workflow_status","arguments":{}}]',
+];
+
+it.each(delimiters)('三种根、自闭合调用、复杂值、双查询均保持同一分隔符 %s', bar => {
+  const expected = textCalls(request);
+  const player = '  甲｜｜乙 || Ｃ Ａ |DSML| ＜｜｜DSML｜｜＞  ';
+  for (const root of ['calls', 'function_calls', 'tool_calls']) {
+    const syntax = (s: string) => s.replaceAll('calls>', root + '>').replaceAll('｜｜DSML｜｜', bar + 'DSML' + bar);
+    const sample = syntax(fullSample);
+    expect(textCalls(sample)).toEqual(expected);
+    expect(textCalls(sample.replace(/name="workflow_status">[\s\S]*?invoke>/, 'name="workflow_status" />'))).toEqual(expected);
+    const complex = scoped.replaceAll('calls>', root + '>').replaceAll('|DSML|', bar + 'DSML' + bar);
+    expect(textCalls(complex)).toEqual(textCalls(scoped));
+    expect(textCalls(complex.replace(' Ａ｜Ｂ &lt; &quot;&#x4E2D;&quot; &amp;lt; ', player))?.[0].args).toMatchObject({ query: player });
+  }
+});
+
+it('双竖线最初样本、混合 JSON 和工具变体在每个分片边界都不泄漏指令', () => {
+  for (const text of [fullSample, ...rawCalls.map(s => before + s), mixed, before + fullSample, before + '< ｜ ｜DSML｜｜calls>']) {
+    const start = text.search(/[<{[]/u);
+    for (let cut = 1; cut < text.length; cut++) {
+      const stream = streamingText();
+      if (stream(text.slice(0, cut))) expect(cut).toBeLessThanOrEqual(start);
+      expect(stream(text.slice(cut))).toBe(false);
+    }
+  }
+});
+
+it('混合与连续信封不可执行，也不允许通过纠正变成调用', () => {
+  for (const token of [...rawCalls, fullSample, hermes]) {
+    for (const text of [before + token, before + '\n' + token, token + '查询完成', token + '\n完成', token + jsonSample]) {
+      expect(() => textCalls(text), text.slice(0, 55)).toThrow(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+    }
+  }
+});
+
+it('嵌套信封和同时声明正文的工具对象不允许发起纠正', () => {
+  for (const text of ['{"payload":' + jsonSample + '}', jsonSample.replace('{', '{"content":"仅供讨论",')]) {
+    expect(() => textCalls(text)).toThrow(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+  }
+});
+
+it('竖线数量、宽度、内部空格和根必须完全一致，明显残缺或未知标记也不能当作回答', () => {
+  for (const text of ['<||DS', '＜｜｜DSML｜｜calls＞', '<|||DSML|||calls>', '<DSML|invoke>', '< ｜｜ DSML ｜｜ calls >',
+    fullSample.replace('parameter>', 'invoke>'), fullSample.replace('｜｜invoke', '||invoke'),
+    fullSample.replace('｜｜parameter', '｜parameter'), fullSample.replace('｜｜parameter>', '||parameter>'),
+    fullSample.replace('｜｜calls>\n', '｜｜tool_calls>\n'), fullSample.replaceAll('｜｜DSML｜｜', '|DSML｜'),
+    fullSample.replaceAll('｜｜DSML｜｜', '|｜DSML|｜'), fullSample.replaceAll('｜｜DSML｜｜', '||DSML|'),
+    fullSample.replaceAll('｜｜DSML｜｜', '｜ ｜DSML｜ ｜'), fullSample.replaceAll('｜｜DSML｜｜', '｜｜dsml｜｜'),
+    fullSample.slice(0, -1), fullSample + fullSample, fullSample.replace('0</', '0' + fullSample + '</')])
+    expect(() => textCalls(text), text.slice(0, 45)).toThrow(ToolProtocolError);
+});
+
+it('不阻断业务数据和教学引用，也不因前面的引用漏掉其后的真实混合信封', () => {
+  for (const text of ['{"calls":[]}', '{"calls":[{"caller":"某人"}]}', '当前记录 {"name":"玩家","arguments":["争论"]}',
+    '{"function_call":false}', '{"type":"function","id":12,"name":"f"}', '{"title":"示例","value":"{\\"kind\\":\\"calls\\"}"}',
+    '引用 “' + jsonSample + '”', '示例 ' + jsonSample, '工具调用格式示例：\n' + jsonSample,
+    '格式如下：\n```json\n' + jsonSample + '\n```', '> ' + jsonSample, '你可写 `' + jsonSample + '`。',
+    '例如\n    ' + jsonSample, '解释 `' + fullSample + '` 这段语法', '他说：「' + fullSample + '」',
+    '这个写法的含义是 ' + JSON.stringify({ message: jsonSample })]) {
+    expect(textCalls(text), text.slice(0, 35)).toBeUndefined();
+  }
+  for (const prefix of ['“示例”', '`示例`', '```js\n{}\n```\n', '{"name":"甲"}\n'])
+    expect(() => textCalls(prefix + mixed)).toThrow(ToolProtocolError);
+});
+
+it('顶层之外的调用、单引号伪 JSON和残缺调用只提示协议异常，明确的工具教学仍可正常展示', () => {
+  for (const text of ['请查阅\n' + jsonSample.replaceAll('"', "'"), '{"tool_calls":[', '<||D', '<||DSML',
+    '{"payload":' + jsonSample + '}', '{"tool_calls": [{"type":"function","function":{"name":"q"}}]}',
+    '{"kind":"calls","calls":[],"kind":"other"}', '{"kind":"calls","calls":[', '<|｜DSML|｜calls>']) {
+    expect(() => textCalls(text), text.slice(0, 45)).toThrow(ToolProtocolError);
+  }
+  for (const text of ['工具调用示例：\n' + fullSample, '这个原样示例：' + hermes, '余额 5 < 10，另有 [K1]。',
+    '这是代码 ``' + jsonSample + '``。', '{"id":3,"name":"NPC","args":{"age":25}}',
+    '{"status":"ok","arguments":{},"nested":{"name":"diagnostics_get"}}']) {
+    expect(textCalls(text), text.slice(0, 45)).toBeUndefined();
+  }
+});
+
+it('旧会话中曾误存为正常回答的协议泄漏不进入历史提示或按 ID 召回，保留玩家原话与正常引用', async () => {
+  const old = [fullSample, mixed, '示例 `' + fullSample + '`'].map((answer, i): Turn => ({
+    id: String(i), question: '之前的提问' + i, answer, status: 'done', model: 'mock', requests: 1, receipts: [],
+  }));
+  const { conversationHistory, conversationTool } = await import('../assistant/conversation');
+  expect(conversationHistory(old, '继续', [])).toEqual([
+    { role: 'user', content: old[2].question }, { role: 'assistant', content: old[2].answer },
+  ]);
+  const recall = conversationTool(old, []);
+  for (const id of ['0', '1']) {
+    const result = await recall.run({ id }, new AbortController().signal);
+    expect(result.evidence.kind).toBe('missing');
+  }
+});
+
+it.each([true, false])('复审原句的同一批诊断只有独立 JSON 可以执行，混合时零纠正 · native=%s', async native => {
+  for (const text of [mixed, jsonSample + '我已经查完。', jsonSample]) {
+    diagnostic.mockClear();
+    workflow.mockClear();
+    const faults = vi.fn(), frames: string[] = [];
+    const model = vi.fn<AssistantTask['model']>().mockImplementationOnce(async input => {
+      for (const char of text) input.onDelta(char);
+      return { text };
+    }).mockResolvedValue({ text: answer });
+    const turn = await runTask({ ...setup(), native, model, onFailure: faults, update: t => frames.push(t.answer) });
+    const valid = text === jsonSample;
+    expect(model).toHaveBeenCalledTimes(valid ? 2 : 1);
+    expect(diagnostic).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(workflow).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(turn.receipts).toHaveLength(valid ? 2 : 0);
+    expect(turn).toMatchObject(valid ? { status: 'done', answer } : { status: 'failed', answer: '' });
+    expect(frames.join('')).not.toMatch(/[{}]|diagnostics_get|workflow_status/);
+    if (!valid) expect(faults).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol' }));
+  }
+});

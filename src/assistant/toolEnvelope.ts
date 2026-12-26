@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { ToolCall } from './taskTypes';
+import { maxJsonDepth, toolSurface } from './toolSurface';
+export { streamingText, toolLike } from './toolSurface';
 
 // Applies to one textual envelope, never to the number of rounds in a task.
 const maxLength = 128 * 1024;
 const maxCalls = 128;
 const maxParameters = 128;
-const maxDepth = 32;
 const name = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/);
 const args = z.record(z.string(), z.unknown());
 const jsonCalls = z.strictObject({
@@ -32,7 +33,7 @@ export function toolJson(source: string): unknown {
     for (let i = 0; i < source.length; i++) {
       const c = source[i];
       if (c === '{' || c === '[') {
-        if (stack.push(new Set()) > maxDepth) invalid();
+        if (stack.push(new Set()) > maxJsonDepth) invalid();
       } else if (c === '}' || c === ']') stack.pop();
       else if (c === '"') {
         const start = i;
@@ -96,29 +97,35 @@ function tagged(text: string): ToolCall[] {
       append(item.data.name, item.data.arguments);
     }
   } else {
-    const root = take(/<([|｜]DSML[|｜])(calls|function_calls|tool_calls)\s*>/uy);
+    const root = take(/<(\|{1,2}|｜{1,2})DSML\1(calls|function_calls|tool_calls)>/uy);
     if (!root) return invalid();
-    const prefix = root[1];
+    // Match the original delimiter literally at every tag. Never replace bars
+    // in the envelope, which could also rewrite player-supplied values.
+    const prefix = root[1] + 'DSML' + root[1];
+    function opening(tag: string) {
+      const token = '<' + prefix + tag;
+      if (!text.startsWith(token, cursor)) return false;
+      cursor += token.length;
+      if (!take(/\s+/uy)) invalid();
+      return true;
+    }
     whitespace();
-    for (;;) {
-      const invoke = take(/<([|｜]DSML[|｜])invoke\s+name\s*=\s*(["'])([\w-]+)\2\s*(\/?)>/uy);
-      if (!invoke) break;
-      if (invoke[1] !== prefix || !name.safeParse(invoke[3]).success) invalid();
+    while (opening('invoke')) {
+      const invoke = take(/name\s*=\s*(["'])([\w-]+)\1\s*(\/?)>/uy);
+      if (!invoke || !name.safeParse(invoke[2]).success) return invalid();
       const params: Record<string, unknown> = Object.create(null);
-      if (!invoke[4]) {
+      if (!invoke[3]) {
         whitespace();
         const close = '</' + prefix + 'invoke>';
         if (text[cursor] === '{') {
           const value = args.safeParse(toolJson(body(close)));
           if (!value.success) return invalid();
-          append(invoke[3], value.data);
+          append(invoke[2], value.data);
           continue;
         }
         let count = 0;
-        for (;;) {
-          const param = take(/<([|｜]DSML[|｜])parameter\s+/uy);
-          if (!param) break;
-          if (param[1] !== prefix || ++count > maxParameters) invalid();
+        while (opening('parameter')) {
+          if (++count > maxParameters) invalid();
           const attr = /(name|string)\s*=\s*(["'])([\w-]+)\2/uy;
           const a = take(attr);
           if (!a || !take(/\s+/uy)) return invalid();
@@ -138,97 +145,26 @@ function tagged(text: string): ToolCall[] {
         if (!text.startsWith(close, cursor)) invalid();
         cursor += close.length;
       }
-      append(invoke[3], params);
+      append(invoke[2], params);
     }
-    if (text.slice(cursor) !== '</' + prefix + root[2] + '>') return invalid();
-    cursor = text.length;
+    const close = '</' + prefix + root[2] + '>';
+    if (!text.startsWith(close, cursor)) return invalid();
+    cursor += close.length;
   }
-  if (!calls.length || cursor !== text.length) return invalid();
+  if (cursor !== text.length) throw new ToolProtocolError(false);
+  if (!calls.length) return invalid();
   return calls;
 }
 
-// Detection is deliberately broader than execution. Only the anchored, complete
-// grammar above can produce calls. Do not infer tools from ordinary JSON fields.
-const marker = /^<\/?(?:[|｜](?:dsml|tool|ds(?:m)?$)|tool_calls?\b|function_calls?\b|invoke\b|function=)/iu;
-const jsonMarker = /^(?:\[\s*)?\{\s*"(?:kind"\s*:\s*"calls(?:"|$)|type"\s*:\s*"(?:tool_use|function_call)"|(?:tool_calls?|function_call)"\s*:|calls"\s*:\s*\[)/u;
-function looksLikeCallObject(text: string) {
-  return jsonMarker.test(text) || /^(?:\[\s*)?\{\s*"(?:name|arguments)"\s*:/u.test(text) &&
-    /"arguments"\s*:/u.test(text) && /"name"\s*:/u.test(text);
-}
-export function toolLike(text: string) {
-  const start = text.trimStart();
-  return marker.test(start) || looksLikeCallObject(start);
-}
-
-// Embedded raw tool blocks are a protocol error, never a second source of
-// commands. Leave quotations and Markdown examples to the ordinary renderer.
-function mixedMarkup(text: string) {
-  if (!text.includes('<')) return false;
-  let fence = '';
-  for (const line of text.split('\n')) {
-    const part = line.trimStart();
-    if (fence) {
-      if (part.startsWith(fence)) fence = '';
-      continue;
-    }
-    if (part.startsWith('```') || part.startsWith('~~~')) {
-      fence = part.slice(0, 3);
-      continue;
-    }
-    if (part.startsWith('>') || /^(?: {4}|\t)/u.test(line)) continue;
-    for (let pos = part.indexOf('<'); pos >= 0; pos = part.indexOf('<', pos + 1)) {
-      if (!marker.test(part.slice(pos))) continue;
-      if (pos && /[`"'“‘「『«]/u.test(part[pos - 1])) break;
-      return true;
-    }
-  }
-  return false;
-}
-
-// Keep at most one partial tag prefix between deltas. No parsing or dispatch
-// takes place before the transport has confirmed completion of the whole reply.
-const prefixes = ['<|', '<｜', '<tool_', '<function_', '<function=', '<invoke', '</|', '</｜', '</tool_', '</function_', '</invoke'];
-export function streamingText() {
-  let pending = '';
-  let leading = true;
-  let blocked = false;
-  return (delta: string) => {
-    if (blocked) return false;
-    const text = pending + delta;
-    pending = '';
-    if (leading) {
-      const start = text.trimStart();
-      if (!start || start.trimEnd() === '[') {
-        pending = start.trimEnd();
-        return false;
-      }
-      leading = false;
-      blocked = /^\[?\s*\{/u.test(start);
-    }
-    for (let pos = text.indexOf('<'); pos >= 0 && !blocked; pos = text.indexOf('<', pos + 1)) {
-      const tag = text.slice(pos, pos + 12).toLowerCase();
-      if (prefixes.some(token => token.startsWith(tag))) pending = tag;
-      if (prefixes.some(token => tag.startsWith(token))) blocked = true;
-    }
-    return !blocked && !pending;
-  };
-}
-
+// Only a whole reply can be parsed. Detection never supplies a substring to execute.
 export function textCalls(raw: string): ToolCall[] | undefined {
-  // Markdown indented code can be a complete, otherwise executable envelope.
-  // Test its first nonblank line before removing framing whitespace.
-  if (/^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)/u.test(raw)) return;
+  const surface = toolSurface(raw);
+  if (!surface) return;
+  if (surface === 'mixed') throw new ToolProtocolError(false);
   const text = raw.trim();
-  if (/^[`"'“‘「『«]/u.test(text)) return;
-  if (marker.test(text)) {
-    if (text.length > maxLength) return invalid();
-    return tagged(text);
-  }
-  if (text.startsWith('{') && (jsonMarker.test(text) || /"kind"\s*:\s*"calls"/u.test(text))) {
-    const parsed = jsonCalls.safeParse(toolJson(text));
-    if (!parsed.success || new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
-    return parsed.data.calls;
-  }
-  if (looksLikeCallObject(text)) return invalid();
-  if (mixedMarkup(raw)) throw new ToolProtocolError(false);
+  if (text.length > maxLength) return invalid();
+  if (surface === 'tag') return tagged(text);
+  const parsed = jsonCalls.safeParse(toolJson(text));
+  if (!parsed.success || new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
+  return parsed.data.calls;
 }

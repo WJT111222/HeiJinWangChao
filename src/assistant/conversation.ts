@@ -4,7 +4,14 @@ import type { AiMessage } from '../services/ai/protocols';
 import { conversations } from './assistantKnowledge';
 import type { Turn } from './chatTypes';
 import { cleanText } from './privacy';
+import { toolLike } from './toolSurface';
 import { defineTool, unavailable } from './tools';
+
+// Older clients could save a leaked envelope as a successful answer.
+// Keep those turns on disk but never replay their contents to the model.
+function isConversation(turn: Turn) {
+  return turn.status === 'done' && !toolLike(turn.answer);
+}
 
 function sourceIndex(turn: Turn) {
   return turn.receipts.map(({ ref, evidence: { title, kind, layer, knowledgeId, references, buildId, owner, readAt } }) =>
@@ -33,7 +40,7 @@ function match(text: string, query: string, keys: string[]) {
 
 /** A soft budget for past turns only. The current question and active tool chain are never truncated here. */
 export function conversationHistory(previous: readonly Turn[], query: string, secrets: readonly string[], target = 6000) {
-  const turns = previous.filter(turn => turn.status === 'done');
+  const turns = previous.filter(isConversation);
   const keys = terms(query);
   const ranked = turns.map((turn, i) => {
     const { score, start } = match(turn.question + '\n' + turn.answer, query, keys);
@@ -63,7 +70,7 @@ export function conversationHistory(previous: readonly Turn[], query: string, se
 }
 
 export function conversationTool(previous: readonly Turn[], secrets: readonly string[]) {
-  const turns = previous.filter(row => row.status === 'done');
+  const turns = previous.filter(isConversation);
   return defineTool(conversations, z.object({
     query: z.string().optional(), id: z.string().optional(), offset: z.int().nonnegative().optional(),
   }), async ({ query = '', id, offset = 0 }) => {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { calls, closeError, data, plan, send, setup, stopped } from './helpers/actionRecovery';
-import { ask, assistantEndpoint, chat, mockAssistant, open, results } from './helpers/assistantActions';
+import { ask, askTools, assistantEndpoint, chat, mockAssistant, open, results } from './helpers/assistantActions';
 import { createCustom } from './helpers/customAssistant';
 import { replyToModelProbe } from './helpers/modelProbe';
 import { expect, test } from './helpers/test';
@@ -63,13 +63,16 @@ async function model(page: Page, reply: (request: RequestBody, round: number) =>
   return wires;
 }
 
-for (const protocol of ['native', 'text']) for (const stream of [true, false]) {
+for (const protocol of ['native', 'text']) for (const [stream, separator, variant] of [
+  [true, '｜', ''], [false, '｜', ''],
+  protocol === 'native' ? [true, '｜｜', '双全角 · '] as const : [true, '||', '双半角 · '] as const,
+] as const) {
   const custom = (protocol === 'native') !== stream;
-  test(`正文泄漏的 DSML 调用执行两项查询并按证据作答 · ${protocol} · 流式 ${stream} · ${custom ? '自定义' : '浮生'}`, async ({ page, isMobile }, info) => {
+  test(`${variant}正文泄漏的 DSML 调用执行两项查询并按证据作答 · ${protocol} · 流式 ${stream} · ${custom ? '自定义' : '浮生'}`, async ({ page, isMobile }, info) => {
     const reports = await intercept(page);
     await setup(page);
     const wires = await model(page, (wire, round) => {
-      if (round === 1) return envelope;
+      if (round === 1) return envelope.replaceAll('｜', separator);
       if (round !== 2) return '多余的请求';
       const [diagnosis, workflow] = results(wire);
       const status = diagnosis?.data?.logs?.[0]?.httpStatus;
@@ -105,7 +108,7 @@ for (const protocol of ['native', 'text']) for (const stream of [true, false]) {
     await page.screenshot({ path: info.outputPath('answer.png') });
     const evidence = wires[1] && JSON.parse(wires[1].messages.at(-1)!.content);
     await info.attach('wire-summary', { contentType: 'application/json', body: JSON.stringify({
-      requests: wires.map(body => ({ stream: Boolean(body.stream), native: !!body.tools, roles: body.messages.map(m => m.role) })),
+      separator, requests: wires.map(body => ({ stream: Boolean(body.stream), native: !!body.tools, roles: body.messages.map(m => m.role) })),
       returned: evidence?.results?.map((item: { name: string; content: string }) => {
         const { ref, data } = JSON.parse(item.content);
         return { name: item.name, ref, status: data?.logs?.[0]?.httpStatus, settled: data?.draft?.settled };
@@ -118,6 +121,7 @@ for (const protocol of ['native', 'text']) for (const stream of [true, false]) {
     expect(Boolean(wires[0].tools)).toBe(protocol === 'native');
     expect(wires[0].messages.at(-1)?.content).toBe(question);
     expect(evidence).toMatchObject({ kind: 'tool_results', results: [{ name: 'diagnostics_get' }, { name: 'workflow_status' }] });
+    expect(JSON.stringify(wires[1])).not.toContain('DSML');
     expect(results(wires[1])).toMatchObject([
       { ref: 'K1', kind: 'live', layer: 'diagnostic', data: { offset: 0, logs: [{ stage: 'story', httpStatus: 401 }] } },
       { ref: 'K2', kind: 'live', layer: 'candidate', data: { settledTurns: 1, draft: { turn: 2, settled: false, stageStatus: { story: 'failed' } } } },
@@ -141,11 +145,17 @@ for (const protocol of ['native', 'text']) for (const stream of [true, false]) {
   });
 }
 
-test('助手工具协议异常只纠正一次，触发提醒和白名单反馈，不泄漏内容或递归请求', async ({ page }, info) => {
+const mixed = '我来查一下。\n' + askTools(
+  { id: 'private-read', name: 'knowledge_search', args: { query: '私密参数' } },
+  { id: 'private-send', name: 'feedback_submit', args: {} },
+);
+for (const [title, broken, attempts] of [
+  ['助手工具协议异常只纠正一次，触发提醒和白名单反馈，不泄漏内容或递归请求', envelope.split('</｜DSML｜parameter>')[0] + '私密参数', 2],
+  ['混合 JSON 工具调用不执行或重试，不泄漏参数到流式界面、故障报告和后续对话', mixed, 1],
+] as const) test(title, async ({ page }, info) => {
   const reports = await intercept(page);
   await page.goto('/');
-  const broken = envelope.split('</｜DSML｜parameter>')[0] + '私密参数';
-  const wires = await model(page, (_, round) => round <= 2 ? broken : '已恢复对话。');
+  const wires = await model(page, (_, round) => round <= attempts ? broken : '已恢复对话。');
   await open(page, false);
   const dialog = chat(page);
   await dialog.getByText('API 设置').click();
@@ -153,21 +163,40 @@ test('助手工具协议异常只纠正一次，触发提醒和白名单反馈�
   await settings.getByLabel('自动错误上报').check();
   await settings.getByLabel('AI 深度故障分析').check();
   await page.getByLabel('关闭 API 设置').click();
+  if (broken === mixed) {
+    await dialog.getByLabel('工具协议').selectOption('text');
+    await dialog.getByRole('checkbox', { name: '流式', exact: true }).check();
+    await dialog.evaluate(node => {
+      new MutationObserver(() => {
+        if (node.querySelector('.assistant-answer')?.textContent?.includes('{')) node.setAttribute('data-tool-leak', 'yes');
+      }).observe(node, { subtree: true, characterData: true, childList: true });
+    });
+  }
   await ask(page, '请检查私密的故障记录');
+  await expect(dialog.getByRole('button', { name: '重新生成' })).toBeVisible();
+  if (broken === mixed) {
+    await page.screenshot({ path: info.outputPath('mixed.png') });
+    await info.attach('mixed-summary', { contentType: 'application/json', body: JSON.stringify({
+      attempts: wires.length, reports: reports.length, leaked: await dialog.getAttribute('data-tool-leak'),
+      answer: await dialog.locator('.assistant-answer').allTextContents(), receipts: await dialog.locator('.assistant-source summary').allTextContents(),
+    }) });
+    expect(wires[0].stream).toBe(true);
+    await expect(dialog).not.toHaveAttribute('data-tool-leak', 'yes');
+  }
   await expect(dialog.locator('.assistant-turn').getByRole('alert')).toContainText('工具');
   await expect(dialog.locator('.assistant-answer')).toHaveCount(0);
   await expect(dialog.locator('.assistant-source')).toHaveCount(0);
-  await expect(dialog.locator('.assistant-stats')).toContainText('2 次模型请求');
-  await expect(dialog.locator('.assistant-stats')).toContainText('共 36 Token');
+  await expect(dialog.locator('.assistant-stats')).toContainText(attempts === 2 ? '2 次模型请求' : '1 次模型请求');
+  await expect(dialog.locator('.assistant-stats')).toContainText(attempts === 2 ? '共 36 Token' : '共 18 Token');
   await notice(page).getByText('查看原因').click();
   await expect(notice(page)).toContainText('tool_protocol');
   await expect.poll(() => reports.length).toBe(1);
   expect(reports[0]).toMatchObject({ feedback: { source: 'automatic', errors: [
     { stage: 'assistant', code: 'tool_protocol', classification: 'model' },
   ] } });
-  expect(JSON.stringify(reports)).not.toMatch(/私密|diagnostics_get|offset|DSML|synthetic|mock.invalid|attachments/);
-  expect(wires.length).toBe(2);
-  expect(JSON.stringify(wires[1])).not.toContain('私密参数');
+  expect(JSON.stringify(reports)).not.toMatch(/私密|private-read|private-send|knowledge_search|feedback_submit|diagnostics_get|offset|DSML|synthetic|mock.invalid|attachments/);
+  expect(wires.length).toBe(attempts);
+  if (attempts === 2) expect(JSON.stringify(wires[1])).not.toContain('私密参数');
   await page.screenshot({ path: info.outputPath('fault.png') });
   await info.attach('fault-summary', { contentType: 'application/json', body: JSON.stringify({
     attempts: wires.length, reports: reports.length, message: await dialog.locator('.assistant-turn [role=alert]').innerText(),
@@ -175,7 +204,8 @@ test('助手工具协议异常只纠正一次，触发提醒和白名单反馈�
   await notice(page).getByText('收起').click();
   await ask(page, '继续谈谈故障');
   await expect(dialog.locator('.assistant-answer')).toHaveText('已恢复对话。');
-  expect(wires.length).toBe(3);
-  expect(JSON.stringify(wires[2])).not.toContain('私密参数');
+  expect(wires.length).toBe(attempts + 1);
+  expect(JSON.stringify(wires[attempts])).not.toContain('私密参数');
+  expect(JSON.stringify(wires[attempts])).not.toMatch(/我来查一下|private-read|private-send/);
   expect(reports).toHaveLength(1);
 });

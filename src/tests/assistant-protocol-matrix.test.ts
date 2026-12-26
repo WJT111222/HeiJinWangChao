@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { assistantApiKey } from '../assistant/api';
+import { analyzeFault } from '../assistant/faultAnalysis';
 import { emptyAssistant } from '../assistant/character';
 import { diagnosticTools } from '../assistant/diagnosticTools';
 import { runTask } from '../assistant/task';
@@ -24,6 +26,8 @@ const dsml = `<｜DSML｜calls>
 const answer = '上次正文生成超时 [K1]，回合尚未结算 [K2]。';
 const secret = 'synthetic-matrix-secret';
 const custom = { ...emptyAssistant(), name: '测试助手' };
+const cases = ['｜DSML｜', '|DSML|', '｜｜DSML｜｜', '||DSML||'].flatMap(separator =>
+  [true, false].map(useCustom => ({ useCustom, separator })));
 
 function sse(frames: unknown[]) {
   return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''),
@@ -89,9 +93,9 @@ function payload(raw: string) {
 
 describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)('正文 DSML · %s', protocol => {
   describe.each([[true, true], [true, false], [false, true], [false, false]])('原生工具=%s 流式=%s', (native, stream) => {
-    it.each([true, false])('玩家故障询问实际读取诊断与工作流、回传并回答，自定义助手=%s', async useCustom => {
+    it.each(cases)('玩家故障询问 $separator · 自定义助手=$useCustom', async ({ useCustom, separator }) => {
       const { run, send, read, updates } = setup(protocol, native, stream, useCustom ? custom : undefined);
-      send.mockResolvedValueOnce(reply(protocol, stream, dsml)).mockImplementationOnce(async (_, init) => {
+      send.mockResolvedValueOnce(reply(protocol, stream, dsml.replaceAll('｜DSML｜', separator))).mockImplementationOnce(async (_, init) => {
         const results: ToolResult[] = payload(String(init?.body)).results;
         const [diagnostic, workflow] = results.map(result => JSON.parse(result.content));
         const confirmed = diagnostic.data.failures[0].errorCode === 'timeout' && workflow.data.draft.settled === false;
@@ -230,4 +234,83 @@ it('没有配对结果的原生调用不得残留在纠正请求中', async () =
   expect(JSON.parse(String(send.mock.calls[1][1]?.body)).messages).toEqual([
     ...input.messages, { role: 'user', content: '请纠正格式。' },
   ]);
+});
+
+const doubleShadow = dsml.replaceAll('｜DSML｜', '｜｜DSML｜｜');
+const jsonShadow = JSON.stringify({ kind: 'calls', calls: [{ id: 'echo', name: 'workflow_status', args: {} }] });
+
+function withShadow(protocol: Protocol, stream: boolean, text: string) {
+  const id = 'native-only', name = 'diagnostics_get', args = { offset: 0 };
+  if (isOpenAiCompatible(protocol)) {
+    const call = { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+    return stream ? sse([...Array.from(text, content => ({ choices: [{ delta: { content } }] })),
+      { choices: [{ delta: { tool_calls: [{ ...call, index: 0 }] }, finish_reason: 'tool_calls' }] }])
+      : Response.json({ choices: [{ message: { content: text, tool_calls: [call] }, finish_reason: 'tool_calls' }] });
+  }
+  if (isGeminiCompatible(protocol)) {
+    const signed = { text, thoughtSignature: 'shadow-sig' };
+    const call = { functionCall: { id, name, args }, thoughtSignature: 'native-sig' };
+    const frame = (parts: unknown[], final = true) => ({
+      candidates: [{ content: { role: 'model', parts }, ...(final && { finishReason: 'STOP' }) }],
+    });
+    return stream ? sse([frame([signed], false), frame([call])]) : Response.json(frame([signed, call]));
+  }
+  const block = { type: 'tool_use', id, name, input: args };
+  return stream ? sse([
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    ...Array.from(text, part => ({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } })),
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: block },
+    { type: 'content_block_stop', index: 1 },
+    { type: 'message_delta', delta: { stop_reason: 'tool_use' } }, { type: 'message_stop' },
+  ]) : Response.json({ content: [{ type: 'text', text }, block], stop_reason: 'tool_use' });
+}
+
+describe.each(['openai', 'deepseek', 'gemini', 'vertex', 'anthropic'] as const)('%s 原生夹带正文工具副本', protocol => {
+  it.each([[true, true], [true, false], [false, true], [false, false]])(
+    '仅执行原生调用 · 流式=%s 双分隔符正文=%s', async (stream, standalone) => {
+      const { run, send, read, updates } = setup(protocol, true, stream);
+      const shadow = standalone ? doubleShadow : '准备查询。' + dsml + '\n' + jsonShadow;
+      const final = '上轮正文生成超时 [K1]。';
+      send.mockResolvedValueOnce(withShadow(protocol, stream, shadow)).mockResolvedValueOnce(reply(protocol, stream, final));
+      const turn = await run();
+      expect(turn).toMatchObject({ status: 'done', answer: final, requests: 2, receipts: [{ tool: 'diagnostics_get' }] });
+      expect(read).toHaveBeenCalledTimes(1);
+      const second = String(send.mock.calls[1][1]?.body);
+      expect(second.includes('DSML') || second.includes('echo')).toBe(false);
+      expect(second).toContain('native-only');
+      if (isGeminiCompatible(protocol)) expect(second).toContain('native-sig');
+      expect(updates.join('')).not.toMatch(/DSML|echo/);
+    });
+
+  it.each([true, false])('正文中混入 JSON 调用不执行、不展示，流式=%s', async stream => {
+    const { run, send, read, updates } = setup(protocol, true, stream);
+    send.mockResolvedValueOnce(reply(protocol, stream, '正在查询。' + jsonShadow));
+    const turn = await run();
+    expect(turn).toMatchObject({ status: 'failed', answer: '', receipts: [] });
+    expect(read).not.toHaveBeenCalled();
+    expect(updates.join('')).not.toMatch(/kind|echo/);
+  });
+});
+
+it.each([
+  ['双全角', doubleShadow], ['双半角', doubleShadow.replaceAll('｜', '|')],
+  ['混合 DSML', '正在检查。' + dsml], ['混合 JSON', '正在检查。' + jsonShadow],
+])('深度故障分析拒绝模型正文中的工具指令且不调用后续接口 · %s', async (_, text) => {
+  const channel = newChannel('openai');
+  channel.defaultModel = 'offline-analysis';
+  channel.generationRoute = 'direct';
+  const local = { getItem: (key: string) => key === assistantApiKey ? JSON.stringify({ mode: 'dedicated', channel }) : null };
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(reply('openai', false, text));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  vi.stubGlobal('sessionStorage', { getItem: () => secret }).stubGlobal('localStorage', local).stubGlobal('fetch', send);
+  const incident = { classification: 'channel', stage: 'story', code: 'timeout', time: new Date().toISOString() } as const;
+  const result = await analyzeFault(incident, defaultSettings().runtime, new AbortController().signal)
+    .then(() => 'accepted', () => 'rejected');
+  expect(send).toHaveBeenCalledTimes(1);
+  const request = String(send.mock.calls[0][1]?.body);
+  expect(JSON.parse(request).tools).toBeUndefined();
+  expect(request).toContain('timeout');
+  expect(request.includes(secret) || request.includes('DSML') || request.includes('workflow_status')).toBe(false);
+  expect(result).toBe('rejected');
 });

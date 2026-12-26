@@ -189,7 +189,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
         actionStarted ||= !!writes;
       } catch (error) {
         if (!(error instanceof ToolProtocolError)) throw error;
-        if (!specs.length && !native && reply.text.trimStart().startsWith('{')) throw new AiError('invalid_json');
+        if (error.correctable && !specs.length && !native && reply.text.trimStart().startsWith('{')) throw new AiError('invalid_json');
         if (!error.correctable || corrected || actionStarted || task.previousRun || !specs.length) throw error;
         corrected = true;
         messages.push(...nativePairs, { role: 'user', content: native
