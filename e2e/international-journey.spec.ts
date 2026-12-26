@@ -112,6 +112,35 @@ async function selectBook(page: Page, from: 'v2' | 'v3', to: 'v2' | 'v3') {
   await expect(panel).toHaveCount(0);
 }
 
+test('开局对象时钟只采用 at，初始化一次并在刷新后保留', { tag: '@core' }, async ({ page }) => {
+  const clock = { at: '2024-07-15T07:20:00+08:00', timeZone: 'Asia/Shanghai', locationId: 'shanghai', elapsedSeconds: 4500 };
+  const story = '北京站里，林舟和陈宁核对车票，钱包里还有一百元现金。';
+  const mock = await setupJourney(page, 'day', {
+    story, contacts: ['ning'],
+    entities: [cmd('npc[ning]', { kind: 'ordinary', identityKey: 'identity-ning', name: '陈宁', aliases: [], skills: [],
+      onScene: true, locationId: 'beijing', affinity: 0, relationshipText: '朋友', memories: [], knownInformation: [] })],
+    variables: [
+      cmd('opening.initialState', { balances: [{ account: { currencyId: 'CNY', kind: 'cash' }, amount: 10000 }] }),
+      cmd('worldClock', clock),
+      cmd('items[ticket]', { name: '车票', category: 'document', quantity: 1, conditionText: '完好', ownerRef: { kind: 'protagonist', id: 'protagonist' } }),
+    ],
+  });
+  await beginCityChoice(page);
+  await page.getByRole('radio', { name: '北京', exact: true }).check();
+  await finishCityChoice(page);
+  await confirmCreation(page);
+  const saved = await read(page);
+  expect(saved.state).toMatchObject({ revision: 1, turnNumber: 1, worldClock: clock.at, openingCityId: 'beijing', timeZone: 'Asia/Shanghai',
+    protagonist: { locationId: 'beijing' }, npc: { ning: { name: '陈宁' } }, items: { ticket: { name: '车票', quantity: 1 } },
+    economy: { balances: { CNY: { cash: 10000 } } }, journal: [{ scene: { worldClock: clock.at }, story: { narrative: story } }] });
+  expect(saved.state.locations).not.toHaveProperty('shanghai');
+  expect(inspectedContext(mock.calls[3].messages)?.TIME_WINDOW).toEqual({ from: clock.at, to: clock.at });
+  await loadGameReader(page, () => page.reload());
+  await waitForCommittedTurn(page, 1);
+  expect(await read(page)).toEqual(saved);
+  expect(mock.calls.map(call => call.model)).toEqual(stages);
+});
+
 test('中国开局从北京赴洛杉矶，后宫档案、开局背景和 V2.0 保持不变', tags, async ({ page }) => {
   const requests = trackGeography(page);
   const mock = await setupJourney(page, 'day', {

@@ -171,7 +171,7 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     if (lookup(entry)?.mapping.kind !== 'clock') continue;
     const origin = { commandIndex: i + 1, source: entry.source };
     if (entry.operation !== 'set') return failed('unsupported_operation', origin);
-    let stationary = false;
+    let stationary = draft.turnKind === 'opening';
     let recordedArrival = false;
     if (draft.turnKind === 'regular' && entry.value && typeof entry.value === 'object') {
       geographicBasis ??= clockDestination(base, ast);
@@ -183,9 +183,6 @@ async function compileChecked(input: readonly ParsedVariableCommand[], state: Ga
     }
     const time = readClockInput(entry.value, stationary && !recordedArrival);
     if (!time.success) return failed('type_mismatch', origin, [], diagnosticForSchema(entry, time.error));
-    if (draft.turnKind === 'opening' && typeof time.data !== 'string') return failed('domain_validation_failed', origin, [], {
-      validationRule: 'domain_schema', domainRule: 'travel_location', valuePath: 'worldClock', commandType: 'SetWorldClock',
-    });
     const input = geographicBasis && !recordedArrival
       ? normalizeClockInput(base, time.data, geographicBasis.destination, geographicBasis.locations) : time.data;
     textClocks.set(i, input);
