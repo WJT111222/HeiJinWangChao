@@ -35,10 +35,12 @@ export function currentSceneZone(state: GameState) {
     openingCityTimeZone(state.openingCityId, state.openingCityProfile);
 }
 
+export function stationaryClockValue<T>(value: T) {
+  return value && typeof value === 'object' && 'at' in value && typeof value.at === 'string' ? value.at : value;
+}
+
 export function readClockInput(value: unknown, stationary: boolean) {
-  if (stationary && value && typeof value === 'object' && 'at' in value && typeof value.at === 'string')
-    return ClockInputSchema.safeParse(value.at);
-  return ClockInputSchema.safeParse(value);
+  return ClockInputSchema.safeParse(stationary ? stationaryClockValue(value) : value);
 }
 
 /** Keep confirmed zone changes and existing valid arrivals. An ordinary

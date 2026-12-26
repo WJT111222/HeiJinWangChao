@@ -11,7 +11,7 @@ import { settleTurn } from '../domain/turnCommit';
 import { projectTurn } from '../domain/turnProjection';
 import { AiClient } from '../services/ai/client';
 import { SaveRepository } from '../services/storage/saveRepository';
-import { parseStoryEnvelope } from '../services/validation/aiOutputs';
+import { parseStoryEnvelope, parseTextVariables } from '../services/validation/aiOutputs';
 import { parsePartialVariables } from '../services/validation/partialOutputs';
 import { openingSettlementIssue } from '../services/validation/turnCommit';
 import { buildCreationState, createProfileSave, newCreation, type Creation } from '../ui/creation/model';
@@ -50,6 +50,74 @@ function opening(raw: string, timeZone?: string, variables = false) {
 const commands = (...lines: string[]) => '<thinking>开局</thinking><说明></说明><命令>\n' + lines.join('\n') + '\n</命令>';
 const balance = (currencyId: string, amount: number) => 'set opening.initialState = ' +
   JSON.stringify({ balances: [{ account: { currencyId, kind: 'cash' }, amount }] });
+
+describe('开局对象时钟', () => {
+  const sample = { at: '2024-07-15T07:20:00+08:00', timeZone: 'Asia/Shanghai', locationId: 'shanghai', elapsedSeconds: 4500 };
+  const domestic = () => buildCreationState({ ...form(), city: 'beijing' }, defaultSettings());
+  const clock = (value: unknown) => 'set worldClock = ' + JSON.stringify(value);
+
+  it.each([
+    ['玩家原始命令', domestic, [sample]],
+    ['只有 at', domestic, [{ at: sample.at }]],
+    ['纽约夏令时起止双时钟，忽略上海地点与耗时', () => pending(nyc),
+      [{ at: '2024-03-10T01:55:00-05:00' }, { ...sample, at: '2024-03-10T03:05:00-04:00' }]],
+  ] as const)('%s 与等值字符串产生相同候选、投影和正式存档', async (_, create, values) => {
+    const state = create(), draft = opening('[]', state.timeZone, true);
+    const reply = (clocks: readonly unknown[]) => commands(balance('CNY', 550), ...clocks.map(clock));
+    const strings = reply(values.map(value => value.at));
+    const plain = await parsePartialVariables(strings, state, draft);
+    const object = await parsePartialVariables(reply(values), state, draft);
+    expect(object).toEqual(plain);
+    const direct = await parseTextVariables(reply(values), state, draft);
+    expect(direct).toEqual(await parseTextVariables(strings, state, draft));
+    expect(direct.commands).toEqual(object.commands);
+    expect(object.settlement?.skipped ?? []).toEqual([]);
+    expect(object.commands.filter(c => c.type === 'SetWorldClock').map(c => c.worldClock)).toEqual(values.map(v => v.at));
+    const withResult = (result: typeof object) => ({ ...draft,
+      stageStatus: { ...draft.stageStatus, variables: 'ready' as const },
+      variables: { storyRevision: 1, requestRevision: 0, candidateRevision: 1, validation: 'validated' as const, result } });
+    expect(projectTurn(state, withResult(object))).toEqual(projectTurn(state, withResult(plain)));
+    const saved = settleTurn(state, withResult(object), state.updatedAt);
+    expect(saved).toEqual(settleTurn(state, withResult(plain), state.updatedAt));
+    expect(saved).toMatchObject({ worldClock: values.at(-1)!.at, timeZone: state.timeZone, openingCityId: state.openingCityId,
+      protagonist: { locationId: state.protagonist.locationId }, journal: [{ scene: { worldClock: values[0].at } }],
+      economy: { balances: { CNY: { cash: 550 } } } });
+    // 首回合照常把已确认的本地时区记录在起点，不采纳对象里的地理信息。
+    const origin = state.protagonist.locationId;
+    expect(saved.locations).toEqual({ ...state.locations, [origin]: { ...state.locations[origin], timeZone: state.timeZone } });
+  });
+
+  it('候选先取 at，再沿用字符串的日期分隔符规范化和 Variables 优先级', async () => {
+    const state = domestic(), draft = opening(guide('2024-07-15T06:05:00+08:00'), state.timeZone, true);
+    const parse = (value: unknown) => parsePartialVariables(commands(clock(value)), state, draft);
+    const result = await parse({ at: sample.at.replace('T', ' ') });
+    expect(result).toEqual(await parse(sample.at));
+    expect(result.commands).toMatchObject([{ type: 'SetWorldClock', worldClock: sample.at }]);
+  });
+
+  it('开局不从说明或正文参考补全无效的显式时钟，仍检查日期、偏移及先后顺序', async () => {
+    const state = domestic(), draft = opening(guide(sample.at), state.timeZone, true);
+    for (const values of [
+      [{ locationId: 'shanghai' }], [{ at: null }], [{ ...sample, at: '2024-02-30T07:20:00+08:00' }],
+      [{ ...sample, at: '2024-07-15T07:20:00+09:00' }], [sample, { at: '2024-07-15T07:19:59+08:00' }],
+    ]) {
+      const text = commands(...values.map(clock)).replace('<说明></说明>', '<说明>07:20</说明>');
+      await expect(parsePartialVariables(text, state, draft)).rejects.toMatchObject({ code: 'time_data' });
+    }
+    expect(state.worldClock).toBe(pendingOpeningClock);
+  });
+
+  it('旧开局保留正文确定的时钟，等值对象只应用一次，冲突仍拒绝', async () => {
+    const state = domestic(), draft = opening(guide(sample.at), state.timeZone);
+    const parse = (value: unknown) => parsePartialVariables(commands(clock(value)), state, draft);
+    const result = await parse(sample);
+    expect(result).toEqual(await parse(sample.at));
+    expect(result.commands).toMatchObject([{ type: 'SetWorldClock', commandId: 'opening-clock:1', worldClock: sample.at }]);
+    await expect(parse({ ...sample, at: '2024-07-15T07:21:00+08:00' })).rejects.toMatchObject({
+      code: 'time_data', details: { domainRule: 'opening_clock_conflict', commandType: 'SetWorldClock' },
+    });
+  });
+});
 
 describe('开局时区由已确认身份提供', () => {
   it('国内八城、自选、港澳台均有时区，旧固定时钟不应用新夏令时', () => {

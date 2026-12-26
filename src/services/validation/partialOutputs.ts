@@ -7,7 +7,7 @@ import { InvalidClockCandidate, normalizeClockCandidate } from './clockCandidate
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { assertWorldEntityDependencies, effectiveEntityCandidate, isolatedEntityReason, projectStoredEntities, rejectedEntityIds } from '../../domain/entityCandidate';
 import { z } from 'zod';
-import { currentSceneZone, locationZone, normalizeClockInput, readClockInput } from '../../domain/travelTime';
+import { currentSceneZone, locationZone, normalizeClockInput, readClockInput, stationaryClockValue } from '../../domain/travelTime';
 import { isRegisteredPhoneContact, RegisterContactInputSchema } from '../../domain/npc/contacts';
 import { PhoneContactSchema } from '../../domain/npc/schema';
 import { IdSchema } from '../../domain/common';
@@ -486,6 +486,8 @@ async function isolateVariableBatch(text: string, state: GameState, draft: TurnD
   for (const unit of clocks) {
     const ast = unit.input.ast;
     if (!ast || ast.operation !== 'set') throw new AiError('variable_text_syntax', undefined, { fieldPath:'worldClock', commandIndex:unit.position.commandIndex });
+    // 开局对象与字符串共用日期规范化，不将附带的地点纳入抵达依赖。
+    if (draft.turnKind === 'opening') ast.value = stationaryClockValue(ast.value);
     normalizeClockCandidate(ast);
     if (!geographicBasis && draft.turnKind === 'regular' && ast.value && typeof ast.value === 'object') {
       try { clockBase = projectStoredEntities(state, draft); }
