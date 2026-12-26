@@ -2,15 +2,22 @@ import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { localFeedbackDatabase } from './fixtures/feedbackDatabase';
 import { parseConfigFileTextToJson } from 'typescript';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../worker';
 import { parsePartialEntities } from '../services/validation/partialOutputs';
 import { runtimeLogEvent } from '../ui/game/runtimeLog';
-import { prepareErrorPayload } from '../services/feedback/report';
+import { AiError, safeAiError } from '../services/ai/errors';
+import { attachFailureDiagnostic, type FailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { stageResponses } from '../services/ai/stageResponses';
+import { incidentFromLog, submitIncidents } from '../services/feedback/incidents';
+import { advanceOutbox } from '../services/feedback/outbox';
+import { FeedbackCorrelation, prepareErrorPayload } from '../services/feedback/report';
+import { postFeedback } from '../services/feedback/transport';
+import { request } from '../services/storage/idb';
 import { worldDraft, worldState } from './fixtures/world';
 import type { FeedbackDatabase } from '../feedback/database';
 import { feedbackOverview, feedbackPerMinute } from '../feedback/database';
-import { feedbackAdminPath, feedbackBytes, feedbackPath } from '../services/feedback/contract';
+import { feedbackAdminPath, feedbackAttachmentLimit, feedbackBytes, feedbackPath } from '../services/feedback/contract';
 import type { FeedbackPayload } from '../services/feedback/contract';
 
 const base = 'https://heijin.game';
@@ -595,4 +602,126 @@ it('总览按日志聚合，带附件、多错、旧档与同名并列字段的�
   sqlite.prepare('UPDATE feedback SET created_at = ?').run(end - 1);
   await worker.scheduled({ scheduledTime: end }, configured(send));
   expect(send.mock.calls[0][0].text).not.toContain('只在详情可见');
+});
+
+describe('开局时间诊断和代表性原文', () => {
+  type Clock = NonNullable<FailureDiagnostic['openingTime']>;
+  const first: Clock = { pending: true, useVariableStage: true, useWorldStage: true, clockSource: 'variables',
+    reason: 'opening_offset', clockCount: 2, savedTimeZone: 'America/Los_Angeles', expectedOffset: '-07:00', receivedOffset: '-08:00' };
+  // A repeated wall time has no unique expected offset. The old value must not survive a field merge.
+  const second: Clock = { pending: true, useVariableStage: true, useWorldStage: false, clockSource: 'story',
+    reason: 'opening_offset', clockCount: 0, savedTimeZone: 'America/New_York', receivedOffset: '-06:00' };
+  const sample = '{"startAt":"2024-11-03T01:20:00-06:00","endAt":"2024-11-03T01:40:00-06:00"}';
+  const sent = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    sent.mockReset().mockImplementation(async (path, init) => {
+      expect(path).toBe(feedbackPath);
+      const headers = new Headers(init?.headers);
+      headers.set('Origin', base);
+      return worker.fetch(new Request(base + path, { ...init, headers }), env());
+    });
+    vi.stubGlobal('fetch', sent);
+  });
+  afterEach(() => {
+    stageResponses.clear();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  function occurrence(n: number, openingTime: Clock, text?: string) {
+    const scope = { saveRef: 'example-save', turnRef: 'example-turn' };
+    const failure = new AiError('time_data', undefined, { domainRule: 'opening_time_unavailable', variableStep: 'simulation' });
+    attachFailureDiagnostic(failure, { openingTime, protocol: 'deepseek' });
+    const link = new FeedbackCorrelation();
+    link.record(runtimeLogEvent(n, 'variables', 'started', undefined, scope), 'save', 'turn');
+    const id = stageResponses.begin({ saveId: 'save', turnId: 'turn', stage: 'variables', protocol: 'deepseek' });
+    stageResponses.update(id, { status: 'failed', text, error: safeAiError(failure) }, [], failure);
+    const entry = runtimeLogEvent(n, 'variables', 'failed', failure, scope);
+    entry.timestamp = new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
+    link.record(entry, 'save', 'turn', failure);
+    return { entry, incident: incidentFromLog(entry)! };
+  }
+
+  async function queue(grant: string) {
+    const store = await request(indexedDB.open('heijin.feedback-outbox', 1));
+    try { return await request(store.transaction('queue').objectStore('queue').get(grant)); }
+    finally { store.close(); }
+  }
+
+  function delivered(index: number) {
+    const body = JSON.parse(String(sent.mock.calls[index][1]?.body));
+    const row = sqlite.prepare('SELECT payload FROM feedback ORDER BY rowid LIMIT 1 OFFSET ?').get(index);
+    expect(JSON.parse(String(row?.payload))).toEqual(body.feedback);
+    return body;
+  }
+
+  it.each([false, true])('离线重开后补入首份原文时同步替换整份诊断，后续不覆盖，截断 %s', async truncated => {
+    const grant = crypto.randomUUID();
+    const a = occurrence(1, first).incident;
+    await advanceOutbox(grant, false, a, true);
+    const [initial] = await queue(grant);
+    expect(initial.submission.feedback.errors[0]).toMatchObject({ attachmentStatus: 'unavailable', diagnostic: { openingTime: first } });
+    expect(initial.submission.feedback.attachments).toBeUndefined();
+    await advanceOutbox(grant, false, undefined, true);
+    const b = occurrence(2, second, sample + (truncated ? '长'.repeat(feedbackAttachmentLimit) : '')).incident;
+    await advanceOutbox(grant, false, b, true);
+    const [adopted] = await queue(grant);
+    await advanceOutbox(grant, false, b, true);
+    const c = occurrence(3, first, '不可替换首份原文').incident;
+    await advanceOutbox(grant, false, c, true);
+    const tasks = await queue(grant);
+    expect(tasks).toHaveLength(1);
+    vi.setSystemTime(initial.due);
+    const { submission } = await advanceOutbox(grant, true, undefined, true);
+    expect(submission).toEqual(tasks[0].submission);
+    expect(submission!.submissionId).toBe(initial.submission.submissionId);
+    await postFeedback(submission!);
+    expect(delivered(0)).toEqual(submission);
+    const { errors, attachments } = tasks[0].submission.feedback;
+    expect(errors).toMatchObject([{ count: 3, firstAt: a.time, time: c.time, attachmentTime: b.time,
+      attachmentStatus: truncated ? 'truncated' : 'attached' }]);
+    expect(attachments).toEqual([{ errorRef: 1, content: truncated ? expect.stringContaining(sample) : sample,
+      ...(truncated && { truncated: true }) }]);
+    expect(adopted.submission.feedback.attachments).toEqual(attachments);
+    expect(adopted.submission.feedback.errors[0].diagnostic).toEqual(b.diagnostic);
+    expect(errors[0].diagnostic).toEqual(b.diagnostic);
+  });
+
+  it.each(['opening_offset', 'opening_missing'] as const)('%s 不与后续结构化倒退原文聚合', async reason => {
+    const grant = crypto.randomUUID();
+    const a = occurrence(1, reason === 'opening_offset' ? first : { ...first, reason, clockSource: 'none',
+      clockCount: 0, receivedOffset: undefined, expectedOffset: undefined }).incident;
+    const text = '{"startAt":"1980-09-15T18:20:00-07:00","endAt":"1980-09-15T18:00:00-07:00"}';
+    const b = occurrence(2, { ...second, reason: 'opening_reversed', savedTimeZone: first.savedTimeZone, receivedOffset: undefined }, text).incident;
+    for (const event of [a, b]) await advanceOutbox(grant, false, event, true);
+    const tasks = await queue(grant);
+    expect(tasks).toHaveLength(2);
+    vi.setSystemTime(tasks[1].due);
+    for (const [i, expected] of [a, b].entries()) {
+      const { submission } = await advanceOutbox(grant, true, undefined, true);
+      await postFeedback(submission!);
+      const sentReport = delivered(i);
+      expect(sentReport).toEqual(tasks[i].submission);
+      expect(sentReport.feedback.errors[0].diagnostic).toEqual(expected.diagnostic);
+      expect(sentReport.feedback.attachments).toEqual(i ? [{ errorRef: 1, content: text }] : undefined);
+    }
+  });
+
+  it('手动与委托按故障编号关联，首次取消不影响下一次委托，原文不可用与取消分开', async () => {
+    const a = occurrence(1, first), b = occurrence(2, second, sample);
+    await submitIncidents([b.incident], { includeContent: false });
+    await submitIncidents([b.incident, a.incident]);
+    const feedback = prepareErrorPayload([a.entry, b.entry], stageResponses.getSnapshot(), { content: true, reasoning: false })('');
+    await postFeedback({ submissionId: crypto.randomUUID(), feedback });
+    const omitted = delivered(0), allowed = delivered(1);
+    expect(omitted.submissionId).not.toBe(allowed.submissionId);
+    expect(omitted.feedback.errors).toMatchObject([{ attachmentStatus: 'omitted', diagnostic: b.incident.diagnostic }]);
+    expect(omitted.feedback.attachments).toBeUndefined();
+    expect(allowed.feedback.errors.map((row: { attachmentStatus: string }) => row.attachmentStatus)).toEqual(['unavailable', 'attached']);
+    for (const report of [allowed.feedback, delivered(2).feedback]) {
+      expect(report.errors).toMatchObject([{ ref: 1, diagnostic: { openingTime: first } }, { ref: 2, diagnostic: { openingTime: second } }]);
+      expect(report.attachments).toEqual([{ errorRef: 2, content: sample }]);
+    }
+  });
 });

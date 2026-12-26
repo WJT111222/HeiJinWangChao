@@ -54,12 +54,13 @@ function collect(tasks: Task[], incident: Incident, now: number, includeContent:
     previous.count = count + 1;
     previous.firstAt = new Date(Math.min(Date.parse(previous.firstAt ?? previous.time), at)).toISOString();
     if (at > Date.parse(previous.time)) previous.time = error.time;
-    // Keep the first usable sample with its actual occurrence time, even for out-of-order events.
+    // Keep the first usable sample with its own time and diagnostic. Offsets and clock sources can vary within a key.
     const aggregate = match.submission.feedback;
     if (aggregate.kind === 'error' && !aggregate.attachments && feedback.attachments) {
       aggregate.attachments = feedback.attachments;
       aggregate.errors[0].attachmentTime = error.attachmentTime;
       aggregate.errors[0].attachmentStatus = error.attachmentStatus;
+      if (error.diagnostic) aggregate.errors[0].diagnostic = error.diagnostic;
     }
     return;
   }
