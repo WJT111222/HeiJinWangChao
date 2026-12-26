@@ -734,6 +734,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       {route === '#create' ? (
         <CreationWizard
           key={creationWizardKey}
+          faultNotice={!assistantVisible && faultNotice}
           form={form}
           onChange={changeForm}
           onResetDraft={resetCreationDraft}
@@ -844,7 +845,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {!assistantVisible && faultNotice}
+      {!assistantVisible && route !== '#create' && faultNotice}
       {panel && assistantVisible && <AssistantHost faultNotice={faultNotice} launch={panel.launch} controller={assistantProfile}
         key={JSON.stringify(assistant)} scope={panel.scope} repository={repository}
         actions={assistantActions}

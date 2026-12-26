@@ -62,3 +62,12 @@
   .fault-notice .assistant-avatar { width: 36px; height: 36px; }
   .fault-notice :is(footer, .fault-body) button { min-height: 44px; font-size: 13px; }
 }
+
+/* The creation step rail and its fixed footer must stay usable after a failed draft write. */
+.creation-page .fault-notice {
+  position: static;
+  flex: none;
+  max-width: calc(100% - 24px);
+  max-height: 30dvh;
+  margin: 0 auto;
+}

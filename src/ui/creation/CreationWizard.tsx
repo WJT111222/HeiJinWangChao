@@ -54,6 +54,7 @@ export function CreationWizard({
   busy,
   onExit,
   topControls,
+  faultNotice,
   timeoutSeconds,
   difficulty: savedDifficulty,
 }: {
@@ -65,6 +66,7 @@ export function CreationWizard({
   busy: boolean;
   onExit: () => void;
   topControls?: ReactNode;
+  faultNotice?: ReactNode;
   timeoutSeconds?: number;
   /** 设置里已保存的剧情难度；从未选过时玩法页默认「标准」。 */
   difficulty?: StoryDifficulty;
@@ -568,6 +570,7 @@ export function CreationWizard({
         <header className="creation-mobile-bar"><button type="button" disabled={busy} onClick={onExit}>‹ 首页</button><span><small>NEW LIFE</small>空白车票</span>{packs}{topControls}</header><MiniCreationTicket form={form} onPreview={()=>setPreview(true)}/>
         {heading}
         {stepNav}
+        {faultNotice}
         {formElement}
       </> : <>
         <div className="creation-dossier-col">
@@ -579,6 +582,7 @@ export function CreationWizard({
             {stepNav}
             {packs}
           </div>
+          {faultNotice}
           {formElement}
         </div>
       </>}

@@ -55,3 +55,4 @@
 - `npx vitest run src/tests/assistant-faults.test.ts src/tests/assistant-feedback.test.ts src/tests/feedback-incidents.test.ts src/tests/anonymous-feedback.test.ts src/tests/feedback-report.test.ts` 覆盖意图与回执、过期恢复、分类、脱敏、离线队列、撤销授权、旧数据、数据库与管理界面。
 - `npx playwright test e2e/assistant-faults.spec.ts e2e/assistant-report-tabs.spec.ts --workers=1 --retries=0 --forbid-only` 用两个浏览器项目验证场外 401、修复前后存档与调用序列、技术预览、手动附件、断网、提交失败、口语委托、助手不可用、开关持久化和两个标签页竞争。反馈路由在浏览器上下文内拦截。
 - 另用 `e2e/anonymous-feedback.spec.ts`、`e2e/assistant-recovery.spec.ts` 和 `e2e/assistant-diagnosis.spec.ts` 核对原手动反馈和会话工具链。管理端测试仅使用本机内存 SQLite 和现有迁移脚本。
+- 创角写入失败时，提醒放在步骤导航与可滚动表单之间，不覆盖导航或底部确认按钮。`e2e/international-journey.spec.ts` 的首次开局草稿失败用例检查三者的边界，再直接修改城市与世界、切换步骤并验证原档及世界书绑定。
