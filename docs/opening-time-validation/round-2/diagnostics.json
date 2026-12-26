@@ -1,0 +1,210 @@
+{
+  "before": [
+    {
+      "caseName": "snapshot",
+      "form": "object",
+      "parsedRule": "opening_timezone",
+      "issue": {
+        "timeRule": "opening_offset",
+        "receivedOffset": "-08:00",
+        "expectedOffset": "-07:00"
+      },
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": false,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "clockCount": 0,
+        "reason": "opening_offset",
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles",
+        "expectedOffset": "+08:00",
+        "receivedOffset": "-08:00"
+      },
+      "message": "【开局时间】开局时间与当地时区不符。该日期当地应使用 UTC+08:00，收到的是 UTC-08:00。正文已保留，请重新生成开局正文，或启用主角与现场补算时间。"
+    },
+    {
+      "caseName": "snapshot",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": false,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "clockCount": 0,
+        "reason": "opening_offset",
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles",
+        "expectedOffset": "-07:00",
+        "receivedOffset": "-08:00"
+      },
+      "message": "【开局时间】开局时间与当地时区不符。该日期当地应使用 UTC-07:00，收到的是 UTC-08:00。正文已保留，请重新生成开局正文，或启用主角与现场补算时间。"
+    },
+    {
+      "caseName": "reversed",
+      "form": "object",
+      "parsedRule": "opening_reversed",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "none",
+        "reason": "opening_missing",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【主角与现场】未能确定开局时间。正文已保留，请重试当前阶段，或重新生成开局正文。"
+    },
+    {
+      "caseName": "reversed",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_reversed",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局结束时间早于开始时间。请重新生成开局正文。"
+    },
+    {
+      "caseName": "year",
+      "form": "object",
+      "parsedRule": "opening_year",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "none",
+        "reason": "opening_missing",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【主角与现场】未能确定开局时间。正文已保留，请重试当前阶段，或重新生成开局正文。"
+    },
+    {
+      "caseName": "year",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_year",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局年份不是合法公历年份。请重新生成开局正文。"
+    }
+  ],
+  "after": [
+    {
+      "caseName": "snapshot",
+      "form": "object",
+      "parsedRule": "opening_timezone",
+      "issue": {
+        "timeRule": "opening_offset",
+        "receivedOffset": "-08:00",
+        "expectedOffset": "-07:00"
+      },
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": false,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "clockCount": 0,
+        "reason": "opening_offset",
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles",
+        "expectedOffset": "-07:00",
+        "receivedOffset": "-08:00"
+      },
+      "message": "【开局时间】开局时间与当地时区不符。该日期当地应使用 UTC-07:00，收到的是 UTC-08:00。正文已保留，请重新生成开局正文，或启用主角与现场补算时间。"
+    },
+    {
+      "caseName": "snapshot",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": false,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "clockCount": 0,
+        "reason": "opening_offset",
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles",
+        "expectedOffset": "-07:00",
+        "receivedOffset": "-08:00"
+      },
+      "message": "【开局时间】开局时间与当地时区不符。该日期当地应使用 UTC-07:00，收到的是 UTC-08:00。正文已保留，请重新生成开局正文，或启用主角与现场补算时间。"
+    },
+    {
+      "caseName": "reversed",
+      "form": "object",
+      "parsedRule": "opening_reversed",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_reversed",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局结束时间早于开始时间。请重新生成开局正文。"
+    },
+    {
+      "caseName": "reversed",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_reversed",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局结束时间早于开始时间。请重新生成开局正文。"
+    },
+    {
+      "caseName": "year",
+      "form": "object",
+      "parsedRule": "opening_year",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_year",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局年份不是合法公历年份。请重新生成开局正文。"
+    },
+    {
+      "caseName": "year",
+      "form": "string",
+      "diagnostic": {
+        "pending": true,
+        "useVariableStage": true,
+        "useWorldStage": false,
+        "clockSource": "story",
+        "reason": "opening_year",
+        "clockCount": 0,
+        "storyTimeAvailable": false,
+        "savedTimeZone": "America/Los_Angeles"
+      },
+      "message": "【开局时间】正文中的时间无法沿用。开局年份不是合法公历年份。请重新生成开局正文。"
+    }
+  ]
+}
