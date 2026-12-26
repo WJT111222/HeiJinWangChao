@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { emptyAssistant } from '../assistant/character';
 import type { Turn } from '../assistant/chatTypes';
-import { readSession, type ReadHost } from '../assistant/session';
+import { readSession } from '../assistant/session';
 import { runTask } from '../assistant/task';
 import type { AssistantModel } from '../assistant/taskTypes';
 import { readAssistantProfile, writeAssistantProfile } from '../assistant/threads';
@@ -35,11 +35,16 @@ async function setup(text = question) {
   const { saveId, createdAt } = state;
   const { instance } = await repository.loadGame(saveId);
   const actions = { saveSettings: vi.fn(), onVariablesSaved: vi.fn() };
-  const host: ReadHost = {
+  const host = {
     actions, repository, scope: { saveId, createdAt, instance }, settings: defaultSettings,
     isCurrent: async () => true,
     incidents: [{ time: new Date().toISOString(), stage: 'story', code: 'timeout', classification: 'channel' }],
-  };
+    // Newer hosts require a mounted reminder. Advance each published tick
+    // while leaving the countdown, final scope check and submission intact.
+    presentFeedback(pending?: { tick(): void }) {
+      if (pending) queueMicrotask(() => pending.tick());
+    },
+  } as const;
   const controller = new AbortController();
   const task = (native = false) => ({
     ...readSession(host, [], text, []), question: text, native, previous: [], inGame: true,
