@@ -1,0 +1,260 @@
+文件,入口,直接引用及首处行号,固定提交
+e2e/ai-route-persistence.spec.ts,浏览器,请求 L132、世界书 L135,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/ai-route-persistence.spec.ts#L1
+e2e/ai-settings.spec.ts,浏览器,组装 L17,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/ai-settings.spec.ts#L1
+e2e/archive-final.spec.ts,浏览器,管理 L76,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/archive-final.spec.ts#L1
+e2e/catalog-wire-ui.spec.ts,浏览器,请求 L36、世界书 L35、管理 L63、目录 L76,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/catalog-wire-ui.spec.ts#L1
+e2e/creation-completion.spec.ts,浏览器,管理 L94,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/creation-completion.spec.ts#L1
+e2e/custom-talent-requests.spec.ts,浏览器,世界书 L4、预设 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/custom-talent-requests.spec.ts#L1
+e2e/deepseek-script-tools.spec.ts,浏览器,协议 L68,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/deepseek-script-tools.spec.ts#L1
+e2e/dynasty-theater.spec.ts,浏览器,预设 L708、管理 L398,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/dynasty-theater.spec.ts#L1
+e2e/format-tail-wire.spec.ts,浏览器,请求 L26、世界书 L25、管理 L53,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/format-tail-wire.spec.ts#L1
+e2e/global-worldbook-literary.spec.ts,浏览器,组装 L28、请求 L27、世界书 L22、预设 L20,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/global-worldbook-literary.spec.ts#L1
+e2e/global-worldbooks.spec.ts,浏览器,管理 L229,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/global-worldbooks.spec.ts#L1
+e2e/huluhulu-settings.spec.ts,浏览器,预设 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/huluhulu-settings.spec.ts#L1
+e2e/initial-companions-delivery.spec.ts,浏览器,请求 L38、预设 L29,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/initial-companions-delivery.spec.ts#L1
+e2e/international-journey.spec.ts,浏览器,世界书 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/international-journey.spec.ts#L1
+e2e/main-worldbooks.spec.ts,浏览器,世界书 L78,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/main-worldbooks.spec.ts#L1
+e2e/memory-maintenance.spec.ts,浏览器,管理 L132,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/memory-maintenance.spec.ts#L1
+e2e/meowssiah.spec.ts,浏览器,协议 L221、预设 L18,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/meowssiah.spec.ts#L1
+e2e/meowssiah219-request.spec.ts,浏览器,协议 L32,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/meowssiah219-request.spec.ts#L1
+e2e/mobile-archives.spec.ts,浏览器,组装 L155、管理 L29,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/mobile-archives.spec.ts#L1
+e2e/mobile-main-batch1.spec.ts,浏览器,管理 L159,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/mobile-main-batch1.spec.ts#L1
+e2e/mobile-reading.spec.ts,浏览器,预设 L240,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/mobile-reading.spec.ts#L1
+e2e/native-story-pacing.spec.ts,浏览器,请求 L85、预设 L51,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/native-story-pacing.spec.ts#L1
+e2e/npc-memory.spec.ts,浏览器,管理 L113,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/npc-memory.spec.ts#L1
+e2e/npc-unified-memory.spec.ts,浏览器,组装 L56,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/npc-unified-memory.spec.ts#L1
+e2e/peinture-settings.spec.ts,浏览器,预设 L9、管理 L1016,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/peinture-settings.spec.ts#L1
+e2e/phone-moments-stage.spec.ts,浏览器,请求 L26,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/phone-moments-stage.spec.ts#L1
+e2e/player-instructions.spec.ts,浏览器,协议 L97,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/player-instructions.spec.ts#L1
+e2e/prompt-inspector.spec.ts,浏览器,组装 L154、请求 L346、协议 L388、管理 L66,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/prompt-inspector.spec.ts#L1
+e2e/prompt-manager-v2.spec.ts,浏览器,管理 L14,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/prompt-manager-v2.spec.ts#L1
+e2e/pure-love-diary.spec.ts,浏览器,协议 L90,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/pure-love-diary.spec.ts#L1
+e2e/pure-love-generation.spec.ts,浏览器,协议 L78,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/pure-love-generation.spec.ts#L1
+e2e/registered-preset.spec.ts,浏览器,预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/registered-preset.spec.ts#L1
+e2e/settings-readability.spec.ts,浏览器,管理 L122,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/settings-readability.spec.ts#L1
+e2e/spreset-isolation.spec.ts,浏览器,预设 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/spreset-isolation.spec.ts#L1
+e2e/spreset-prototype.spec.ts,浏览器,预设 L187,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/spreset-prototype.spec.ts#L1
+e2e/story-continuation-consent.spec.ts,浏览器,预设 L113,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-continuation-consent.spec.ts#L1
+e2e/story-continuation-transport.spec.ts,浏览器,预设 L20,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-continuation-transport.spec.ts#L1
+e2e/story-continuation.spec.ts,浏览器,预设 L29,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-continuation.spec.ts#L1
+e2e/story-legacy-writing.spec.ts,浏览器,预设 L68,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-legacy-writing.spec.ts#L1
+e2e/story-literary-ownership.spec.ts,浏览器,预设 L31,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-literary-ownership.spec.ts#L1
+e2e/story-runtime.spec.ts,浏览器,管理 L251,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-runtime.spec.ts#L1
+e2e/story-stream-reading.spec.ts,浏览器,预设 L53,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-stream-reading.spec.ts#L1
+e2e/story-stream-recovery.spec.ts,浏览器,预设 L123,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/story-stream-recovery.spec.ts#L1
+e2e/system-flow-literature.spec.ts,浏览器,请求 L18、预设 L12,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/system-flow-literature.spec.ts#L1
+e2e/tavern-assistant.spec.ts,浏览器,组装 L247、请求 L99、预设 L54,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/tavern-assistant.spec.ts#L1
+e2e/tavern-backend.spec.ts,浏览器,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/tavern-backend.spec.ts#L1
+e2e/tavern-script-errors.spec.ts,浏览器,预设 L40,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/tavern-script-errors.spec.ts#L1
+e2e/theater-host.spec.ts,浏览器,预设 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/theater-host.spec.ts#L1
+e2e/theater-literary.spec.ts,浏览器,预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/theater-literary.spec.ts#L1
+e2e/turn-coordinator.spec.ts,浏览器,协议 L173,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/turn-coordinator.spec.ts#L1
+e2e/variable-runtime.spec.ts,浏览器,管理 L163,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/variable-runtime.spec.ts#L1
+e2e/vertex-ai.spec.ts,浏览器,协议 L136,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/vertex-ai.spec.ts#L1
+e2e/world-npc-creation.spec.ts,浏览器,目录 L32,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/world-npc-creation.spec.ts#L1
+e2e/world-runtime.spec.ts,浏览器,管理 L191,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/world-runtime.spec.ts#L1
+e2e/worldbook-multi.spec.ts,浏览器,世界书 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/worldbook-multi.spec.ts#L1
+e2e/worldbook-version.spec.ts,浏览器,世界书 L190,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/worldbook-version.spec.ts#L1
+e2e/worldview-source.spec.ts,浏览器,世界书 L402、预设 L421,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/e2e/worldview-source.spec.ts#L1
+src/assistant/worldbook/worldbookTools.test.ts,源码测试,组装 L6、世界书 L3、管理 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/assistant/worldbook/worldbookTools.test.ts#L1
+src/tests/adventure-mode.test.ts,源码测试,组装 L14、协议 L104,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/adventure-mode.test.ts#L1
+src/tests/adventure-text.test.ts,源码测试,组装 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/adventure-text.test.ts#L1
+src/tests/anti-template-prose.test.ts,源码测试,组装 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/anti-template-prose.test.ts#L1
+src/tests/assistant-action-order.test.ts,源码测试,预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-action-order.test.ts#L1
+src/tests/assistant-api.test.ts,源码测试,协议 L103,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-api.test.ts#L1
+src/tests/assistant-definitions.test.ts,源码测试,组装 L7、预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-definitions.test.ts#L1
+src/tests/assistant-diagnostics.test.ts,源码测试,协议 L52,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-diagnostics.test.ts#L1
+src/tests/assistant-fusheng-scenarios.test.ts,源码测试,管理 L61,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-fusheng-scenarios.test.ts#L1
+src/tests/assistant-resources.test.ts,源码测试,组装 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-resources.test.ts#L1
+src/tests/assistant-session.test.ts,源码测试,世界书 L10、预设 L11、管理 L13,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-session.test.ts#L1
+src/tests/assistant-settings-tools.test.ts,源码测试,组装 L9、预设 L7、管理 L12,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-settings-tools.test.ts#L1
+src/tests/assistant-task-knowledge.test.ts,源码测试,组装 L32、管理 L34,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-task-knowledge.test.ts#L1
+src/tests/assistant-transport.test.ts,源码测试,协议 L123,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-transport.test.ts#L1
+src/tests/assistant-workflow-basis.test.ts,源码测试,预设 L4、管理 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-workflow-basis.test.ts#L1
+src/tests/assistant-writing-actions.test.ts,源码测试,组装 L9、预设 L6、管理 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-writing-actions.test.ts#L1
+src/tests/assistant-writing-scope.test.ts,源码测试,预设 L5、管理 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-writing-scope.test.ts#L1
+src/tests/assistant-writing-values.test.ts,源码测试,预设 L3、管理 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/assistant-writing-values.test.ts#L1
+src/tests/automatic-turn.test.ts,源码测试,协议 L112,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/automatic-turn.test.ts#L1
+src/tests/birthday-presentation.test.ts,源码测试,组装 L2、协议 L103,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/birthday-presentation.test.ts#L1
+src/tests/candidate-envelope-runtime.test.ts,源码测试,请求 L9、世界书 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/candidate-envelope-runtime.test.ts#L1
+src/tests/candidate-streaming.test.ts,源码测试,协议 L118,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/candidate-streaming.test.ts#L1
+src/tests/catalog-compaction.test.ts,源码测试,组装 L6、目录 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/catalog-compaction.test.ts#L1
+src/tests/catalog-wire-acceptance.test.ts,源码测试,组装 L8、请求 L3、协议 L47、目录 L52,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/catalog-wire-acceptance.test.ts#L1
+src/tests/character-creation-v2.test.tsx,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/character-creation-v2.test.tsx#L1
+src/tests/ci-architecture.test.ts,源码测试,世界书 L176、预设 L460,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/ci-architecture.test.ts#L1
+src/tests/city-expansion.test.ts,源码测试,组装 L23,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/city-expansion.test.ts#L1
+src/tests/context-budget.test.ts,源码测试,组装 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/context-budget.test.ts#L1
+src/tests/context-v2-runtime.test.ts,源码测试,组装 L17、协议 L61、世界书 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/context-v2-runtime.test.ts#L1
+src/tests/context-v2.test.ts,源码测试,组装 L2、协议 L24,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/context-v2.test.ts#L1
+src/tests/context-volume.test.ts,源码测试,组装 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/context-volume.test.ts#L1
+src/tests/corridor-preset.test.ts,源码测试,组装 L3、预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/corridor-preset.test.ts#L1
+src/tests/cors-relay.test.ts,源码测试,预设 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/cors-relay.test.ts#L1
+src/tests/creation-completion.test.ts,源码测试,组装 L8、协议 L66、管理 L244,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/creation-completion.test.ts#L1
+src/tests/creation-output-budget.test.ts,源码测试,协议 L55,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/creation-output-budget.test.ts#L1
+src/tests/custom-talent-completion.test.ts,源码测试,组装 L10、协议 L165、世界书 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/custom-talent-completion.test.ts#L1
+src/tests/custom-talent-context.test.ts,源码测试,组装 L16、请求 L77、协议 L57、世界书 L10、预设 L12,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/custom-talent-context.test.ts#L1
+src/tests/decision-event-entry.test.ts,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/decision-event-entry.test.ts#L1
+src/tests/deepseek-native.test.ts,源码测试,请求 L49、协议 L60,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/deepseek-native.test.ts#L1
+src/tests/deepseek-script-tools.test.ts,源码测试,组装 L7、世界书 L2、预设 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/deepseek-script-tools.test.ts#L1
+src/tests/diagnostic-publication.test.ts,源码测试,请求 L16,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/diagnostic-publication.test.ts#L1
+src/tests/diary-author.test.ts,源码测试,协议 L35,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/diary-author.test.ts#L1
+src/tests/diary-route.test.ts,源码测试,协议 L50,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/diary-route.test.ts#L1
+src/tests/event-lifecycle-runtime.test.ts,源码测试,组装 L5、协议 L242、目录 L12,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/event-lifecycle-runtime.test.ts#L1
+src/tests/event-stages-v2.test.ts,源码测试,组装 L17,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/event-stages-v2.test.ts#L1
+src/tests/faction-prompt-baseline.test.ts,源码测试,组装 L4、管理 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/faction-prompt-baseline.test.ts#L1
+src/tests/faction-prompt-sync.test.ts,源码测试,目录 L127,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/faction-prompt-sync.test.ts#L1
+src/tests/failure-diagnostic.test.ts,源码测试,请求 L14、协议 L77、预设 L20,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/failure-diagnostic.test.ts#L1
+src/tests/feedback-report.test.ts,源码测试,协议 L33,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/feedback-report.test.ts#L1
+src/tests/format-tail-wire.test.ts,源码测试,组装 L3、请求 L7、协议 L82,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/format-tail-wire.test.ts#L1
+src/tests/format-tail.test.ts,源码测试,组装 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/format-tail.test.ts#L1
+src/tests/global-opening-time.test.ts,源码测试,协议 L312,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/global-opening-time.test.ts#L1
+src/tests/global-time-wire.test.ts,源码测试,组装 L7、协议 L49,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/global-time-wire.test.ts#L1
+src/tests/global-worldbook-wire.test.ts,源码测试,组装 L11、请求 L21、协议 L41、世界书 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/global-worldbook-wire.test.ts#L1
+src/tests/harem-workflow.test.ts,源码测试,组装 L9、目录 L1,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/harem-workflow.test.ts#L1
+src/tests/harem-world-background.test.ts,源码测试,组装 L7、目录 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/harem-world-background.test.ts#L1
+src/tests/history-capacity.test.ts,源码测试,组装 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/history-capacity.test.ts#L1
+src/tests/history-runtime.test.ts,源码测试,组装 L11、协议 L27、目录 L27,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/history-runtime.test.ts#L1
+src/tests/huluhulu.test.ts,源码测试,协议 L87、预设 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/huluhulu.test.ts#L1
+src/tests/initial-companions.test.ts,源码测试,请求 L13、预设 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/initial-companions.test.ts#L1
+src/tests/international-creation-completion.test.ts,源码测试,协议 L28,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/international-creation-completion.test.ts#L1
+src/tests/inventory-v2.test.tsx,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/inventory-v2.test.tsx#L1
+src/tests/issue-194-entry-handoff.test.ts,源码测试,组装 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/issue-194-entry-handoff.test.ts#L1
+src/tests/literary-delivery-compat.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/literary-delivery-compat.test.ts#L1
+src/tests/literary-entries.test.ts,源码测试,组装 L4、预设 L1,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/literary-entries.test.ts#L1
+src/tests/literary-macro-witness.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/literary-macro-witness.test.ts#L1
+src/tests/live-text-turn.test.ts,源码测试,组装 L29、请求 L8、协议 L73、目录 L604,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/live-text-turn.test.ts#L1
+src/tests/live-text-variables.test.ts,源码测试,请求 L7、目录 L36,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/live-text-variables.test.ts#L1
+src/tests/long-companion-recall.test.ts,源码测试,组装 L2、协议 L16,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/long-companion-recall.test.ts#L1
+src/tests/main-worldbook-storage.test.ts,源码测试,世界书 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/main-worldbook-storage.test.ts#L1
+src/tests/main-worldbook-wire.test.ts,源码测试,组装 L10、请求 L13、世界书 L6、预设 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/main-worldbook-wire.test.ts#L1
+src/tests/memory-compression.test.ts,源码测试,组装 L17、协议 L22,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/memory-compression.test.ts#L1
+src/tests/memory.test.ts,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/memory.test.ts#L1
+src/tests/meowssiah.test.ts,源码测试,组装 L10、预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/meowssiah.test.ts#L1
+src/tests/meowssiah219.test.ts,源码测试,组装 L15、预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/meowssiah219.test.ts#L1
+src/tests/model-list-compat.test.ts,源码测试,请求 L118,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/model-list-compat.test.ts#L1
+src/tests/moment-actions.test.ts,源码测试,组装 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/moment-actions.test.ts#L1
+src/tests/multi-currency-settlement.test.ts,源码测试,组装 L15,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/multi-currency-settlement.test.ts#L1
+src/tests/narrative-length.test.ts,源码测试,组装 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/narrative-length.test.ts#L1
+src/tests/npc-context-tiers.test.ts,源码测试,组装 L4、协议 L31,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-context-tiers.test.ts#L1
+src/tests/npc-context-volume.test.ts,源码测试,组装 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-context-volume.test.ts#L1
+src/tests/npc-final-runtime.test.ts,源码测试,组装 L20、协议 L74、世界书 L6、目录 L203,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-final-runtime.test.ts#L1
+src/tests/npc-final-volume.test.ts,源码测试,组装 L12,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-final-volume.test.ts#L1
+src/tests/npc-importance.test.ts,源码测试,组装 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-importance.test.ts#L1
+src/tests/npc-memory-quality.test.ts,源码测试,组装 L5、协议 L58、目录 L50,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-memory-quality.test.ts#L1
+src/tests/npc-memory.test.ts,源码测试,组装 L17、协议 L32,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-memory.test.ts#L1
+src/tests/npc-unified-memory.test.ts,源码测试,组装 L9、目录 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-unified-memory.test.ts#L1
+src/tests/npc-v2-foundation.test.ts,源码测试,组装 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/npc-v2-foundation.test.ts#L1
+src/tests/opening-life-workflow.test.ts,源码测试,组装 L13,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/opening-life-workflow.test.ts#L1
+src/tests/opening-npc-eligibility.test.ts,源码测试,组装 L19,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/opening-npc-eligibility.test.ts#L1
+src/tests/opening-time.test.ts,源码测试,组装 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/opening-time.test.ts#L1
+src/tests/oracle-note-history.test.ts,源码测试,预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/oracle-note-history.test.ts#L1
+src/tests/organization-asset-registration.test.ts,源码测试,组装 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/organization-asset-registration.test.ts#L1
+src/tests/organization-domains.test.ts,源码测试,基线 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/organization-domains.test.ts#L1
+src/tests/organization-runtime.test.ts,源码测试,组装 L12、协议 L45,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/organization-runtime.test.ts#L1
+src/tests/partial-settlement.test.ts,源码测试,组装 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/partial-settlement.test.ts#L1
+src/tests/peinture-settings.test.ts,源码测试,组装 L164、预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/peinture-settings.test.ts#L1
+src/tests/peinture1124.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/peinture1124.test.ts#L1
+src/tests/phone-chat-management.test.ts,源码测试,组装 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-chat-management.test.ts#L1
+src/tests/phone-contact-registration.test.ts,源码测试,请求 L129,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-contact-registration.test.ts#L1
+src/tests/phone-groups-book.test.ts,源码测试,组装 L16、协议 L303、目录 L303,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-groups-book.test.ts#L1
+src/tests/phone-moments.test.ts,源码测试,组装 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-moments.test.ts#L1
+src/tests/phone-private-chat.test.ts,源码测试,组装 L396、预设 L397,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-private-chat.test.ts#L1
+src/tests/phone-readonly.test.ts,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-readonly.test.ts#L1
+src/tests/phone-story-inbox.test.ts,源码测试,组装 L297、预设 L297、目录 L16,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/phone-story-inbox.test.ts#L1
+src/tests/player-instructions.test.ts,源码测试,组装 L2、请求 L20、预设 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/player-instructions.test.ts#L1
+src/tests/player-variables.test.ts,源码测试,组装 L8、协议 L134,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/player-variables.test.ts#L1
+src/tests/preset-series.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/preset-series.test.ts#L1
+src/tests/preset-story.test.ts,源码测试,组装 L12、请求 L19、协议 L565、预设 L3、基线 L1,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/preset-story.test.ts#L1
+src/tests/prompt-cache-measurement.test.ts,源码测试,基线 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-cache-measurement.test.ts#L1
+src/tests/prompt-cache-ordering.test.ts,源码测试,组装 L2、请求 L74、协议 L131、目录 L119,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-cache-ordering.test.ts#L1
+src/tests/prompt-inspector.test.ts,源码测试,组装 L5、请求 L30、协议 L99、世界书 L1,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-inspector.test.ts#L1
+src/tests/prompt-overrides.test.ts,源码测试,组装 L10、请求 L17、世界书 L19、预设 L21、管理 L13,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-overrides.test.ts#L1
+src/tests/prompt-request-baseline.test.ts,源码测试,请求 L3、基线 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-request-baseline.test.ts#L1
+src/tests/prompt-runtime.test.ts,源码测试,组装 L6、请求 L15、目录 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompt-runtime.test.ts#L1
+src/tests/prompts.test.ts,源码测试,组装 L9、世界书 L1、目录 L341,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/prompts.test.ts#L1
+src/tests/protagonist-faction.test.ts,源码测试,组装 L17、目录 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/protagonist-faction.test.ts#L1
+src/tests/protocol-reliability.test.ts,源码测试,组装 L3、目录 L69,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/protocol-reliability.test.ts#L1
+src/tests/pure-love-context.test.ts,源码测试,组装 L11、请求 L49、管理 L12、目录 L58,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-context.test.ts#L1
+src/tests/pure-love-generation.test.ts,源码测试,协议 L79,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-generation.test.ts#L1
+src/tests/pure-love-long-archive.test.ts,源码测试,请求 L34,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-long-archive.test.ts#L1
+src/tests/pure-love-player-records.test.ts,源码测试,请求 L76,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-player-records.test.ts#L1
+src/tests/pure-love-projection.test.ts,源码测试,请求 L51,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-projection.test.ts#L1
+src/tests/pure-love-request-baseline.test.ts,源码测试,请求 L50,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-request-baseline.test.ts#L1
+src/tests/pure-love-text.test.ts,源码测试,目录 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/pure-love-text.test.ts#L1
+src/tests/recall-v2-runtime.test.ts,源码测试,组装 L15、协议 L57,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/recall-v2-runtime.test.ts#L1
+src/tests/recall-v2.test.ts,源码测试,组装 L4、协议 L19,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/recall-v2.test.ts#L1
+src/tests/recall-volume.test.ts,源码测试,组装 L2、协议 L13,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/recall-volume.test.ts#L1
+src/tests/response-diagnostic-allowlist.test.ts,源码测试,预设 L15,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/response-diagnostic-allowlist.test.ts#L1
+src/tests/response-observation.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/response-observation.test.ts#L1
+src/tests/response-preview-performance.test.ts,源码测试,请求 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/response-preview-performance.test.ts#L1
+src/tests/spreset-prototype.test.ts,源码测试,预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/spreset-prototype.test.ts#L1
+src/tests/spreset-terminal.test.ts,源码测试,预设 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/spreset-terminal.test.ts#L1
+src/tests/stage-commands.test.ts,源码测试,目录 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/stage-commands.test.ts#L1
+src/tests/stage-response-observation.test.tsx,源码测试,请求 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/stage-response-observation.test.tsx#L1
+src/tests/storage-history.test.ts,源码测试,世界书 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/storage-history.test.ts#L1
+src/tests/story-continuation-coordinator.test.ts,源码测试,请求 L120,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-continuation-coordinator.test.ts#L1
+src/tests/story-diagnostics-runtime.test.ts,源码测试,请求 L15,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-diagnostics-runtime.test.ts#L1
+src/tests/story-difficulty.test.tsx,源码测试,组装 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-difficulty.test.tsx#L1
+src/tests/story-event-arbitration.test.ts,源码测试,组装 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-event-arbitration.test.ts#L1
+src/tests/story-pacing.test.ts,源码测试,组装 L3、协议 L29,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-pacing.test.ts#L1
+src/tests/story-stage.test.ts,源码测试,协议 L106、预设 L17,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-stage.test.ts#L1
+src/tests/story-styles-isolation.test.ts,源码测试,组装 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-styles-isolation.test.ts#L1
+src/tests/story-styles.test.ts,源码测试,组装 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-styles.test.ts#L1
+src/tests/story-writing-repair.test.ts,源码测试,预设 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/story-writing-repair.test.ts#L1
+src/tests/streaming-reliability.test.ts,源码测试,预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/streaming-reliability.test.ts#L1
+src/tests/summary.test.ts,源码测试,组装 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/summary.test.ts#L1
+src/tests/system-doll-phone.test.ts,源码测试,组装 L10、管理 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/system-doll-phone.test.ts#L1
+src/tests/system-flow-prompts.test.ts,源码测试,组装 L14、请求 L7、世界书 L9、预设 L11、管理 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/system-flow-prompts.test.ts#L1
+src/tests/system-flow-template-prompts.test.ts,源码测试,组装 L6、管理 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/system-flow-template-prompts.test.ts#L1
+src/tests/talent-context.test.ts,源码测试,组装 L4、协议 L37、基线 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/talent-context.test.ts#L1
+src/tests/talent-wire.test.ts,源码测试,组装 L2、请求 L4、协议 L15,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/talent-wire.test.ts#L1
+src/tests/talent-workflow.test.ts,源码测试,协议 L20,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/talent-workflow.test.ts#L1
+src/tests/tavern-anthropic-blocks.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/tavern-anthropic-blocks.test.ts#L1
+src/tests/tavern-backend.test.ts,源码测试,预设 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/tavern-backend.test.ts#L1
+src/tests/tavern-provider-integrity.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/tavern-provider-integrity.test.ts#L1
+src/tests/tavern-tool-order.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/tavern-tool-order.test.ts#L1
+src/tests/text-prompt-readiness.test.ts,源码测试,组装 L6、目录 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/text-prompt-readiness.test.ts#L1
+src/tests/theater-worldbook-v2.test.ts,源码测试,组装 L8、世界书 L4、管理 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/theater-worldbook-v2.test.ts#L1
+src/tests/theater.test.ts,源码测试,预设 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/theater.test.ts#L1
+src/tests/thinking-refinements.test.ts,源码测试,请求 L41、协议 L27,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/thinking-refinements.test.ts#L1
+src/tests/thinking.test.ts,源码测试,组装 L5、请求 L101、协议 L67,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/thinking.test.ts#L1
+src/tests/time-preflight.test.ts,源码测试,组装 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/time-preflight.test.ts#L1
+src/tests/turn-coordinator.test.ts,源码测试,协议 L100,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/turn-coordinator.test.ts#L1
+src/tests/turn-time-policy.test.ts,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/turn-time-policy.test.ts#L1
+src/tests/v10-prompt-load.test.ts,源码测试,组装 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/v10-prompt-load.test.ts#L1
+src/tests/variable-commands.test.ts,源码测试,组装 L11、目录 L8,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/variable-commands.test.ts#L1
+src/tests/variable-source-runtime.test.ts,源码测试,请求 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/variable-source-runtime.test.ts#L1
+src/tests/variable-stage-dependencies.test.ts,源码测试,组装 L7、目录 L228,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/variable-stage-dependencies.test.ts#L1
+src/tests/variable-stage.test.ts,源码测试,协议 L125,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/variable-stage.test.ts#L1
+src/tests/variables-contract-stability.test.ts,源码测试,组装 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/variables-contract-stability.test.ts#L1
+src/tests/vertex-ai.test.ts,源码测试,请求 L111,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/vertex-ai.test.ts#L1
+src/tests/vertex-presets.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/vertex-presets.test.ts#L1
+src/tests/wave1203.test.ts,源码测试,预设 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/wave1203.test.ts#L1
+src/tests/world-command-stability.test.ts,源码测试,组装 L15、协议 L112、目录 L112,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-command-stability.test.ts#L1
+src/tests/world-narrative-conditions.test.ts,源码测试,组装 L11,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-narrative-conditions.test.ts#L1
+src/tests/world-npc-creation-contract.test.ts,源码测试,组装 L6、协议 L89、目录 L16,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-npc-creation-contract.test.ts#L1
+src/tests/world-scene-contract.test.ts,源码测试,目录 L91,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-scene-contract.test.ts#L1
+src/tests/world-stability-193.test.ts,源码测试,请求 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-stability-193.test.ts#L1
+src/tests/world-stage.test.ts,源码测试,协议 L80,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-stage.test.ts#L1
+src/tests/world-structural-reliability.test.ts,源码测试,组装 L10,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-structural-reliability.test.ts#L1
+src/tests/world-validation.test.ts,源码测试,组装 L12、目录 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/world-validation.test.ts#L1
+src/tests/worldbook-creation.test.ts,源码测试,世界书 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-creation.test.ts#L1
+src/tests/worldbook-edition-turn.test.ts,源码测试,组装 L8、世界书 L6、管理 L9,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-edition-turn.test.ts#L1
+src/tests/worldbook-import.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-import.test.ts#L1
+src/tests/worldbook-key-text.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-key-text.test.ts#L1
+src/tests/worldbook-library-import.test.ts,源码测试,世界书 L4,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-library-import.test.ts#L1
+src/tests/worldbook-library.test.ts,源码测试,世界书 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-library.test.ts#L1
+src/tests/worldbook-multi-library.test.ts,源码测试,请求 L13、世界书 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-multi-library.test.ts#L1
+src/tests/worldbook-roundtrip.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-roundtrip.test.ts#L1
+src/tests/worldbook-safe-regex.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-safe-regex.test.ts#L1
+src/tests/worldbook-safety.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-safety.test.ts#L1
+src/tests/worldbook-scan-work.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-scan-work.test.ts#L1
+src/tests/worldbook-shelf.test.ts,源码测试,世界书 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-shelf.test.ts#L1
+src/tests/worldbook-story-runtime.test.ts,源码测试,组装 L6、请求 L14、协议 L45、世界书 L4、预设 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-story-runtime.test.ts#L1
+src/tests/worldbook-timed.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-timed.test.ts#L1
+src/tests/worldbook-trigger-host.test.ts,源码测试,世界书 L3,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-trigger-host.test.ts#L1
+src/tests/worldbook-trigger.test.ts,源码测试,世界书 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-trigger.test.ts#L1
+src/tests/worldbook-upgrade.test.ts,源码测试,组装 L17、请求 L21、世界书 L6,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-upgrade.test.ts#L1
+src/tests/worldbook-wire-capacity.test.ts,源码测试,世界书 L3、预设 L7,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldbook-wire-capacity.test.ts#L1
+src/tests/worldview-source.test.ts,源码测试,世界书 L5,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/worldview-source.test.ts#L1
+src/tests/wrapper-diagnostic.test.ts,源码测试,预设 L2,https://github.com/WJT111222/HeiJinWangChao/blob/bf6616b485c2dc80fec48b6ead4672a9063bf7c3/src/tests/wrapper-diagnostic.test.ts#L1
