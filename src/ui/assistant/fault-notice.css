@@ -71,3 +71,7 @@
   max-height: 30dvh;
   margin: 0 auto;
 }
+/* Desktop settings and document panels are nonmodal. Leave their close and edit controls unobstructed. */
+.app-shell:has(dialog.archive[open], section.archive[role="dialog"]) > .fault-notice {
+  visibility: hidden;
+}

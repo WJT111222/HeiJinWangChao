@@ -144,6 +144,8 @@ for (const theme of ['day', 'night'] as const) {
     const { model, initial, mobile, failure } = await prepare(page, theme, 'model');
     await expect(failure).toContainText('【场外与网络】尚未选择模型');
     await expect(failure).toContainText('设置 → 模型分配 → 场外与网络');
+    const reminder = page.getByRole('complementary', { name: '助手故障提醒' });
+    if (!mobile) await expect(reminder).toBeVisible();
     const before = await draft(page);
     expect(before.userInput).toBe(action);
     const original = await state(page);
@@ -155,6 +157,7 @@ for (const theme of ['day', 'night'] as const) {
     const dialog = settings(page);
     const row = dialog.locator('[data-model-route="world"]');
     await expect(row).toBeInViewport();
+    if (!mobile) await expect(reminder).toBeHidden();
     await row.getByRole('button', { name: /手动填写场外与网络模型/ }).click();
     const input = row.getByLabel('场外与网络模型 ID', { exact: true });
     await input.fill('world');
