@@ -243,18 +243,15 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
     }
   } catch (error) {
     if (signal.aborted) return { ...turn, status: 'stopped' };
-    if (error instanceof ToolProtocolError) {
-      // The original error can carry a link to private tool arguments.
-      // Only protocol metadata may reach the fault and feedback handlers.
-      task.onFailure?.({ code: error.code, correctable: error.correctable });
-      update({ status: 'failed', answer: '', error: error.message });
-      return turn;
-    }
     if (error instanceof StaleRead) {
       update({ status: 'stopped', answer: '', error: '存档实例或时间线数据已变化，请在最新存档中重新提问。' });
       return turn;
     }
     task.onFailure?.(error);
+    if (error instanceof ToolProtocolError) {
+      update({ status: 'failed', answer: '', error: error.message });
+      return turn;
+    }
     const failure = safeAiError(error);
     const hint = native && ['unsupported', 'rejected', 'invalid_output'].includes(failure.code)
       ? ' 可改用兼容文本后重新生成。' : '';
