@@ -238,10 +238,14 @@ for (const theme of ['day', 'night'] as const) {
     const input = dialog.getByLabel('场外与网络模型 ID', { exact: true });
     await expect(input).toBeInViewport();
     await expect(input).toHaveValue(' world ');
-    const hint = dialog.locator('[data-model-route="world"] .ai-repair');
-    await expect(hint).toBeInViewport({ ratio: 1 });
-    expect((await hint.boundingBox())!.y + (await hint.boundingBox())!.height)
-      .toBeLessThanOrEqual((await dialog.locator('.ai-save-bar').boundingBox())!.y);
+    const repair = '[data-model-route="world"] .ai-repair';
+    await expect(dialog.locator(repair)).toBeInViewport({ ratio: 1 });
+    // The mobile sheet can still be sliding in. Compare both edges in the same frame.
+    const { hintBottom, saveTop } = await dialog.evaluate((node, selector) => ({
+      hintBottom: node.querySelector(selector)!.getBoundingClientRect().bottom,
+      saveTop: node.querySelector('.ai-save-bar')!.getBoundingClientRect().top,
+    }), repair);
+    expect(hintBottom).toBeLessThanOrEqual(saveTop);
     await shot(page, info, theme, 'review-edit');
     await input.fill('world');
     await saveAi(dialog);
