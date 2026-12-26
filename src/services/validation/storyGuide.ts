@@ -27,6 +27,8 @@ function parseJson(text: string): unknown {
 /** Frame each array item and its object keys so a malformed item cannot absorb its neighbors. */
 class GuideReader {
   offset = 0;
+  // Only the current top-level item can identify a broken opening JSON fragment.
+  currentHint?: Map<string, unknown>;
   constructor(readonly source: string) {}
   private match(pattern: RegExp) {
     pattern.lastIndex = this.offset;
@@ -88,6 +90,7 @@ class GuideReader {
   object(recover = false) {
     this.expect('{');
     const entries = new Map<string, unknown>();
+    if (recover) this.currentHint = entries;
     let singleQuoted = false, wrapped = false, factObject: string | undefined;
     if (!this.take('}')) {
       do {
@@ -144,13 +147,14 @@ function checkLegacyControlKeys(value: unknown) {
     new GuideReader(value).object();
 }
 
-function parseLegacyHints(source: string, timeZone?: string) {
-  const reader = new GuideReader(source), notes = new Set<string>();
+function parseLegacyHints(reader: GuideReader, timeZone?: string) {
+  const { source } = reader, notes = new Set<string>();
   if (!reader.take('[')) invalidJson();
   const variableGuide: Story['variableGuide'] = [], references: NonNullable<Story['variableGuideReferences']> = [];
   if (!reader.take(']')) {
     let index = 0;
     do {
+      reader.currentHint = undefined;
       const first = reader.peek(), start = reader.offset;
       const path = ['variableGuide', index++];
       if (first !== '{') {
@@ -205,20 +209,25 @@ export function parseStoryGuide(source: string, timeZone?: string): {
   if (source.length > storyGuideRawLimit)
     return { guide: { variableGuideRaw: source.slice(0, storyGuideRawLimit), variableGuideRawTruncated: true as const,
       variableGuide: [] }, notes: ['变量参考笔记过长，仅保留开头部分。'] };
+  const reader = new GuideReader(source);
   try {
-    const { notes, ...guide } = parseLegacyHints(source, timeZone);
+    const { notes, ...guide } = parseLegacyHints(reader, timeZone);
     return { guide: { variableGuideRaw: source, ...guide }, notes };
   }
   catch (error) {
     const failed = { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [] };
     if (error instanceof OpeningClockError) return { ...failed, failureRule: error.diagnostic.storyRule, timeIssue: error.issue };
     if (!(error instanceof AiError)) throw error;
-    return { ...failed, failureRule: error.details?.storyRule };
+    const failureRule = error.details?.storyRule;
+    const hint = reader.currentHint;
+    if (failureRule === 'guide_json' && hint?.get('group') === 'time'
+        && (!hint.has('subjectHint') || hint.get('subjectHint') === 'time:opening'))
+      return { ...failed, failureRule, timeIssue: { timeRule: 'opening_json' } };
+    return { ...failed, failureRule };
   }
 }
 
-/** Free-form notes carry no structured opening time. Only an attempted guide array can supply a discarded clock diagnostic. */
-export function discardedOpeningTimeReason(raw: string, failureRule: StoryRule | undefined) {
-  if (!raw.trimStart().startsWith('[')) return undefined;
-  return failureRule === 'guide_json' ? 'opening_json' : openingTimeFailureReasons.find(rule => rule === failureRule);
+// Preserve the Story rule for legacy notes. Diagnostics prefer the richer timeIssue.
+export function discardedOpeningTimeReason(parsed: ReturnType<typeof parseStoryGuide>) {
+  return openingTimeFailureReasons.find(rule => rule === parsed.failureRule) ?? parsed.timeIssue?.timeRule;
 }

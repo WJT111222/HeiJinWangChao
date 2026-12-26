@@ -4,7 +4,7 @@ import { OpeningClockError, openingTimeFailureReasons, openingTimeZone, storyOpe
 import { openingOffsetIssue, type OpeningTimeIssue } from '../../domain/openingTimeDiagnostic';
 import type { GameState } from '../../domain/state';
 import { StoryValidationError } from '../../domain/storyDiagnostics';
-import { parseStoryGuide } from './storyGuide';
+import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 import { AiError } from '../ai/errors';
 import { attachFailureDiagnostic, openingTimeDiagnosticSchema, type FailureDiagnostic } from '../ai/failureDiagnostic';
 
@@ -49,15 +49,22 @@ export function openingDiagnostic(state: GameState, draft: TurnDraft, issue: Ope
     } catch (failure) {
       if (!(failure instanceof StoryValidationError)) throw failure;
       storyTimeAvailable = false;
-      // A missing variable clock can expose a bad reference. Never replace a
-      // concrete variable failure, or take the rejected hint as a clock.
-      if (issue.timeRule === 'opening_missing' && count === 0 && variablesChooseOpening(draft)
-          && draft.variables?.validation !== 'validated') {
+      // Both paths use the same resolved opening zone. Re-read only discarded
+      // hints, never a truncated prefix, and never replace a concrete clock error.
+      if (issue.timeRule === 'opening_missing' && count === 0 && draft.variables?.validation !== 'validated') {
         const rule = openingTimeFailureReasons.find(reason => reason === failure.diagnostic.storyRule);
-        const raw = draft.story.variableGuideRaw;
-        const reference = failure instanceof OpeningClockError ? failure.issue
-          : rule && rule !== 'opening_missing' ? { timeRule: rule }
-          : raw && !draft.story.variableGuideRawTruncated ? parseStoryGuide(raw, zone).timeIssue : undefined;
+        const { variableGuide, variableGuideRaw: raw, variableGuideRawTruncated } = draft.story;
+        let reference: OpeningTimeIssue | undefined;
+        if (failure instanceof OpeningClockError) reference = failure.issue;
+        else if (rule && (rule !== 'opening_missing' || variableGuide.some(entry =>
+          entry.group === 'time' && entry.subjectHint === 'time:opening'))) reference = { timeRule: rule };
+        else if (!variableGuide.length && raw && !variableGuideRawTruncated) {
+          try {
+            const parsed = parseStoryGuide(raw, zone);
+            const timeRule = discardedOpeningTimeReason(parsed);
+            reference = parsed.timeIssue ?? (timeRule && { timeRule });
+          } catch { /* Optional diagnostic reconstruction must preserve the original failure. */ }
+        }
         if (reference) {
           issue = reference;
           source = 'story';

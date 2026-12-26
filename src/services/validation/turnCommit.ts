@@ -13,7 +13,6 @@ import { OpeningClockError, openingTimeFailureReasons, storyOpeningStartId, vari
 import { StoryValidationError } from '../../domain/storyDiagnostics';
 import { openingDiagnostic } from './openingDiagnostic';
 import { attachFailureDiagnostic } from '../ai/failureDiagnostic';
-import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 
 /** Only inspect the effective draft, after the same stage projection used at commit. */
 export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
@@ -24,21 +23,16 @@ export function openingSettlementIssue(state: GameState, effective: TurnDraft) {
   catch (error) {
     if (!(error instanceof DataError) || !['OPENING_TIME', 'TIME_PREFLIGHT'].includes(error.code)) throw error;
     const useVariables = variablesChooseOpening(effective);
-    const raw = story.variableGuideRaw ?? '';
-    // The optional notes parser deliberately drops invalid hint batches. On the Story
-    // clock path alone, recover its safe failure category without accepting those hints.
     const rule = error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined;
-    const omitted = rule === 'opening_missing' && !useVariables && story.variableGuide.length === 0 && raw
-      ? parseStoryGuide(raw, state.timeZone) : undefined;
-    const discarded = omitted && discardedOpeningTimeReason(raw, omitted.failureRule);
-    const timeRule = discarded ?? openingTimeFailureReasons.find(value => value === rule)
+    const timeRule = openingTimeFailureReasons.find(value => value === rule)
       ?? (error.code === 'TIME_PREFLIGHT' ? 'opening_preflight' : 'opening_unknown');
-    const issue = error instanceof OpeningClockError ? error.issue : omitted?.timeIssue ?? { timeRule };
+    const issue = error instanceof OpeningClockError ? error.issue : { timeRule };
     const clocks = commands.filter(command => command.type === 'SetWorldClock');
     const borrowed = clocks[0]?.commandId === storyOpeningStartId(effective.storyRevision);
-    const storyClock = discarded || story.variableGuide.some(entry => entry.group === 'time' && entry.subjectHint?.startsWith('time:'));
+    const storyClock = !useVariables && timeRule !== 'opening_clock_conflict'
+      && story.variableGuide.some(entry => entry.group === 'time' && entry.subjectHint?.startsWith('time:'));
     const diagnostic = openingDiagnostic(state, effective, issue, borrowed ? 0 : clocks.length,
-      borrowed || (!useVariables && storyClock) ? 'story' : clocks.length ? 'variables' : 'none');
+      borrowed || storyClock ? 'story' : clocks.length ? 'variables' : 'none');
     return { error, diagnostic };
   }
 }

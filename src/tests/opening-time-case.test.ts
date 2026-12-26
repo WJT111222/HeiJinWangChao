@@ -277,3 +277,33 @@ set protagonist.locationId = "sf_taohua_motel"
   expect(saved.protagonist.locationId).toBe(state.protagonist.locationId);
   expect(saved.locations).not.toHaveProperty('sf_taohua_motel');
 });
+
+it('联合开局中旅馆建档被隔离时，时间、美元、职业、组织与同伴物品仍各结算一次', async () => {
+  const { state, repo, outputs, generate, calls } = await setup();
+  outputs.entities = sf.entities.replace(sf.form.customCity.id, 'missing');
+  const { draft } = await generate();
+  expect(calls).toEqual(stages);
+  expect(draft.entities?.result.rejectedSuggestions).toContainEqual(expect.objectContaining({ reference: 'sf_taohua_motel' }));
+  expect(draft.variables?.result.settlement?.skipped).toMatchObject([{ reason: 'dependency' }]);
+  const submit = submission(draft, '');
+  const first = await repo.commitTurn(submit);
+  expect((await repo.commitTurn(submit)).replayed).toBe(true);
+  const saved = await repo.load(state.saveId);
+  expect(saved).toEqual(first.state);
+  expect(saved.locations).not.toHaveProperty('sf_taohua_motel');
+  expect(saved).toMatchObject({
+    turnNumber: 1, revision: 1, journal: [{ scene: { worldClock: sf.startAt } }], worldClock: sf.endAt, timeZone: sf.timeZone,
+    economy: { balances: { USD: { cash: 430000 } } },
+    protagonist: { profession: '桃花帮老大', locationId: state.protagonist.locationId },
+    organizations: { taohua_gang: { protagonistRelation: '创建者与老大' } },
+    protagonistFaction: { organizationId: 'taohua_gang', position: '老大', joinedAt: sf.endAt },
+  });
+  for (const { id, fields } of sf.form.companions) {
+    expect(saved.npc[id]).toMatchObject({ name: fields.name, lastInteractionAt: sf.endAt });
+    expect(saved.npc[id].locationId).toBe(state.npc[id].locationId);
+    expect(saved.npc[id]).not.toHaveProperty('locationId');
+  }
+  expect(Object.values(saved.items).map(item => item.ownerRef)).toEqual([
+    { kind: 'npc', id: 'companion' }, { kind: 'npc', id: 'companion-1' },
+  ]);
+});

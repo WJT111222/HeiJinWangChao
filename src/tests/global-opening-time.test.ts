@@ -6,10 +6,12 @@ import currencyData from '../domain/cities/currencyData.json';
 import { createTurnDraft, rerollStory } from '../domain/drafts';
 import { officialCityIds, openingCityContext } from '../domain/openingCity';
 import { validateVariableEdit } from '../domain/playerVariables';
-import { openingTimeBase, openingTimeContext, openingTimeSelection, parseOpeningTimeFact, pendingOpeningClock } from '../domain/openingTime';
+import { openingTimeBase, openingTimeContext, openingTimeSelection, openingTimeZone, parseOpeningTimeFact, pendingOpeningClock } from '../domain/openingTime';
+import { storyGuideRawLimit } from '../domain/state';
 import { settleTurn } from '../domain/turnCommit';
 import { projectTurn } from '../domain/turnProjection';
 import { AiClient } from '../services/ai/client';
+import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { parseStoryEnvelope, parseTextVariables } from '../services/validation/aiOutputs';
 import { parsePartialVariables } from '../services/validation/partialOutputs';
@@ -353,4 +355,114 @@ it.each(['复用正文', '由变量确定', '下游恢复'])('正式 Mock 请求
     expect((await repo.commitTurn(submit)).replayed).toBe(true);
     expect((await repo.load(state.saveId)).economy).toEqual(first.economy);
   } finally { runner.dispose(); repo.close(); }
+});
+
+describe('旧档正文原始时间与候选诊断', () => {
+  const sf = city('5391959', '旧金山', 'US', 'America/Los_Angeles');
+  const start = '1980-09-15T18:00:00-07:00', end = '1980-09-15T18:20:00-07:00';
+  const offset = { receivedOffset: '-08:00', expectedOffset: '-07:00' };
+  function snapshot(place = sf) {
+    const state = pending(place);
+    delete state.timeZone;
+    return state;
+  }
+
+  it.each([
+    [end, start, 'opening_reversed'],
+    ['0000-09-15T18:00:00-07:00', end, 'opening_year'],
+    ['1980-02-30T18:00:00-08:00', end, 'opening_calendar'],
+    [pendingOpeningClock, end, 'opening_format'],
+    ['', end, 'opening_missing'],
+    ['1980-09-15T18:00:00-08:00', '1980-09-15T18:20:00-08:00', 'opening_offset'],
+    ['1980-04-27T02:30:00-08:00', end, 'opening_gap'],
+    ['1980-10-26T01:10:00-06:00', end, 'opening_offset'],
+    ['1800-09-15T18:20:00-08:00', end, 'opening_timezone'],
+  ])('对象和 JSON 字符串 %s → %s 同源报错 %s，不采纳被拒时钟', async (startAt, endAt, reason) => {
+    const state = snapshot(), zone = openingTimeZone(state);
+    const fact = { startAt, endAt };
+    for (const observedFact of [fact, JSON.stringify(fact)]) {
+      const raw = JSON.stringify([{ group: 'time', subjectHint: 'time:opening', observedFact }]);
+      const storyOnly = opening(raw, zone);
+      const issue = openingSettlementIssue(state, storyOnly)!;
+      expect(() => settleTurn(state, storyOnly, state.updatedAt)).toThrow();
+      const draft = opening(raw, zone, true);
+      const failure = await parsePartialVariables(commands(), state, draft).catch((error: unknown) => error);
+      const variable = readFailureDiagnostic(failure)?.openingTime;
+      for (const diagnostic of [issue.diagnostic, variable]) {
+        expect(diagnostic).toMatchObject({ reason, clockSource: 'story', savedTimeZone: zone, clockCount: 0,
+          storyTimeAvailable: false, ...(startAt.startsWith('1980-09-15') && reason === 'opening_offset' && offset) });
+        if (startAt.startsWith('1980-10') || reason === 'opening_gap') expect(diagnostic?.expectedOffset).toBeUndefined();
+      }
+      expect(variable).toEqual({ ...issue.diagnostic, useVariableStage: true });
+      expect(state.worldClock).toBe(pendingOpeningClock);
+    }
+  });
+
+  it.each([
+    ['[]', 'opening_missing', 'none'],
+    ['[普通笔记]', 'opening_missing', 'none'],
+    ['[{"group":"time","subjectHint":"time:retrospective","observedFact":bad}]', 'opening_missing', 'none'],
+    [guide(start, end).slice(0, -1) + ',{"group":"npc","observedFact":bad}]', 'opening_missing', 'none'],
+    ['[{"group":"npc","observedFact":bad}]', 'opening_missing', 'none'],
+    ['[{"group":"time","observedFact":"' + 'a'.repeat(storyGuideRawLimit), 'opening_missing', 'none'],
+    ['[{"group":"time",', 'opening_json', 'story'],
+  ])('原始参考 #%# 仅明确的时间条目报告 JSON 错误', async (raw, reason, clockSource) => {
+    const state = snapshot(), zone = openingTimeZone(state);
+    const issue = openingSettlementIssue(state, opening(raw, zone))!;
+    expect(issue.diagnostic).toMatchObject({ reason, clockSource });
+    const failure = await parsePartialVariables(commands(), state, opening(raw, zone, true)).catch((error: unknown) => error);
+    expect(readFailureDiagnostic(failure)?.openingTime).toMatchObject({ reason, clockSource });
+  });
+
+  it.each([
+    [sf, start, end],
+    [sf, '1980-12-15T18:00:00-08:00', '1980-12-15T18:20:00-08:00'],
+    [nyc, '2024-03-10T01:50:00-05:00', '2024-03-10T03:10:00-04:00'],
+    [nyc, '2024-11-03T01:50:00-04:00', '2024-11-03T01:10:00-05:00'],
+  ] as const)('仅城市快照的合法当地时间 #%# 可正式结算', (place, startAt, endAt) => {
+    const state = snapshot(place), zone = openingTimeZone(state);
+    const draft = opening(guide(startAt, endAt), zone);
+    expect(openingSettlementIssue(state, draft)).toBeUndefined();
+    expect(settleTurn(state, draft, state.updatedAt)).toMatchObject({ worldClock: endAt, timeZone: zone, turnNumber: 1 });
+  });
+
+  it.each([
+    ['无快照', 'opening_zone_missing'], ['城市不符', 'opening_geography'], ['时区冲突', 'opening_geography'],
+    ['非法时区', 'opening_zone_invalid'], ['不支持', 'opening_zone_unsupported'],
+  ])('%s 时保留首次错误，拒绝的正文不能覆盖地理诊断', (scenario, reason) => {
+    const state = snapshot(), draft = opening(guide(end, start), openingTimeZone(state));
+    if (scenario === '无快照') delete state.openingCityProfile;
+    else if (scenario === '城市不符')
+      state.openingCityId = confirmManualCity({ name: '旧金山', country: sf.geography.country, timeZone: sf.geography.timeZone }).id;
+    else if (scenario === '时区冲突') state.timeZone = 'America/New_York';
+    else if (state.openingCityProfile && 'geography' in state.openingCityProfile)
+      state.openingCityProfile.geography.timeZone = scenario === '非法时区' ? 'not a zone' : 'Unknown/Zone';
+    const issue = openingSettlementIssue(state, draft)!;
+    expect(issue.error).toMatchObject({ diagnostic: { storyRule: reason } });
+    expect(issue.diagnostic).toMatchObject({ reason, clockSource: 'none' });
+    expect(issue.diagnostic.expectedOffset).toBeUndefined();
+  });
+
+  it('正文倒退不掩盖变量错误，也不阻止合法变量正式结算', async () => {
+    const state = snapshot(), draft = opening(guide(end, start), openingTimeZone(state), true);
+    const parse = (at: string) => parsePartialVariables(commands('set worldClock = ' + JSON.stringify(at)), state, draft);
+    const failure = await parse(end.replace('-07:00', '-08:00')).catch((error: unknown) => error);
+    expect(readFailureDiagnostic(failure)?.openingTime).toMatchObject({ reason: 'opening_offset', clockSource: 'variables', ...offset });
+    const result = await parse(end);
+    draft.variables = { storyRevision: 1, requestRevision: 0, candidateRevision: 1, validation: 'validated', result };
+    draft.stageStatus.variables = 'ready';
+    expect(settleTurn(state, draft, state.updatedAt).worldClock).toBe(end);
+  });
+
+  it('旧候选与合法正文冲突时，模拟和提交均定位到变量时钟', async () => {
+    const state = snapshot(), draft = opening(guide(start, end), openingTimeZone(state), true);
+    delete draft.story!.variableGuideRaw;
+    const failure = await parsePartialVariables(commands('set worldClock = "' + start + '"'), state, draft).catch((error: unknown) => error);
+    const diagnostic = readFailureDiagnostic(failure)?.openingTime;
+    expect(diagnostic).toMatchObject({ reason: 'opening_clock_conflict', clockSource: 'variables', storyTimeAvailable: true });
+    const result = await parsePartialVariables(commands('set worldClock = "' + end + '"'), state, draft);
+    result.commands[0] = { type: 'SetWorldClock', commandId: 'text-v1:s1:c1', evidence: 'legacy', worldClock: start };
+    draft.variables = { storyRevision: 1, requestRevision: 0, candidateRevision: 1, validation: 'validated', result };
+    expect(openingSettlementIssue(state, draft)?.diagnostic).toEqual(diagnostic);
+  });
 });

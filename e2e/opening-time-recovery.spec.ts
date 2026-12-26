@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { sfOpening as sf } from '../src/tests/fixtures/openingSanFrancisco';
+import { shot } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openWorkflowDiagnostics, openStageSwitches } from './helpers/gameLayout';
 
@@ -10,7 +12,7 @@ function timedStory(startAt: string, endAt: string) {
 }
 const validStory = timedStory(opening, ending);
 
-async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth', invalidStory = text) {
+async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth', invalidStory = text, snapshotOnly = false) {
   const calls: string[] = [];
   let missing = mode === undefined || mode === 'missingBoth';
   let missingVariable = mode === 'missingBoth';
@@ -18,14 +20,14 @@ async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth',
   await page.route('https://opening-recovery.mock.invalid/v1/chat/completions', async route => {
     const { model, messages } = route.request().postDataJSON();
     calls.push(model);
-    const content = model === 'story' ? (missing ? invalidStory : validStory)
+    const content = model === 'story' ? (missing ? invalidStory : snapshotOnly ? timedStory(sf.startAt, sf.endAt) : validStory)
       : missingVariable ? '<thinking>本幕暂未定钟。</thinking><说明></说明><命令></命令>'
       : `<thinking>选定开局时钟。</thinking><说明></说明><命令>\nset worldClock = "${opening}"\nset worldClock = "${ending}"\n</命令>`;
     if (model === 'story') expect(messages.at(-1).content).toContain(mode ? '开局时间只作参考' : '<变量规划>必填');
     await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
   });
   await page.goto('/');
-  await page.evaluate(async ({ saveId, mode }) => {
+  await page.evaluate(async ({ saveId, mode, city }) => {
     const paths = ['/src/services/storage/saveRepository.ts', '/src/ui/settings/model.ts', '/src/ui/creation/model.ts',
       '/src/domain/drafts.ts', '/src/services/ai/configuration.ts', '/src/services/ai/credentials.ts', '/src/workflows/turnCoordinator.ts'];
     const [{ SaveRepository }, { defaultSettings, settingsKey }, { newCreation, buildCreationState }, { createTurnDraft, rerollStory, startStageAttempt },
@@ -48,7 +50,12 @@ async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth',
     vault.set(channel.id, 'synthetic-mock-only');
     saveAiConfig(localStorage, config);
     const repo = await SaveRepository.open();
-    const state = buildCreationState({ ...newCreation(), saveId, person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' }, settings);
+    const fields = city ?? { person: { name: '林舟', age: '30', gender: '女性', appearance: '', personality: '' }, profession: '教师' };
+    const state = buildCreationState({ ...newCreation(), saveId, ...fields }, settings);
+    if (city) {
+      settings.display.appearance = 'day';
+      delete state.timeZone;
+    }
     try {
       await repo.create(state);
       const draft = createTurnDraft(saveId, 0, 'synthetic-opening', 'opening', '', Boolean(mode), false, false);
@@ -75,7 +82,7 @@ async function prepare(page: Page, mode?: 'retained' | 'failed' | 'missingBoth',
       }
     } finally { repo.close(); }
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-  }, { saveId, mode });
+  }, { saveId, mode, city: snapshotOnly ? sf.form : undefined });
   // Load the seeded settings and game together on a fresh document.
   await page.goto(`/?opening-fixture=ready#game/${saveId}`);
   await expect(page.getByTestId('story-reader')).toBeVisible();
@@ -228,3 +235,42 @@ for (const choice of ['重试变量', '重新生成正文'] as const) {
     expect(mock.calls).toEqual(choice === '重试变量' ? ['story', 'variables', 'variables'] : ['story', 'variables', 'story', 'variables']);
   });
 }
+
+test('旧金山旧档仅城市快照有时区，正文偏移错误后重 Roll 并结算', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  const story = timedStory(sf.startAt, sf.endAt).replaceAll('-07:00', '-08:00');
+  const mock = await prepare(page, undefined, story, true);
+  const before = await stored(page);
+  expect(before.state.timeZone).toBeUndefined();
+  expect(before.state.openingCityProfile.geography.timeZone).toBe(sf.timeZone);
+  await action(page).click();
+  await expect(recovery(page)).toContainText('该日期当地应使用 UTC-07:00，收到的是 UTC-08:00');
+  const blocked = await stored(page);
+  expect(blocked.state).toEqual(before.state);
+  expect(blocked.draft.stageStatus.story).toBe('ready');
+  await shot(page, info, 'day', 'snapshot-offset');
+  const report = await openReport(page, isMobile);
+  await report.getByText('预览上传内容', { exact: true }).click();
+  const preview = JSON.parse(await report.getByRole('textbox', { name: '上传内容预览' }).inputValue());
+  expect(preview.errors).toMatchObject([{ stage: 'commit', code: 'time_data', domainRule: 'opening_time_unavailable',
+    diagnostic: { phase: 'commit_validation', openingTime: {
+      reason: 'opening_offset', clockSource: 'story', useVariableStage: false, savedTimeZone: sf.timeZone,
+      expectedOffset: '-07:00', receivedOffset: '-08:00', clockCount: 0, storyTimeAvailable: false,
+    } },
+  }]);
+  expect(preview).not.toHaveProperty('attachments');
+  await page.reload();
+  await expect(recovery(page)).toContainText('该日期当地应使用 UTC-07:00，收到的是 UTC-08:00');
+  expect(await stored(page)).toEqual(blocked);
+  expect(mock.calls).toEqual(['story']);
+  mock.supplyValidStory();
+  await expect(action(page)).toHaveAccessibleName('重新 Roll 开局正文');
+  await action(page).click();
+  await expect(action(page)).toHaveAccessibleName('完成本回合结算');
+  await action(page).click();
+  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+  expect((await stored(page)).state).toMatchObject({
+    worldClock: sf.endAt, timeZone: sf.timeZone, journal: [{ scene: { worldClock: sf.startAt } }],
+  });
+  expect(mock.calls).toEqual(['story', 'story']);
+  await shot(page, info, 'day', 'snapshot-settled');
+});

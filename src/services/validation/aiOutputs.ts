@@ -233,7 +233,8 @@ export function parseStoryEnvelope(
     fail(new AiError('invalid_output', undefined, { storyRule: 'narrative_short', actualCount: narrativeChars, minimumCount: minimum }));
   const actionOptions = choices?.slice(0, storyActionOptionRange.max);
   const rawGuide = blocks['变量规划'] ?? '';
-  const { notes, guide, failureRule } = parseStoryGuide(rawGuide, timeZone);
+  const parsedGuide = parseStoryGuide(rawGuide, timeZone);
+  const { notes, guide } = parsedGuide;
   const parsed = StorySchema.safeParse({
     turnKind: mode,
     narrative,
@@ -246,7 +247,7 @@ export function parseStoryEnvelope(
     try { storyOpeningWindow(parsed.data.variableGuide, timeZone); }
     catch (error) {
       if (!(error instanceof StoryValidationError)) throw error;
-      const storyRule = discardedOpeningTimeReason(rawGuide, failureRule) ?? error.diagnostic.storyRule;
+      const storyRule = discardedOpeningTimeReason(parsedGuide) ?? error.diagnostic.storyRule;
       const reason = storyRuleNames[storyRule];
       notes.push(settings.runtime.useVariableStage
         ? `正文未提供合法开局时间，交由变量阶段确立（${reason}）。`
