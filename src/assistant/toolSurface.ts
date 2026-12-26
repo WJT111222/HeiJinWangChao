@@ -72,7 +72,7 @@ function jsonSpan(text: string, start: number) {
       if (depth > maxJsonDepth || tool) continue;
       const keys = fields[depth - 1];
       if (key === 'type' && /^["'](?:tool_use|function_call)["']/u.test(value)) keys.add('toolType');
-      if (['tool_call', 'tool_calls', 'tool_use', 'function_call'].includes(key)) {
+      if (['tool_call', 'tool_calls', 'tool_use', 'function_call', 'functionCall'].includes(key)) {
         if (!value) tool = true;
         if (value.startsWith('[')) child = 'wrapperArray';
         if (value.startsWith('{')) child = 'wrapped';

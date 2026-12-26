@@ -407,6 +407,8 @@ it('仅首行带引用符的双竖线 DSML 不执行、不纠正', async () => {
 });
 
 it.each([
+  ['DSML 非字符串参数缺尾标签且数组后有说明', write.split('</｜DSML｜parameter>')[0] + '\n' + prose],
+  ['DSML 非字符串参数缺尾标签且数组后有说明和残缺标签', write.split('</｜DSML｜parameter>')[0] + prose + '</｜DS'],
   ['DSML 根多空格', envelope(prose, edit(deposit)).replace('calls>', 'calls >')],
   ['DSML 缺少根', edit(deposit) + '\n' + prose],
   ['DSML 参数错闭合后有说明', write.replace('parameter>', 'invoke>') + prose],
@@ -428,6 +430,21 @@ it.each([
       receipts: [{ tool: 'save_query', evidence: { kind: 'live' } }] });
     expect(save).not.toHaveBeenCalled();
     expect(await load()).toEqual(state);
+  }
+});
+
+it('DSML 数组参数只有闭合符缺失时仍可纠正一次，不能提前写入', async () => {
+  const prefix = write.split('</｜DSML｜parameter>')[0];
+  for (const text of [prefix, prefix.slice(0, -1)]) {
+    const { task, save, load } = await setup();
+    const model = replies().mockResolvedValueOnce({ text }).mockImplementationOnce(async () => {
+      expect(save).not.toHaveBeenCalled();
+      return { text: write };
+    });
+    const turn = await runTask({ ...task(), model });
+    expect(turn).toMatchObject({ status: 'done', requests: 3 });
+    expect(save).toHaveBeenCalledOnce();
+    expect((await load()).economy.balances.CNY.cash).toBe(60025);
   }
 });
 

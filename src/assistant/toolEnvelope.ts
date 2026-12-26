@@ -36,7 +36,7 @@ export function checkCallIds(calls: ToolCall[]) {
 
 // JSON.parse alone silently replaces repeated keys. Inspect structural tokens before
 // parsing, decoding key escapes so e.g. "name" and "\u006eame" cannot alias.
-export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown {
+export function toolJson(source: string, envelope?: 'calls' | 'hermes' | 'parameter'): unknown {
   if (source.length > maxLength) invalid();
   const stack: { keys: Set<string>; close: string }[] = [];
   const token = /(?:true|false|null|[-+\d.eE,:\s]+)/uy;
@@ -74,6 +74,7 @@ export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown
     // reconstructed value or dispatch it. Unkeyed prose fails JSON.parse.
     if (envelope && stack.length) {
       const candidate = JSON.parse(source + stack.reverse().map(item => item.close).join(''));
+      if (envelope === 'parameter') invalid(true); // Only unclosed objects or arrays reach here.
       if (envelope === 'hermes') invalid(hermes.safeParse(candidate).success);
       const parsed = jsonPrefix.safeParse(candidate);
       if (parsed.success) checkCallIds(parsed.data.calls);
@@ -111,16 +112,21 @@ function tagged(text: string): ToolCall[] {
     return match;
   }
   function whitespace() { take(/\s+/uy); }
-  function body(close: string, parameter = false) {
+  function body(close: string, parameterType?: string) {
     const end = text.indexOf(close, cursor);
     if (end < 0) {
-      // Inside a parameter the remaining text is a value. In an invocation
-      // it must instead be a JSON argument object, not prose plus an object.
+      // Text parameters may contain prose. A typed parameter must account
+      // for the entire JSON value before a missing end tag allows correction.
       const tail = text.slice(cursor);
       const mark = tail.indexOf('<');
       if (mark >= 0 && !close.startsWith(tail.slice(mark))) invalid();
-      if (parameter) invalid(true);
       const source = mark < 0 ? tail : tail.slice(0, mark);
+      if (parameterType === 'true') invalid(true);
+      if (parameterType === 'false') {
+        if (!source.trim()) invalid(true);
+        return invalid(typeof toolJson(decode(source), 'parameter') !== 'string');
+      }
+      if (parameterType !== undefined) invalid();
       const value = toolJson(source);
       return invalid((close === '</tool_call>' ? hermes : args).safeParse(value).success);
     }
@@ -190,7 +196,7 @@ function tagged(text: string): ToolCall[] {
           if (!b || a[1] === b[1] || !take(/\s*>/uy)) return invalid();
           const [key, type] = a[1] === 'name' ? [a[3], b[3]] : [b[3], a[3]];
           if (!name.safeParse(key).success || key === '__proto__' || Object.hasOwn(params, key)) invalid();
-          const raw = decode(body('</' + prefix + 'parameter>', true));
+          const raw = decode(body('</' + prefix + 'parameter>', type));
           if (type === 'true') params[key] = raw;
           else if (type === 'false') {
             const value = toolJson(raw);
