@@ -12,11 +12,20 @@ export interface ToolOutput {
 export interface AssistantTool {
   capability: Capability;
   spec: ToolSpec;
+  accepts(args: unknown): boolean;
   run(args: unknown, signal: AbortSignal): Promise<ToolOutput>;
 }
 
 export function unavailable(reason: string): ToolOutput {
   return { evidence: { kind: 'missing', title: '资料不足', excerpt: reason, references: [] } };
+}
+
+// Zod objects may strip unrecognized fields. A recovered envelope must not lose
+// a constraint (including one nested in a batch) before an action can run.
+function keepsKeys(raw: unknown, parsed: unknown): boolean {
+  if (raw === parsed || !raw || typeof raw !== 'object') return true;
+  return !!parsed && typeof parsed === 'object' && Object.entries(raw).every(([key, value]) =>
+    Object.hasOwn(parsed, key) && keepsKeys(value, Reflect.get(parsed, key)));
 }
 
 /** Bind host operations explicitly. A catalog declaration by itself can never dispatch a call. */
@@ -32,6 +41,10 @@ export function defineTool<T extends z.ZodObject>(
       name: capability.id,
       description: capability.description,
       parameters: { type: 'object', properties, ...(required?.length && { required }) },
+    },
+    accepts(args) {
+      const parsed = input.safeParse(args);
+      return parsed.success && keepsKeys(args, parsed.data);
     },
     async run(args, signal) {
       const parsed = input.safeParse(args);

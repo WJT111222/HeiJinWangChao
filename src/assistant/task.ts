@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
@@ -11,26 +11,6 @@ import { operation } from './actions';
 import type { FushengPermission } from './permissions';
 import { assistantPrompt } from './prompts';
 import { unavailable, type ToolRegistry } from './tools';
-
-// Never scan prose or quoted examples for executable substrings.
-const envelope = z.object({
-  kind: z.literal('calls'),
-  calls: z.array(z.object({ id: z.string().min(1), name: z.string().min(1), args: z.unknown() })).min(1),
-});
-
-function textCalls(text: string) {
-  if (!text.trimStart().startsWith('{')) return;
-  let data;
-  try { data = JSON.parse(text); }
-  catch {
-    if (/^\s*\{\s*"kind"\s*:\s*"calls"/.test(text)) throw new AiError('invalid_json');
-    return;
-  }
-  if (data?.kind !== 'calls') return;
-  const parsed = envelope.safeParse(data);
-  if (!parsed.success) throw new AiError('invalid_json');
-  return parsed.data.calls;
-}
 
 function addUsage(before?: Usage, next?: Usage) {
   if (!next) return before;
@@ -163,7 +143,12 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
   if (task.previousRun) messages.push({ role: 'user', content: '仅重新整理上次答复，保留原操作回执，不再执行。' +
     JSON.stringify(protectData(task.previousRun.receipts.filter(r => r.evidence.operation), secrets)) });
   messages.push({ role: 'user', content: turn.question });
+  // Native messages (including provider signatures) live only in the transport.
+  // Keep canonical pairs for the case where the channel later switches to text.
+  const nativePairs: AiMessage[] = [];
   let results: ToolResult[] = [];
+  let corrected = false;
+  let actionStarted = false;
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -171,12 +156,13 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       signal.throwIfAborted();
       update({ requests: turn.requests + 1, answer: '' });
       let partial = '';
+      const visible = streamingText();
       const reply = await interruptible(model({
         messages: [...messages], tools: native ? specs : [], results: native ? results : [], signal,
         onDelta(delta) {
           if (signal.aborted) return;
           partial += delta;
-          if (native || !partial.trimStart().startsWith('{')) update({ answer: cleanText(partial, secrets, true) });
+          if (visible(delta)) update({ answer: cleanText(partial, secrets, true) });
         },
       }), signal);
       signal.throwIfAborted();
@@ -185,7 +171,34 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       if (task.refresh) await interruptible(task.refresh(), signal);
       signal.throwIfAborted();
       if (reply.outputLimited) throw new AiError('output_limit');
-      const calls = native ? reply.calls : textCalls(reply.text);
+      const structured = Boolean(reply.calls?.length);
+      let calls: ToolCall[] | undefined;
+      try {
+        calls = structured ? reply.calls : textCalls(reply.text);
+        if (!calls && reply.toolFinish) throw new ToolProtocolError();
+        // A malformed later member must not follow an already committed earlier
+        // member. Check recovered batches before dispatch, never bind extra tools.
+        const recovered = structured !== native || !structured && reply.text.trimStart().startsWith('<');
+        const writes = calls?.some(call => tools.find(call.name)?.capability.kind === 'action');
+        if (calls && (recovered || corrected || writes)) {
+          for (const call of calls) {
+            const tool = tools.find(call.name);
+            if (tool ? !tool.accepts(call.args) : !task.knownAction?.(call.name)) throw new ToolProtocolError();
+          }
+        }
+        actionStarted ||= !!writes;
+      } catch (error) {
+        if (!(error instanceof ToolProtocolError)) throw error;
+        if (!specs.length && !native && reply.text.trimStart().startsWith('{')) throw new AiError('invalid_json');
+        if (!error.correctable || corrected || actionStarted || task.previousRun || !specs.length) throw error;
+        corrected = true;
+        messages.push(...nativePairs, { role: 'user', content: native
+          ? '上条回复的工具格式无效，未执行该批调用。需要查询时请使用原生工具接口，否则直接回答。'
+          : '上条回复的工具格式无效，未执行该批调用。需要查询时请仅返回约定的完整 JSON 调用信封，否则直接回答。' });
+        nativePairs.length = 0;
+        results = [];
+        continue;
+      }
       if (!calls?.length) {
         if (!reply.text.trim()) throw new AiError('empty');
         update({ answer: clean(reply.text), status: 'done' });
@@ -211,11 +224,14 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
           signal.throwIfAborted();
         }
       }
-      if (!native) {
-        messages.push(
-          { role: 'assistant', content: clean(reply.text) },
-          { role: 'user', content: JSON.stringify({ kind: 'tool_results', results }) },
-        );
+      nativePairs.push(
+        { role: 'assistant', content: clean(JSON.stringify({ kind: 'calls', calls })) },
+        { role: 'user', content: JSON.stringify({ kind: 'tool_results', results }) },
+      );
+      if (!native || !structured) {
+        messages.push(...nativePairs);
+        nativePairs.length = 0;
+        results = [];
       }
     }
   } catch (error) {
@@ -225,6 +241,10 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       return turn;
     }
     task.onFailure?.(error);
+    if (error instanceof ToolProtocolError) {
+      update({ status: 'failed', answer: '', error: error.message });
+      return turn;
+    }
     const failure = safeAiError(error);
     const hint = native && ['unsupported', 'rejected', 'invalid_output'].includes(failure.code)
       ? ' 可改用兼容文本后重新生成。' : '';

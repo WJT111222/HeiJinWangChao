@@ -1,4 +1,5 @@
 import { isGeminiCompatible, isOpenAiCompatible, type Protocol } from '../services/ai/configuration';
+import { toolJson, toolLike } from './toolEnvelope';
 import { AiError } from '../services/ai/errors';
 import { array, record, string } from '../services/ai/protocols';
 import type { ToolCall, ToolResult, ToolSpec } from './taskTypes';
@@ -6,7 +7,7 @@ import type { ToolCall, ToolResult, ToolSpec } from './taskTypes';
 type Frame = Record<string, unknown>;
 
 function argumentsFrom(text: string) {
-  try { return JSON.parse(text) as unknown; }
+  try { return toolJson(text); }
   catch { throw new AiError('invalid_json'); }
 }
 
@@ -24,8 +25,10 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
   const blocks = new Map<number, Frame>();
   const partialInputs = new Map<number, string>();
   let hasCalls = false;
+  let toolFinish = false;
 
   function prepare(body: Frame) {
+    if (!tools.length) return;
     if (google) {
       body.tools = [{ functionDeclarations: tools.map(({ name, description, parameters }) =>
         ({ name, description, parametersJsonSchema: parameters })) }];
@@ -93,6 +96,10 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
 
   function capture(value: unknown, streaming: boolean) {
     const data = record(value);
+    // Some gateways copy the stop marker but put the only calls in content.
+    // Do not reinterpret Gemini STOP, a length stop, an error or a broken stream.
+    if (openAi) toolFinish ||= record(array(data.choices)[0]).finish_reason === 'tool_calls';
+    else if (!google) toolFinish ||= (streaming ? record(data.delta).stop_reason : data.stop_reason) === 'tool_use';
     const progress = openAi ? captureChat(data, streaming) : google ? captureGoogle(data) : captureClaude(data, streaming);
     hasCalls ||= progress;
     return progress;
@@ -101,6 +108,7 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
   // Assemble only after AiClient has checked completion, timeout and cancellation for the entire response.
   function exchange(text: string) {
     const calls: ToolCall[] = [];
+    const shadow = toolLike(text);
     let message: Frame;
     if (openAi) {
       const rows = [...fragments.entries()].sort(([a], [b]) => a - b);
@@ -113,7 +121,7 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
         };
       });
       message = {
-        role: 'assistant', content: text || null,
+        role: 'assistant', content: shadow ? null : text || null,
         ...(reasoning !== undefined && { reasoning_content: reasoning }),
         tool_calls: toolCalls,
       };
@@ -124,7 +132,8 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
         if (fn.partialArgs || fn.willContinue) throw new AiError('stream_interrupted');
         calls.push(call(fn.id, fn.name, fn.args ?? {}, calls.length));
       }
-      message = { role: 'model', parts };
+      message = { role: 'model', parts: shadow
+        ? parts.filter(part => !part.text || part.thought || part.thoughtSignature || part.functionCall) : parts };
     } else {
       const content = [...blocks.entries()].sort(([a], [b]) => a - b).map(([i, block]) => {
         if (block.type !== 'tool_use') return block;
@@ -133,12 +142,16 @@ export function nativeRound(protocol: Protocol, tools: readonly ToolSpec[], hist
         calls.push(item);
         return { type: 'tool_use', id: item.id, name: item.name, input: item.args };
       });
-      message = { role: 'assistant', content };
+      message = { role: 'assistant', content: shadow ? content.filter(block => block.type !== 'text') : content };
     }
     if (!calls.length) throw new AiError('invalid_output');
     return { calls, message };
   }
-  return { prepare, capture, exchange, get hasCalls() { return hasCalls; } };
+  return {
+    prepare, capture, exchange,
+    get hasCalls() { return hasCalls || toolFinish; },
+    get needsEnvelope() { return toolFinish && !hasCalls; },
+  };
 }
 
 export function resultMessages(protocol: Protocol, results: readonly ToolResult[], previous: Frame): Frame[] {

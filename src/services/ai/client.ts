@@ -632,7 +632,8 @@ export class AiClient {
           }
           reasoning = nativeReasoning(data, protocol);
           if (isOpenAiCompatible(protocol) || options.creationCompletion) {
-            const split = splitLeadingThink(text, diary);
+            // Markdown indentation distinguishes an assistant code sample from a tool request.
+            const split = splitLeadingThink(text, diary || assistant);
             text = split.content;
             if (split.reasoning && !signal.aborted) options.onCompatibilityReasoningDelta?.(split.reasoning);
             if (!reasoning) reasoning = split.reasoning;
@@ -653,7 +654,7 @@ export class AiClient {
           // Content-Type 不可靠（有的中转写成 text/plain），只要有响应体就按 SSE 解析；是否完整由结束标记判断。
           if (!response.body) throw new AiError('stream_interrupted');
           let terminal = false, nativeSeen = false;
-          const think = isOpenAiCompatible(protocol) ? new LeadingThink() : undefined;
+          const think = isOpenAiCompatible(protocol) ? new LeadingThink(assistant) : undefined;
           let tailDeadline: number | undefined;
           let providerEnd: unknown;
           const original = !trace && snapshot.stage === 'story';

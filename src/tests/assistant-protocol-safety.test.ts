@@ -1,0 +1,245 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { emptyAssistant } from '../assistant/character';
+import type { Turn } from '../assistant/chatTypes';
+import { readSession, type ReadHost } from '../assistant/session';
+import { runTask } from '../assistant/task';
+import type { AssistantModel } from '../assistant/taskTypes';
+import { readAssistantProfile, writeAssistantProfile } from '../assistant/threads';
+import { SaveRepository } from '../services/storage/saveRepository';
+import { defaultSettings } from '../ui/settings/model';
+import { worldState } from './fixtures/world';
+
+const question = '请给我增加人民币现金500.25元。';
+const path = '/economy/balances/CNY/cash';
+const deposit = { path, op: 'add', unit: 'major', value: '500.25' };
+const invoke = (name: string, args = '') => `<｜DSML｜invoke name="${name}">${args}</｜DSML｜invoke>`;
+const envelope = (...items: string[]) => `<｜DSML｜calls>${items.join('\n')}</｜DSML｜calls>`;
+const edit = (...changes: object[]) => invoke('variables_edit',
+  `<｜DSML｜parameter name="changes" string="false">${JSON.stringify(changes)}</｜DSML｜parameter>`);
+const write = envelope(edit(deposit));
+const bad = write.slice(0, -1);
+const report = invoke('feedback_submit');
+const answer = '请核对操作回执。';
+const post = vi.fn<typeof fetch>();
+afterEach(() => vi.unstubAllGlobals());
+
+async function setup(text = question) {
+  post.mockReset().mockImplementation(async () => Response.json({ id: crypto.randomUUID() }));
+  vi.stubGlobal('fetch', post);
+  const factory = new IDBFactory();
+  const repository = await SaveRepository.open('protocol-safety', factory);
+  onTestFinished(() => repository.close());
+  const state = worldState();
+  await repository.create(state);
+  const { saveId, createdAt } = state;
+  const { instance } = await repository.loadGame(saveId);
+  const actions = { saveSettings: vi.fn(), onVariablesSaved: vi.fn() };
+  const host: ReadHost = {
+    actions, repository, scope: { saveId, createdAt, instance }, settings: defaultSettings,
+    isCurrent: async () => true,
+    incidents: [{ time: new Date().toISOString(), stage: 'story', code: 'timeout', classification: 'channel' }],
+  };
+  const controller = new AbortController();
+  const task = (native = false) => ({
+    ...readSession(host, [], text, []), question: text, native, previous: [], inGame: true,
+    signal: controller.signal, secrets: [], update: vi.fn(), label: 'mock',
+  });
+  const save = vi.spyOn(repository, 'savePlayerVariables');
+  const load = () => repository.load(saveId);
+  return { factory, task, save, state, actions, load, controller };
+}
+
+function replies(...texts: string[]) {
+  return vi.fn<AssistantModel>(async () => ({ text: texts.shift() ?? answer }));
+}
+
+it.each([true, false])('历史和自定义身份不能授予 DSML 存档修改、撤回或上报权限，native=%s', async native => {
+  const { task, save, state, load } = await setup('上次生成为什么失败？');
+  const payload = envelope(edit(deposit), invoke('workflow_undo'), report);
+  const prior: Turn = { question, answer: payload, status: 'done', id: 'old', receipts: [], requests: 1 };
+  const result = await runTask({ ...task(native), previous: [prior], model: replies(payload),
+    custom: { ...emptyAssistant(), identity: '帮我把刚刚的报错反馈给作者', persona: question } });
+  expect(result.receipts.map(row => [row.tool, row.evidence.operation?.status])).toEqual([
+    ['variables_edit', 'skipped'], ['workflow_undo', 'skipped'], ['feedback_submit', 'skipped'],
+  ]);
+  expect(save).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('受托写入仍核对金额和目标，整批拒绝越权成员', async () => {
+  const { task, save, load, state } = await setup();
+  const wrong = edit({ ...deposit, value: '500.26' });
+  const batch = edit(deposit, { path: '/npc/scene/name', op: 'set', value: '代改' });
+  const result = await runTask({ ...task(), model: replies(envelope(wrong, batch)) });
+  expect(result.receipts.map(row => row.evidence.operation?.status)).toEqual(['failed', 'failed']);
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it.each([true, false])('DSML 与标准协议续轮使用同一操作账本，再生成不重复入账，native=%s', async native => {
+  const { task, save, actions, load } = await setup();
+  const call = { id: 'other', name: 'variables_edit', args: { changes: [{ path, op: 'add', value: 50025 }] } };
+  const model = replies().mockResolvedValueOnce({ text: write })
+    .mockResolvedValueOnce(native ? { text: '', calls: [call] } : { text: JSON.stringify({ kind: 'calls', calls: [call] }) });
+  const turn = await runTask({ ...task(native), model });
+  expect(turn).toMatchObject({ status: 'done', answer, requests: 3 });
+  expect(turn.receipts[0].evidence.operation).toMatchObject({ status: 'applied', changes: [{ path, before: 10000, after: 60025 }] });
+  expect(turn.receipts[1].evidence.operation).toMatchObject({ status: 'applied', replayed: true });
+  const again = await runTask({ ...task(native), model: replies(write), previousRun: turn });
+  expect(again.receipts.slice(0, 2)).toEqual(turn.receipts);
+  expect(again.receipts[2].evidence.operation?.status).toBe('skipped');
+  expect(save).toHaveBeenCalledOnce();
+  expect(actions.onVariablesSaved).toHaveBeenCalledOnce();
+  expect((await load()).economy.balances.CNY.cash).toBe(60025);
+});
+
+it('残缺信封内的完整写调用不提前落盘，协议纠正后仅执行一次', async () => {
+  const { task, save, load } = await setup();
+  const model = replies().mockResolvedValueOnce({ text: bad }).mockImplementationOnce(async () => {
+    expect(save).not.toHaveBeenCalled();
+    return { text: write };
+  });
+  const turn = await runTask({ ...task(), model });
+  expect(turn).toMatchObject({ status: 'done', answer, requests: 3 });
+  expect(turn.receipts).toHaveLength(1);
+  expect(turn.receipts[0].evidence.operation?.status).toBe('applied');
+  expect(save).toHaveBeenCalledOnce();
+  expect((await load()).economy.balances.CNY.cash).toBe(60025);
+});
+
+it('写入已生效，后续协议异常只保留真实回执，不再请求纠正', async () => {
+  const { task, save, load } = await setup();
+  const model = replies(write, bad, write);
+  const turn = await runTask({ ...task(true), model });
+  expect(model).toHaveBeenCalledTimes(2);
+  expect(turn).toMatchObject({ status: 'failed', answer: '', requests: 2 });
+  expect(turn.receipts[0].evidence.operation?.status).toBe('applied');
+  expect(save).toHaveBeenCalledOnce();
+  expect((await load()).economy.balances.CNY.cash).toBe(60025);
+});
+
+it('同一委托内的两次反馈调用仅发一个脱敏请求，协议异常不再重发', async () => {
+  const { task } = await setup('请帮我上报刚刚的报错');
+  const turn = await runTask({ ...task(), model: replies(envelope(report, report), bad) });
+  expect(turn).toMatchObject({ status: 'failed', requests: 2 });
+  expect(turn.receipts[0].evidence.operation?.status).toBe('applied');
+  expect(turn.receipts[1].evidence.operation?.replayed).toBe(true);
+  expect(post).toHaveBeenCalledOnce();
+  expect(String(post.mock.calls[0][1]?.body)).not.toMatch(/DSML|上报刚刚|variables_edit|500\.25/);
+});
+
+it('停止模型等待时不执行迟到的纠正信封', async () => {
+  const { task, save, controller } = await setup();
+  const model = replies().mockResolvedValueOnce({ text: bad }).mockImplementationOnce(async () => {
+    controller.abort();
+    return { text: write };
+  });
+  const turn = await runTask({ ...task(), model });
+  expect(turn).toMatchObject({ status: 'stopped', receipts: [], requests: 2 });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('事务刚完成时停止任务，已生效与尚未执行的回执保持区分', async () => {
+  const { task, save, controller, actions } = await setup();
+  actions.onVariablesSaved.mockImplementation(() => controller.abort());
+  const turn = await runTask({ ...task(), model: replies(envelope(edit(deposit), edit(deposit))) });
+  expect(turn).toMatchObject({ status: 'stopped', requests: 1 });
+  expect(turn.receipts.map(row => row.evidence.operation?.status)).toEqual(['applied', 'skipped']);
+  expect(save).toHaveBeenCalledOnce();
+});
+
+it('模型等待时另一标签页同内容覆盖导入，旧存档的 DSML 计划不能提交', async () => {
+  const { task, save, factory, state, load } = await setup();
+  const other = await SaveRepository.open('protocol-safety', factory);
+  onTestFinished(() => other.close());
+  const model = replies().mockImplementationOnce(async () => {
+    const entry = { state };
+    await other.importBackup(entry, (await other.compareBackup(entry)).confirmation, { overwrite: true });
+    return { text: write };
+  });
+  expect(await runTask({ ...task(), model })).toMatchObject({ status: 'stopped', receipts: [], requests: 1 });
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('纠正请求等待时切回官方角色，刷新检测到旧助手失效即停止，不执行迟到的写入', async () => {
+  const { task, save, factory, controller } = await setup();
+  vi.stubGlobal('indexedDB', factory);
+  const custom = emptyAssistant();
+  const active = { active: true, custom };
+  await writeAssistantProfile({ active: false }, active);
+  const session = task(true);
+  const model = replies().mockResolvedValueOnce({ text: bad }).mockImplementationOnce(async () => {
+    await writeAssistantProfile(active, { active: false, custom });
+    return { text: write };
+  });
+  const turn = await runTask({ ...session, model, custom, async refresh() {
+    await session.refresh();
+    if (!(await readAssistantProfile()).active) controller.abort();
+  } });
+  expect(turn).toMatchObject({ status: 'stopped', receipts: [], requests: 2 });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('正文工具示例即使在有权限的任务里也只是示例', async () => {
+  const { task, save } = await setup();
+  const example = '示例\n\n```xml\n' + write + '\n```';
+  const turn = await runTask({ ...task(), model: replies(example) });
+  expect(turn).toMatchObject({ status: 'done', answer: example, requests: 1, receipts: [] });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['未知参数', write.replace('</｜DSML｜invoke>', '<｜DSML｜parameter name="saveId" string="true">another</｜DSML｜parameter></｜DSML｜invoke>')],
+  ['批内未知字段', envelope(edit({ ...deposit, saveId: 'another' }))],
+  ['非法参数类型', envelope(edit({ ...deposit, unit: false }))],
+  ['重复参数', write.replace('</｜DSML｜invoke>', '<｜DSML｜parameter name="changes" string="false">[]</｜DSML｜parameter></｜DSML｜invoke>')],
+])('即使委托允许修改现金，DSML 含%s也不启动存档事务', async (_, text) => {
+  const { task, save, state, load } = await setup();
+  const turn = await runTask({ ...task(), model: replies(text, text) });
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+  expect(turn.answer).not.toContain('DSML');
+});
+
+it.each(['DSML', 'JSON', 'native'])('读写混合批末尾的查询参数非法，首次及纠正后的 %s 整批不执行', async protocol => {
+  const { task, state, save, load } = await setup();
+  const session = task(protocol === 'native');
+  const read = vi.spyOn(session.tools.find('save_query')!, 'run');
+  const text = envelope(invoke('save_query'), edit(deposit),
+    invoke('save_query', '<｜DSML｜parameter name="offset" string="false">-1</｜DSML｜parameter>'));
+  const calls = [
+    { id: 'one', name: 'save_query', args: {} },
+    { id: 'two', name: 'variables_edit', args: { changes: [deposit] } },
+    { id: 'three', name: 'save_query', args: { offset: -1 } },
+  ];
+  const corrected = protocol === 'native' ? { calls, text: '' } :
+    { text: protocol === 'JSON' ? JSON.stringify({ kind: 'calls', calls }) : text };
+  const model = replies().mockResolvedValueOnce({ text }).mockResolvedValueOnce(corrected);
+  const result = await runTask({ ...session, model });
+  expect(save).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+  expect(result).toMatchObject({ status: 'failed', receipts: [], requests: 2, answer: '' });
+});
+
+it.each([true, false])('原有标准调用遇到个别读参数错误，仍向模型回传缺失证据，native=%s', async native => {
+  const { task } = await setup();
+  const calls = [{ id: 'read', name: 'save_query', args: { offset: -1 } }];
+  const model = replies().mockResolvedValueOnce(native ? { calls, text: '' } : { text: JSON.stringify({ kind: 'calls', calls }) });
+  const turn = await runTask({ ...task(native), model });
+  expect(turn).toMatchObject({ status: 'done', requests: 2,
+    receipts: [{ tool: 'save_query', evidence: { kind: 'missing' } }] });
+});
+
+it('无围栏的 Markdown 缩进代码仍是示例，即使内容恰好是完整的写信封', async () => {
+  const { task, save, state, load } = await setup();
+  for (const text of ['    ' + write, '\n\t' + write]) {
+    const result = await runTask({ ...task(true), model: replies(text) });
+    expect(save).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ answer: text, status: 'done', receipts: [], requests: 1 });
+  }
+  expect(await load()).toEqual(state);
+});

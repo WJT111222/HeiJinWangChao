@@ -21,7 +21,7 @@ function classify(code: string, status?: number): FeedbackClassification {
     'rejected', 'MEMORY_BUDGET'].includes(code)) return 'configuration';
   if (['network', 'timeout', 'stream_interrupted', 'rate_limit', 'server', 'content_filter',
     'model_list_format', 'model_list_pagination'].includes(code)) return 'channel';
-  if (['empty', 'output_limit', 'schema_fields', 'data_integrity', 'amount_balance', 'time_data', 'invalid_json',
+  if (['tool_protocol', 'empty', 'output_limit', 'schema_fields', 'data_integrity', 'amount_balance', 'time_data', 'invalid_json',
     'variable_text_syntax', 'invalid_output', 'event_entry', 'time_preflight', 'money_unit', 'permission',
     'MEMORY_OUTPUT', 'MISSING_SUMMARY', 'TURN_TIME_REQUIRED', 'ALL_UPDATES_ISOLATED'].includes(code)) return 'model';
   return 'program';
