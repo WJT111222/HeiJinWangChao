@@ -40,7 +40,7 @@ export function updateDiagnosticSettings(changes: Partial<DiagnosticSettings>): 
     if (changes.automatic !== undefined) {
       const { grant } = preferences();
       localStorage.setItem(settingPrefix + 'automatic', changes.automatic ? grant ?? crypto.randomUUID() : '');
-      if (grant && !changes.automatic) void clearOutbox(grant).catch(() => {});
+      if (grant && !changes.automatic && grant !== activeGrant) void clearOutbox(grant).catch(() => {});
     }
     for (const key of ['reminders', 'deepAnalysis'] as const)
       if (changes[key] !== undefined) localStorage.setItem(settingPrefix + key, String(changes[key]));
@@ -50,6 +50,7 @@ export function updateDiagnosticSettings(changes: Partial<DiagnosticSettings>): 
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let activeGrant: string | undefined;
 const sending = new Map<AbortController, string>();
 
 async function processQueue(grant: string, event?: Incident | Result) {
@@ -82,13 +83,18 @@ export function queueAutomaticReport(incident: Incident) {
   run(preferences().grant, incident);
 }
 
-function wake() { run(preferences().grant); }
-
-function changed() {
+function wake() {
   const current = preferences().grant;
+  // A different tab may clear all settings, bypassing this page's settings handler.
+  if (activeGrant && activeGrant !== current) void clearOutbox(activeGrant).catch(() => {});
+  activeGrant = current;
   clearTimeout(timer);
   for (const [controller, grant] of sending) if (grant !== current) controller.abort();
   run(current);
+}
+
+function changed() {
+  wake();
   for (const listener of listeners) listener();
 }
 
@@ -102,6 +108,7 @@ export function startAutomaticReports() {
     window.removeEventListener('storage', storage);
     window.removeEventListener('online', wake);
     window.removeEventListener('pageshow', wake);
+    activeGrant = undefined;
     clearTimeout(timer);
   };
 }

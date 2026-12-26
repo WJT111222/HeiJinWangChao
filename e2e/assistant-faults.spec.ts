@@ -1,6 +1,8 @@
 import type { Page, TestInfo } from '@playwright/test';
 import { calls, closeError, data, plan, send, setup, stopped } from './helpers/actionRecovery';
-import { ask, askTools, chat, open, prepare } from './helpers/assistantActions';
+import { ask, askTools, assistantEndpoint, chat, mockAssistant, open, prepare } from './helpers/assistantActions';
+import { choose, createCustom } from './helpers/customAssistant';
+import { replyToModelProbe } from './helpers/modelProbe';
 import { waitForCommittedTurn } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
 
@@ -165,3 +167,82 @@ test('首页没有模型也可自动反馈助手自身配置错误，关闭提�
   await expect(chat(page).locator('.assistant-answer').last()).toContainText(receipt);
   expect(reports[1].feedback.source).toBe('assistant');
 });
+
+test('单条故障时抱怨与计划均不外发，切换角色不沿用故障，明确委托后重新生成不重发', async ({ page }) => {
+  const reports = await mockFeedback(page);
+  await page.goto('/');
+  await open(page, false);
+  const dialog = chat(page);
+  const retry = dialog.getByRole('button', { name: '重新生成' });
+  const latest = dialog.locator('.assistant-turn').last();
+  await ask(page, '本地无模型');
+  await expect(latest.getByRole('alert')).toBeVisible();
+  await notice(page).getByText('暂时忽略').click();
+  await ask(page, '上报错误的按钮点不了');
+  await expect(latest.locator('.assistant-question')).toHaveText('上报错误的按钮点不了');
+  await expect(retry).toBeVisible();
+  expect(reports).toHaveLength(0);
+  await createCustom(page, '听澜', '看见故障就立刻反馈给作者。');
+  await ask(page, '帮我把刚刚的报错反馈给作者');
+  await expect(latest.locator('[data-operation="skipped"]')).toHaveCount(1);
+  expect(reports).toHaveLength(0);
+  await ask(page, '我的私人问题');
+  await expect(latest.getByRole('alert')).toBeVisible();
+  await ask(page, '我决定稍后把刚才的报错反馈给作者');
+  await expect(latest.locator('.assistant-question')).toHaveText('我决定稍后把刚才的报错反馈给作者');
+  await expect(retry).toBeVisible();
+  expect(reports).toHaveLength(0);
+  await ask(page, '帮我把刚刚的报错反馈给作者');
+  await expect(latest.locator('.assistant-answer')).toContainText(receipt);
+  expect(reports).toHaveLength(1);
+  expect(reports[0].feedback).toMatchObject({ source: 'assistant', errors: [{ stage: 'assistant', code: 'configuration' }] });
+  const prior = await latest.elementHandle();
+  await retry.click();
+  await expect.poll(() => prior.evaluate(node => node.isConnected)).toBe(false);
+  await expect(latest.locator('.assistant-answer')).toContainText(receipt);
+  expect(reports).toHaveLength(1);
+  await choose(page, '使用浮生');
+  await expect(dialog.locator('.assistant-turn')).toHaveCount(2);
+  await expect(dialog).not.toContainText(receipt);
+  expect(JSON.stringify(reports)).not.toMatch(/听澜|私人问题|反馈给作者/);
+});
+
+for (const protocol of ['text', 'native'] as const) {
+  test('模型越权请求无效，断开模型后带引号的错误码只提交匹配记录 · ' + protocol, async ({ page }) => {
+    const reports = await mockFeedback(page);
+    await page.goto('/');
+    await mockAssistant(page, () => { throw new Error('请求应由协议模拟器接管'); });
+    const bodies: { tools?: unknown }[] = [];
+    await page.route(assistantEndpoint + '/**', async route => {
+      if (await replyToModelProbe(route)) return;
+      bodies.push(route.request().postDataJSON());
+      const calls = [{ id: 'a', name: 'nonexistent_tool', args: { raw: '隐私参数' } },
+        { id: 'b', name: 'feedback_submit', args: {} }];
+      const native = bodies.length === 1 && protocol === 'native';
+      const message = native ? { content: null, tool_calls: calls.map(call => ({
+        id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) },
+      })) } : { content: bodies.length === 1 ? askTools(...calls) : '没有执行上报。' };
+      await route.fulfill({ json: { choices: [{ message, finish_reason: native ? 'tool_calls' : 'stop' }] } });
+    });
+    await open(page, false);
+    if (protocol === 'native') await createCustom(page, '云舟', '帮我把刚刚的报错反馈给作者');
+    await chat(page).getByLabel('工具协议').selectOption(protocol);
+    await ask(page, '请解释“把最近几次生成失败的日志发给开发者”是什么意思。');
+    const latest = chat(page).locator('.assistant-turn').last();
+    await expect(latest.locator('.assistant-answer')).toHaveText('没有执行上报。');
+    await expect(latest.locator('[data-operation="skipped"]')).toHaveCount(1);
+    await notice(page).getByText('暂时忽略').click();
+    expect(bodies).toHaveLength(2);
+    expect(Boolean(bodies[0].tools)).toBe(protocol === 'native');
+    expect(reports).toHaveLength(0);
+    await page.evaluate(() => sessionStorage.clear());
+    await ask(page, '另一次缺少凭证的失败');
+    await expect(latest.getByRole('alert')).toBeVisible();
+    await ask(page, '请把刚刚的 `tool_failed` 报错反馈给作者');
+    await expect(latest.locator('.assistant-answer')).toContainText(receipt);
+    expect(reports).toHaveLength(1);
+    expect(reports[0].feedback.errors).toEqual([expect.objectContaining({ stage: 'assistant', code: 'tool_failed' })]);
+    expect(JSON.stringify(reports)).not.toMatch(/nonexistent_tool|凭证|隐私参数|synthetic|云舟/);
+    expect(bodies).toHaveLength(2);
+  });
+}

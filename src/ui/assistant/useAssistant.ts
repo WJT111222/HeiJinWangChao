@@ -1,5 +1,6 @@
 import { assistantName, type CustomAssistant } from '../../assistant/character';
 import { FaultContext } from './faultInbox';
+import type { Incident } from '../../services/feedback/incidents';
 import { runLocalFeedback } from '../../assistant/feedback';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
@@ -43,7 +44,7 @@ interface Active {
 }
 
 export function useAssistant(scope: AssistantScope, settings: Settings,
-  host: Omit<ReadHost, 'scope' | 'settings'> & { isCurrent(): Promise<boolean> }, custom?: CustomAssistant) {
+  host: Omit<ReadHost, 'scope' | 'settings' | 'isCurrent'> & { isCurrent(): Promise<boolean> }, custom?: CustomAssistant) {
   // The app remounts the dialog whenever its save instance changes.
   const faults = useContext(FaultContext);
   const [store] = useState(() => createThreads(scope, custom?.id));
@@ -204,9 +205,8 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       if (active.current === running) faults?.failure('assistant', failure, custom?.id);
     }
     const incidents = faults?.incidents(custom?.id) ?? [];
-    const isCurrent = async () => active.current === running && await host.isCurrent()
-      && active.current === running && (!scope || host.workflow?.actions?.state.saveId === scope.saveId
-        && host.workflow.actions.instance === scope.instance && host.workflow.actions.state.createdAt === scope.createdAt);
+    const isCurrent = async (records: readonly Incident[]) => active.current === running && await host.isCurrent()
+      && !!faults && await faults.canSubmit(scope, host, records, custom?.id) && active.current === running;
     try {
       if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update, previousRun: previousRun ?? retry })) return;
       if (active.current !== running) return;

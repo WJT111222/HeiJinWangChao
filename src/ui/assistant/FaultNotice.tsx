@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { assistantName } from '../../assistant/character';
 import type { inspectFault } from '../../assistant/faultRepair';
 import type { ReadHost } from '../../assistant/session';
@@ -56,17 +56,19 @@ function Notice({ host, fault, analysis, dismiss }: {
   host: ReadHost; fault: Fault; analysis?: string; dismiss(): void;
 }) {
   const custom = useContext(ActiveAssistant);
+  const inbox = useContext(FaultContext)!;
   const { incident, entry } = fault;
   const [view, setView] = useState<View>('brief');
   const [inspection, setInspection] = useState<Inspection>();
   const [repair, setRepair] = useState('');
   const [receipt, setReceipt] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState('');
   const [pending, setPending] = useState(false);
   const [manual, setManual] = useState(false);
   const [reading, setReading] = useState(false);
   const task = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => task.current?.abort(), []);
+  const delivery = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => () => { task.current?.abort(); delivery.current?.abort(); }, []);
   useEffect(() => {
     if (view !== 'brief' || reading) return;
     const timer = setTimeout(dismiss, 16_000);
@@ -95,11 +97,16 @@ function Notice({ host, fault, analysis, dismiss }: {
   async function send() {
     if (pending || receipt) return;
     setPending(true);
-    setFailed(false);
+    setFailure('');
+    const { signal } = delivery.current = new AbortController();
     try {
-      const { id } = await submitIncidents([incident]);
+      if (!await inbox.canSubmit(host.scope, host, [incident], custom?.id)) {
+        setFailure('无法核实当前存档或故障记录，未发送反馈。请重新核对。');
+        return;
+      }
+      const { id } = await submitIncidents([incident], { signal });
       setReceipt(id);
-    } catch { setFailed(true); }
+    } catch { setFailure('未取得有效回执，无法确认是否送达。可用同一编号重试。'); }
     finally { setPending(false); }
   }
   const title = feedbackErrorStages[incident.stage];
@@ -131,7 +138,7 @@ function Notice({ host, fault, analysis, dismiss }: {
         <p>仅提交此条匿名技术报告，不含原文、附件或存档。</p>
         <details><summary>预览发送内容</summary><pre>{JSON.stringify(previewIncidents([incident]), null, 2)}</pre></details>
         {receipt ? <p role="status">反馈编号 · {receipt}</p> : <>
-          {failed && <p role="alert">未取得有效回执，无法确认是否送达。可用同一编号重试。</p>}
+          {failure && <p role="alert">{failure}</p>}
           <button disabled={pending} className="fault-confirm" onClick={send}>{pending ? '正在提交…' : '委托助手提交'}</button>
           {entry && host.workflow?.entries.includes(entry) && <button disabled={pending} onClick={() => setManual(true)}>手动选择附件</button>}
         </>}

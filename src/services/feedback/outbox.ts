@@ -6,10 +6,14 @@ import { incidentKey, previewIncidents, type Incident } from './incidents';
 const minute = 60_000;
 const ttl = 24 * 60 * minute;
 const maxTasks = 24;
+// No eviction within a live aggregate: dropping an older key would count replays again.
+const maxOccurrences = 1_024;
 const retryDelays = [minute, 5 * minute];
 
 const taskSchema = z.strictObject({
   submission: feedbackSubmissionSchema,
+  // Local only. Older tasks can recover at least the two endpoints from their report.
+  timestamps: z.array(z.int()).max(maxOccurrences).optional(),
   attempts: z.int().min(0).max(retryDelays.length + 1),
   due: z.int().nonnegative(),
   expires: z.int().nonnegative(),
@@ -28,6 +32,9 @@ function automaticIncident(task: Task) {
 function collect(tasks: Task[], incident: Incident, now: number) {
   const feedback = previewIncidents([incident]);
   feedback.source = 'automatic';
+  const error = feedback.errors[0];
+  const at = Date.parse(error.time);
+  error.time = new Date(at).toISOString();
   const match = tasks.find(task => {
     const other = task.submission.feedback;
     return other.version === feedback.version && other.build === feedback.build
@@ -37,14 +44,21 @@ function collect(tasks: Task[], incident: Incident, now: number) {
     // Never reuse an ID with changed contents after an attempt, even if its response was lost.
     if (match.attempts) return;
     const previous = automaticIncident(match)!;
-    if (previous.time === incident.time) return;
-    previous.count = Math.min(100_000, (previous.count ?? 1) + 1);
-    previous.firstAt = [previous.firstAt ?? previous.time, incident.time].sort()[0];
-    previous.time = [previous.time, incident.time].sort()[1];
+    const times = match.timestamps ??= previous.firstAt
+      ? [Date.parse(previous.firstAt), Date.parse(previous.time)] : [Date.parse(previous.time)];
+    const count = previous.count ?? 1;
+    if (count >= maxOccurrences || times.length >= maxOccurrences || times.includes(at)) return;
+    times.push(at);
+    previous.count = count + 1;
+    previous.firstAt = new Date(Math.min(Date.parse(previous.firstAt ?? previous.time), at)).toISOString();
+    if (at > Date.parse(previous.time)) previous.time = error.time;
     return;
   }
   if (tasks.length === maxTasks) return;
-  tasks.push({ submission: { submissionId: crypto.randomUUID(), feedback }, attempts: 0, closed: false,
+  // A capture always represents one event. Only this transaction can aggregate occurrences.
+  delete error.count;
+  delete error.firstAt;
+  tasks.push({ submission: { submissionId: crypto.randomUUID(), feedback }, timestamps: [at], attempts: 0, closed: false,
     due: now + 1_500, expires: now + ttl });
 }
 
@@ -95,6 +109,7 @@ export async function advanceOutbox(grant: string, online: boolean, event?: Inci
       const next = ready[0];
       const claim = online && next?.due <= now ? next : undefined;
       if (claim) {
+        delete claim.timestamps; // Claim freezes the payload; retries no longer aggregate.
         claim.attempts++;
         claim.due = now + 30_000; // Longer than the feedback transport deadline.
       }

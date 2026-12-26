@@ -141,6 +141,114 @@ it('自动与深度分析默认关闭，读取设置无副作用，三个开关�
   expect(send).not.toHaveBeenCalled();
 });
 
+const channel = (n: number): Incident => ({ stage: 'story', code: 'network', classification: 'channel', time: time(n) });
+
+it.each([
+  ['AAB', 2], ['ABA', 2], ['ABC', 3], ['ABCB', 3], ['CBABCA', 3], ['CACBAC', 3],
+] as const)('离线跨页重入 %s 仅累计 %i 次，不能提前触发渠道上报', async (order, expected) => {
+  const key = crypto.randomUUID();
+  for (const letter of order) {
+    // Each call opens a fresh database connection. No page-local object survives.
+    await advanceOutbox(key, false, channel('ABC'.indexOf(letter)));
+  }
+  const [task] = await stored(key);
+  const error = { ref: 1, ...channel(expected - 1), count: expected, firstAt: time() };
+  expect(task.submission.feedback.errors).toEqual([error]);
+  vi.setSystemTime(now + 3_000);
+  const { submission } = await advanceOutbox(key, true);
+  if (expected < 3) expect(submission).toBeUndefined();
+  else expect(submission).toEqual(task.submission);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('并发标签页重复上报一条同毫秒记录只计一次，留存期满后可重新累计', async () => {
+  const key = crypto.randomUUID();
+  await Promise.all([channel(0), channel(0), { ...channel(0), time: time().replace('.000Z', 'Z') }]
+    .map(event => advanceOutbox(key, false, event)));
+  const [before] = await stored(key);
+  expect(before.submission.feedback.errors).toEqual([{ ref: 1, ...channel(0) }]);
+  vi.setSystemTime(now + 24 * 60 * 60_000);
+  await advanceOutbox(key, true, channel(0));
+  const [after] = await stored(key);
+  expect(after.submission.submissionId).not.toBe(before.submission.submissionId);
+  expect(after.submission.feedback.errors).toEqual([{ ref: 1, ...channel(0) }]);
+});
+
+it('达到渠道阈值前重复的中间故障不计数，发送时仅带首末时间与次数', async () => {
+  network.onLine = false;
+  updateDiagnosticSettings({ automatic: true });
+  for (const i of [0, 2, 1, 1]) queueAutomaticReport(channel(i));
+  await vi.waitFor(async () => expect((await stored())[0].submission.feedback.errors[0].count).toBe(3));
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(send).not.toHaveBeenCalled();
+  network.onLine = true;
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(async () => expect((await stored())[0].closed).toBe(true));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(payload().feedback.errors).toEqual([{ ref: 1, ...channel(2), count: 3, firstAt: time() }]);
+  expect(feedbackSubmissionSchema.safeParse(payload()).success).toBe(true);
+  expect(JSON.stringify(payload())).not.toContain(time(1));
+  expect(JSON.stringify(await stored())).not.toContain(String(now + 1));
+});
+
+it('单次捕获不能带入旧聚合数，索引满后不驱逐旧时间戳，不改变已冻结的重试载荷', async () => {
+  const key = crypto.randomUUID();
+  await advanceOutbox(key, false, { ...channel(0), firstAt: time(-1), count: 3 });
+  const [task] = await stored(key);
+  expect(task.submission.feedback.errors).toEqual([{ ...channel(0), ref: 1 }]);
+  // Seed the penultimate slot to exercise the bound without a thousand IDB round trips.
+  task.timestamps = Array.from({ length: 1023 }, (_, i) => now + i);
+  Object.assign(task.submission.feedback.errors[0], { count: 1023, firstAt: time(), time: time(1022) });
+  const db = await request(indexedDB.open('heijin.feedback-outbox', 1));
+  try { await request(db.transaction('queue', 'readwrite').objectStore('queue').put([task], key)); }
+  finally { db.close(); }
+  for (const n of [1023, 1024, 0, 1]) await advanceOutbox(key, false, channel(n));
+  const [bounded] = await stored(key);
+  expect(bounded.timestamps).toHaveLength(1024);
+  expect(bounded.timestamps).toContain(now);
+  expect(bounded.submission.feedback.errors).toEqual([{ ...channel(1023), ref: 1, firstAt: time(), count: 1024 }]);
+  vi.setSystemTime(now + 2_000);
+  const { submission } = await advanceOutbox(key, true);
+  expect(submission).toEqual(bounded.submission);
+  expect((await stored(key))[0].timestamps).toBeUndefined();
+  vi.setSystemTime(now + 33_000);
+  expect((await advanceOutbox(key, true, channel(1024))).submission).toEqual(submission);
+});
+
+it('旧待发记录根据首末时间识别重复，新增唯一记录后沿用旧编号', async () => {
+  const key = crypto.randomUUID();
+  const feedback = previewIncidents([{ ...channel(1), firstAt: time(), count: 2 }]);
+  feedback.source = 'automatic';
+  const old = { submission: { submissionId: crypto.randomUUID(), feedback },
+    attempts: 0, due: now, closed: false, expires: now + 60_000 };
+  await advanceOutbox(key, false);
+  const db = await request(indexedDB.open('heijin.feedback-outbox', 1));
+  try { await request(db.transaction('queue', 'readwrite').objectStore('queue').put([old], key)); }
+  finally { db.close(); }
+  expect((await advanceOutbox(key, true, channel(0))).submission).toBeUndefined();
+  const result = await advanceOutbox(key, true, channel(2));
+  expect(result.submission).toMatchObject({ submissionId: old.submission.submissionId,
+    feedback: { errors: [{ ...channel(2), firstAt: time(), count: 3 }] } });
+});
+
+it('另一页撤销自动授权后清理离线记录，重进和联网均不会发送旧任务', async () => {
+  network.onLine = false;
+  updateDiagnosticSettings({ automatic: true });
+  const key = grant();
+  queueAutomaticReport(item());
+  await vi.waitFor(async () => expect(await stored(key)).toHaveLength(1));
+  values.clear();
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: null }));
+  expect(readDiagnosticSettings().automatic).toBe(false);
+  await vi.waitFor(async () => expect(await stored(key)).toBeUndefined());
+  updateDiagnosticSettings({ automatic: true });
+  expect(grant()).not.toEqual(key);
+  network.onLine = true;
+  window.dispatchEvent(new Event('pageshow'));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('两个连接同时写入、领取及重进，合并相同时间戳，租约后保留完全一致的发送内容且冷却', async () => {
   const key = crypto.randomUUID();
   await Promise.all([advanceOutbox(key, true, item()), advanceOutbox(key, true, item()), advanceOutbox(key, true, item(20))]);

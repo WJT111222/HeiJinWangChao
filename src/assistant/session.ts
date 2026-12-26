@@ -21,7 +21,7 @@ export { requestedSources };
 export type ReadHost = Pick<ReadContext, 'scope' | 'repository' | 'settings' | 'workflow'> & {
   actions?: ActionHost;
   readonly incidents?: readonly Incident[];
-  isCurrent?(): Promise<boolean>;
+  isCurrent?(records: readonly Incident[]): Promise<boolean>;
 };
 
 /** One task owns all caches. Parallel tools share a readonly transaction, never a live transaction across model calls. */

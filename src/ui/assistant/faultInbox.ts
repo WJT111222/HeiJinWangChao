@@ -1,4 +1,5 @@
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import type { ReadHost } from '../../assistant/session';
 import { queueAutomaticReport, readDiagnosticSettings, startAutomaticReports, subscribeDiagnosticSettings } from '../../services/feedback/automatic';
 import { incidentFromError, incidentFromLog, incidentKey, type Incident } from '../../services/feedback/incidents';
 import type { RuntimeLogEntry } from '../game/runtimeLog';
@@ -24,6 +25,10 @@ export function createInbox() {
   function publish(changes: Partial<Snapshot>) {
     state = { ...state, ...changes };
     listeners.forEach(listener => listener());
+  }
+  function incidents(assistantId?: string) {
+    return history.filter(row => (row.incident.stage !== 'assistant' || row.assistantId === assistantId)
+      && !row.entry?.diagnostic?.retry?.recovered).map(row => row.incident);
   }
   function capture(fault: Fault) {
     if (!runtime) return;
@@ -70,9 +75,24 @@ export function createInbox() {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    incidents(assistantId?: string) {
-      return history.filter(row => (row.incident.stage !== 'assistant' || row.assistantId === assistantId)
-        && !row.entry?.diagnostic?.retry?.recovered).map(row => row.incident);
+    incidents,
+    async canSubmit(scope: ReadHost['scope'], host: Pick<ReadHost, 'repository' | 'workflow'>,
+      records: readonly Incident[], assistantId?: string) {
+      if (!runtime || !records.length) return false;
+      // Storage failures themselves must remain reportable when IndexedDB is unavailable.
+      if (scope && records.some(row => row.stage !== 'storage')) {
+        if (!host.repository) return false;
+        try {
+          // Existing readonly key + control check. No save decoding or lazy control creation.
+          await host.repository.readOfficialEdition(scope.saveId, scope.instance ?? null);
+        } catch { return false; }
+        const game = host.workflow?.actions;
+        if (!game || game.state.saveId !== scope.saveId || game.instance !== scope.instance
+          || game.state.createdAt !== scope.createdAt) return false;
+      }
+      // Check the selected objects after the asynchronous read, never substitute newer matches.
+      const available = incidents(assistantId);
+      return !!runtime && records.every(item => available.includes(item));
     },
     log(entry: RuntimeLogEntry, turnId?: string) {
       const incident = incidentFromLog(entry);

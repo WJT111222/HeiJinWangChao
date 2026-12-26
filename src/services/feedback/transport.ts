@@ -25,7 +25,9 @@ export async function postFeedback(submission: { submissionId: string; feedback:
     }
     const result = await response.json();
     const parsedId = submissionIdSchema.safeParse(result?.id);
-    if (parsedId.success) return { id: parsedId.data };
+    // The anonymous endpoint returns only { id } for a new report or an idempotent replay.
+    if ((response.status === 201 || response.status === 200) && parsedId.success && Object.keys(result).length === 1)
+      return { id: parsedId.data };
     throw new FeedbackRequestError(true);
   } catch (error) {
     if (error instanceof FeedbackRequestError) throw error;
