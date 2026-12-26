@@ -7,9 +7,9 @@ import type { TurnDraft } from '../domain/drafts';
 import { browserPromptOrder } from '../prompts/order';
 import type { OrderPreferences } from '../prompts/order';
 import { AiClient } from '../services/ai/client';
-import { AiConfigSchema } from '../services/ai/configuration';
+import { parseAiConfig } from '../services/ai/configuration';
 import type { AiConfig, AiStage } from '../services/ai/configuration';
-import { CredentialVault, credentialId } from '../services/ai/credentials';
+import { CredentialVault, credentialId, readChannelCredential } from '../services/ai/credentials';
 import { AiError, isContinuationDeliveryUnknown } from '../services/ai/errors';
 import { freeze, requestSnapshot } from '../services/ai/snapshot';
 import type { CompanionProfile } from '../services/local/companionProfile';
@@ -111,7 +111,7 @@ export class TurnCoordinator {
     try {
       // 凭证也复制到独立内存库；后续设置修改、密钥删除不会改变正在执行的尝试。
       const settings = freeze(SettingsSchema.parse(input.settings));
-      const config = freeze(AiConfigSchema.parse(input.config));
+      const config = freeze(parseAiConfig(input.config));
       const orderPreferences = freeze(
         structuredClone(input.orderPreferences ?? browserPromptOrder()),
       );
@@ -128,7 +128,7 @@ export class TurnCoordinator {
         },
       };
       const vault = new CredentialVault(store, store);
-      for (const id of config.channels.map(credentialId)) vault.set(id, input.vault.get(id));
+      for (const channel of config.channels) vault.set(credentialId(channel), readChannelCredential(config, channel, input.vault));
       let draft = TurnDraftSchema.parse(input.draft);
       return await withBrowserLock(input.draft.saveId, async (scope) => {
         const reread = async () => {

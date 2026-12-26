@@ -5,7 +5,7 @@ import { startStageAttempt, TurnDraftSchema, WorldResultSchema } from '../domain
 import type { TurnDraft } from '../domain/drafts';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
-import { AiConfigSchema } from '../services/ai/configuration';
+import { parseAiConfig } from '../services/ai/configuration';
 import type { AiConfig } from '../services/ai/configuration';
 import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
 import { AiError, safeAiError } from '../services/ai/errors';
@@ -47,8 +47,8 @@ export class WorldStage {
     const expected = TurnDraftSchema.parse(input.draft);
     return this.guard.run(expected.saveId, async (attempt) => {
       const settings = SettingsSchema.parse(input.settings),
-        config = AiConfigSchema.parse(input.config);
-      const secrets = channelCredentials(config, input.vault);
+        config = parseAiConfig(input.config, 'world');
+      const secrets = channelCredentials(config, input.vault, 'world');
       if (!settings.runtime.useWorldStage) throw new AiError('configuration');
       const [state, current] = await Promise.all([
         this.repository.load(expected.saveId),

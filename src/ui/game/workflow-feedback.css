@@ -11,7 +11,29 @@
   border-color: var(--gold);
   background: var(--selected);
 }
+[data-config-error] { white-space: pre-line; overflow-wrap: anywhere; }
+[data-config-error]::first-line, [data-config-error] p::first-line { font-weight: 600; }
+.mobile-diagnostics-sheet .config-repair ~ small { grid-column: 1 / -1; }
+.mobile-diagnostics-sheet .runtime-log .config-repair {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
+  padding-inline: 1rem;
+  margin: .4rem 0;
+  color: var(--gold);
+  border-color: var(--gold);
+}
 @media (max-width: 900px) {
+  .wf-mobile-content .workflow-errors:has([data-config-error]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    font-size: .85rem;
+  }
+  .wf-mobile-content .workflow-errors:has([data-config-error]) .wf-banner-tag { display: none; }
+  .wf-mobile-content .workflow-errors [data-config-error] { flex-basis: 100%; }
+  .wf-mobile-content .workflow-errors [data-config-error] p { margin: 0; }
+  .wf-mobile-content .workflow-errors [data-config-error] ~ button { min-height: 44px; }
   .wf-body,
   .wf-more {
     display: contents;

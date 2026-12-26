@@ -1,5 +1,6 @@
 import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
+import { configFields, safeConfigDiagnostic } from '../ai/configDiagnostic';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema } from '../../domain/memories/diagnostics';
 import { ProtocolSchema } from '../ai/configuration';
@@ -40,6 +41,7 @@ const base = {
   device: z.enum(['desktop', 'phone', 'tablet', 'other']),
 };
 const error = z.strictObject({
+  ...z.object(configFields).partial().shape,
   ref: index,
   time: z.iso.datetime(),
   stage: feedbackStageSchema,
@@ -68,7 +70,9 @@ const error = z.strictObject({
   worldRule: code.optional(),
   variableStep: code.optional(),
   diagnostic: failureDiagnosticSchema.optional(),
-});
+}).refine(entry => (entry.configRule === undefined && entry.configStage === undefined &&
+  entry.configSource === undefined && entry.routeMode === undefined) ||
+  ((entry.code === 'configuration' || entry.code === 'credentials') && !!safeConfigDiagnostic(entry)));
 const attachment = z.strictObject({
   errorRef: index,
   content: z.string().min(1).max(feedbackAttachmentLimit).optional(),

@@ -1,3 +1,4 @@
+import { configTarget, safeConfigDiagnostic, type ConfigTarget } from '../../services/ai/configDiagnostic';
 import { entityDependencyReasons } from '../../domain/entityDependencyError';
 import { summaryNames } from '../../domain/memories/configuration';
 import { memorySteps } from '../../domain/memories/diagnostics';
@@ -29,22 +30,25 @@ const ruleNames = {
 export function RuntimeLogPanel({
   entries,
   feedbackLogs,
+  onOpenConfig,
   onClear,
   draft,
   recovery,
 }: {
   entries: readonly RuntimeLogEntry[];
   feedbackLogs?: readonly RuntimeLogEntry[];
+  onOpenConfig?: (target: ConfigTarget) => void;
   onClear: () => void;
   draft?: TurnDraft;
   recovery?: string;
 }) {
-  const [copyFeedback, setCopyFeedback] = useState<{ id: number; ok: boolean } | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<{ id?: number; ok: boolean } | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const logElement = useRef<HTMLDetailsElement>(null);
   const errors = entries.filter((entry) => entry.kind === 'failed');
   const latestError = errors[errors.length - 1];
   const latestErrorId = latestError?.id;
+  const config = latestError?.configRule && safeConfigDiagnostic(latestError);
   const cancelled = entries.filter(entry => entry.kind === 'cancelled').at(-1);
   const failures = currentDraftFailures(draft);
   const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot, stageResponses.getSnapshot);
@@ -59,13 +63,14 @@ export function RuntimeLogPanel({
   useEffect(() => {
     if (latestErrorId !== undefined && logElement.current) logElement.current.open = true;
   }, [latestErrorId]);
-  async function copyOne(entry: RuntimeLogEntry) {
+  async function copyErrors(entry?: RuntimeLogEntry) {
+    const safeEntry = (error: RuntimeLogEntry) => error.diagnostic
+      ? { ...error, diagnostic: diagnosticFor(error) } : error.memory ?? error;
     try {
-      // Copy exactly one already-sanitized failed event; never include earlier workflow events.
-      await navigator.clipboard.writeText(JSON.stringify(entry.diagnostic ? { ...entry, diagnostic: diagnosticFor(entry) } : entry.memory ?? entry, null, 2));
-      setCopyFeedback({ id: entry.id, ok: true });
+      await navigator.clipboard.writeText(JSON.stringify(entry ? safeEntry(entry) : errors.map(safeEntry), null, 2));
+      setCopyFeedback({ id: entry?.id, ok: true });
     } catch {
-      setCopyFeedback({ id: entry.id, ok: false });
+      setCopyFeedback({ id: entry?.id, ok: false });
     }
   }
   return (
@@ -81,8 +86,10 @@ export function RuntimeLogPanel({
         <div className="runtime-log-actions">
           {feedbackLogs && <button type="button" disabled={!feedbackLogs.some(entry => entry.kind === 'failed')}
             onClick={() => setFeedbackOpen(true)}>上报错误</button>}
+          {errors.length > 0 && <button type="button" onClick={() => void copyErrors()}>复制全部错误</button>}
           <button type="button" disabled={!entries.length} onClick={onClear}>清空日志</button>
         </div>
+        {copyFeedback && copyFeedback.id === undefined && <small role="status">{copyFeedback.ok ? '已复制全部错误日志' : '复制失败，请检查浏览器剪贴板权限'}</small>}
         {errors.length ? (
           <ol aria-label="错误日志条目">
             {[...errors].reverse().map((entry) => (
@@ -93,12 +100,14 @@ export function RuntimeLogPanel({
                     <strong>{runtimeStageNames[entry.stage]}{entry.memory && ' · ' + summaryNames[entry.memory.task]}</strong>
                     <span className="runtime-log-failure">错误</span>
                   </div>
-                  <button type="button" onClick={() => void copyOne(entry)}>复制此条</button>
+                  <button type="button" onClick={() => void copyErrors(entry)}>复制此条</button>
                 </div>
                 {copyFeedback?.id === entry.id && (
                   <small role="status">{copyFeedback.ok ? '已复制此条错误日志' : '复制失败，请检查浏览器剪贴板权限'}</small>
                 )}
-                <p>{entry.message}</p>
+                <p data-config-error={entry.configRule ? true : undefined}>{entry.message}</p>
+                {entry === latestError && config && onOpenConfig &&
+                  <button type="button" className="config-repair" onClick={() => onOpenConfig(configTarget(config))}>前往设置</button>}
                 {entry.diagnostic && <p>{failureDiagnosticSummary(entry.diagnostic)}</p>}
                 {entry.diagnostic && <details><summary>诊断详情</summary><pre className="response-code" tabIndex={0}>{JSON.stringify(diagnosticFor(entry), null, 2)}</pre></details>}
                 {isAuxiliaryModelOperation(entry.stage) && <FailedBookResponse response={responseFor(entry)} linked={Boolean(runtimeLogResponseId(entry))} />}
@@ -107,7 +116,7 @@ export function RuntimeLogPanel({
                 {entry.code && <small>错误码：{entry.code}</small>}
                 {entry.storyRule && <small>正文失败类型：{entry.storyRule} · {storyRuleNames[entry.storyRule]}</small>}
                 {entry.httpStatus && <small>HTTP 状态：{entry.httpStatus}</small>}
-                {entry.fieldPath && <small>字段：{entry.fieldPath}</small>}
+                {entry.fieldPath && !entry.configRule && <small>字段：{entry.fieldPath}</small>}
                 {entry.commandIndex && <small>命令序号：第 {entry.commandIndex} 条</small>}
                 {entry.commandType && <small>命令类型：{entry.commandType}</small>}
                 {entry.valuePath && <small>变量路径：{entry.valuePath}（实体 ID 已隐藏）</small>}

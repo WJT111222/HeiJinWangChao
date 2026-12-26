@@ -4,6 +4,7 @@ import type { StoryDiagnostic } from '../../domain/storyDiagnostics';
 import { storyFailure } from '../../services/validation/storyDiagnostics';
 import { DataError, IdSchema } from '../../domain/common';
 import { variableFailure } from '../../services/validation/variableDiagnostics';
+import { safeConfigDiagnostic, type ConfigDiagnostic } from '../../services/ai/configDiagnostic';
 import { isVariableStep } from '../../services/ai/errors';
 import type { VariableStep } from '../../services/ai/errors';
 import { safeAiError } from '../../services/ai/errors';
@@ -38,7 +39,7 @@ export type RuntimeLogReporter = (
 /** Anonymous, page-local correlation tokens, never actual save/turn IDs or player text. */
 export interface RuntimeLogScope { saveRef: string; turnRef: string }
 
-export interface RuntimeLogEntry extends Partial<StoryDiagnostic> {
+export interface RuntimeLogEntry extends Partial<StoryDiagnostic>, Partial<ConfigDiagnostic> {
   id: number;
   timestamp: string;
   stage: RuntimeLogStage;
@@ -157,7 +158,8 @@ export function runtimeLogEvent(
   const diagnostic = safeFailureDiagnostic(diagnosticTarget);
   if (safe.code === 'cancelled') return { ...entry, kind: 'cancelled', code: 'cancelled', message: `${label}已取消，未计入生成失败。` };
   const { details, status } = safe;
-  const path = details?.fieldPath;
+  const config = (safe.code === 'configuration' || safe.code === 'credentials') && safeConfigDiagnostic(details);
+  const path = details?.configRule ? undefined : details?.fieldPath;
   const type = details?.commandType;
   const entryReason = details?.worldRule === 'event_entry' && isEventEntryReason(details.eventEntryReason)
     ? eventEntryReasonNames[details.eventEntryReason] : undefined;
@@ -165,6 +167,7 @@ export function runtimeLogEvent(
     ...entry, code: safe.code, message: diagnostic?.openingTime
       ? `${storyRuleNames[diagnostic.openingTime.reason]}，正文已保留，本回合未结算。`
       : isStoryRule(details?.storyRule) ? safe.message : safe.message.split(' 字段：')[0] + (entryReason ? ` ${entryReason}。` : ''),
+    ...(config || {}),
     ...(isStoryRule(details?.storyRule) ? safeStoryDiagnostic(details) : {}),
     ...(typeof status === 'number' && status >= 100 && status < 600
       ? { httpStatus: status } : {}),
