@@ -141,7 +141,7 @@ for (const { mode, preset, digest } of cases) {
       }
       for (const [current, prior] of [
         ['联系人状态不是接听保证', '电话状态不是接听保证'],
-        ['玩家明确要求添加联系人时，无需安排交换联系方式的情节。', ''],
+        ['联系人是独立人物状态。玩家明确要求添加时由人物与实体阶段登记，无需安排见面、互动或交换联系方式，也不因登记改变人物关系。', ''],
       ]) {
         expect(body.split(current)).toHaveLength(2);
         previousWire = previousWire.replace(current, prior);
