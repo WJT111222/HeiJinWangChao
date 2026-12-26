@@ -1,4 +1,5 @@
 import { FaultContext } from '../assistant/faultInbox';
+import { configTarget, safeConfigDiagnostic, type ConfigTarget } from '../../services/ai/configDiagnostic';
 import { AssistantEntry } from '../assistant/AssistantEntry';
 import { inspectDraft, inspectSettlement, type WorkflowInspection } from '../../domain/updateInspection';
 import { formatBirthDate, personAge } from '../../domain/birthdays';
@@ -146,6 +147,7 @@ export function GameScreen({
   appearance,
   openingStart,
   onOpenSettings,
+  onOpenConfig,
   assistantRuntime,
   onOpenAssistant,
   theaterLeave,
@@ -171,6 +173,7 @@ export function GameScreen({
   appearance: 'day' | 'night';
   openingStart?: OpeningStart;
   onOpenSettings: () => void;
+  onOpenConfig: (target: ConfigTarget) => void;
   assistantRuntime?: RefObject<AssistantRuntime | undefined>;
   onOpenAssistant: () => void;
   theaterLeave: RefObject<TheaterLeaveGuard | null>;
@@ -717,7 +720,8 @@ export function GameScreen({
   const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && !isAuxiliaryModelOperation(entry.stage) && entry.kind !== 'started');
   const currentFailure = latestResult && latestResult.kind !== 'completed' ? latestResult : undefined;
   const hasWorkflowError = Boolean(failedStage || (workflowError && (!latestResult || currentFailure)));
-  const errorStage = currentFailure?.stage
+  const configFailure = currentFailure?.configRule ? safeConfigDiagnostic(currentFailure) : undefined;
+  const errorStage = configFailure?.configStage ?? currentFailure?.stage
     ?? workflowStages.find((stage) => draft?.stageStatus[stage] === 'failed')
     ?? (error ? 'story' : entities.error ? 'entities' : variables.error ? 'variables' : world.error ? 'world' : undefined);
   const errorLabel = errorStage && errorStage in stageLabels ? stageLabels[errorStage as keyof typeof stageLabels]
@@ -734,6 +738,7 @@ export function GameScreen({
     : (unresolvedOpening || openingIssue) ? '开局时间待补齐'
     : hasWorkflowError && submitError ? `${awaitingAction || rebindAction ? '行动发送' : '结算'}失败 · 查看详情`
     : hasWorkflowError && (currentFailure?.kind === 'cancelled' || currentFailure?.code === 'cancelled') ? '已取消 · 可恢复'
+    : hasWorkflowError && configFailure ? `${errorLabel || '全局 AI'}配置异常 · 查看详情`
     : hasWorkflowError ? `${errorLabel}${errorStage === 'commit' ? '' : '生成'}失败 · 查看详情`
     : awaitingAction ? '本回合已结算 · 等待行动'
     : !validDraft ? '草稿不可用 · 查看详情'
@@ -1049,7 +1054,7 @@ export function GameScreen({
     if (follow.current && reader.current) reader.current.scrollTop = reader.current.scrollHeight;
   }, [follow, progress?.narrative, progress?.nativeReasoning, progress?.compatibilityReasoning, progress?.planning, progress?.readingPhase, draft?.storyRevision]);
 
-  const errorMessages = [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
+  const errorMessages = configFailure && currentFailure ? [currentFailure.message] : [automatic.error, error, submitError, entities.error, variables.error, world.error].filter((message): message is string => Boolean(message));
   const diagnosticRecovery = busy ? '当前仍在处理，请等待结束或使用原有取消操作。'
     : !validDraft ? '当前草稿版本不可继续，请重新读取存档后检查。'
     : !navigator.locks ? '当前浏览器缺少 Web Locks，不能安全启动请求；请更换支持的浏览器并重新读档。'
@@ -1094,11 +1099,15 @@ export function GameScreen({
       {hasWorkflowError && workflowError && errorSignature !== dismissedError && (
         <div className="wf-banner workflow-errors" data-level="err" role="alert">
           <span className="wf-banner-tag" aria-hidden="true">误</span>
-          <div className="wf-banner-msg">
+          <div className="wf-banner-msg" data-config-error={configFailure ? true : undefined}>
             {errorMessages.map((message, i) => <p key={i}>{message}</p>)}
             {errorFailures.map((failure, i) => <small key={`code-${i}`}>{stageLabels[failure.stage]} · 安全失败码：{failure.errorCode} · {failureAttemptLabel(failure)}</small>)}
           </div>
-          {automatic.error && <button onClick={onOpenSettings}>打开 AI 设置</button>}
+          {configFailure
+            ? <button type="button" onClick={() => onOpenConfig(configTarget(configFailure))}>
+                {configFailure.configRule === 'channels_empty' ? '打开 AI 设置' : '前往设置'}
+              </button>
+            : automatic.error && <button onClick={onOpenSettings}>打开 AI 设置</button>}
           <button type="button" className="wf-banner-close" aria-label="关闭错误提示" title="关闭提示（运行诊断里仍保留完整记录）"
             onClick={() => setDismissedError(errorSignature)}>×</button>
         </div>
@@ -1535,7 +1544,7 @@ export function GameScreen({
             if (!busy) void generate(selection);
           }} />
       )}
-      {compactSidebars&&<MobileDiagnostics saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={clearLogs} open={diagnosticsOpen} onOpen={()=>{ if (!immersive) setDiagnosticsOpen(true); }} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
+      {compactSidebars&&<MobileDiagnostics onOpenConfig={target => { setDiagnosticsOpen(false); onOpenConfig(target); }} saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={clearLogs} open={diagnosticsOpen} onOpen={()=>{ if (!immersive) setDiagnosticsOpen(true); }} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}

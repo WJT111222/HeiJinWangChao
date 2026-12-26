@@ -1,0 +1,12 @@
+[
+  {"protocol": "anthropic", "device": "desktop", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "deepseek", "device": "desktop", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "gemini", "device": "desktop", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "openai", "device": "desktop", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "vertex", "device": "desktop", "rule": "model_whitespace", "inputs": 1, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "anthropic", "device": "mobile", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "deepseek", "device": "mobile", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "gemini", "device": "mobile", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "openai", "device": "mobile", "rule": "model_whitespace", "inputs": 0, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0},
+  {"protocol": "vertex", "device": "mobile", "rule": "model_whitespace", "inputs": 1, "clear": 0, "saveDisabled": true, "unchanged": true, "calls": 0}
+]

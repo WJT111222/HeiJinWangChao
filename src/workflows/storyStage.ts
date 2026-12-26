@@ -19,7 +19,7 @@ import type { CompanionProfile } from '../services/local/companionProfile';
 import type { SaveRepository } from '../services/storage/saveRepository';
 import { AiClient } from '../services/ai/client';
 import { requestSnapshot } from '../services/ai/snapshot';
-import { AiConfigSchema } from '../services/ai/configuration';
+import { parseAiConfig } from '../services/ai/configuration';
 import { storyInspections } from '../services/ai/storyInspection';
 import type { AiConfig } from '../services/ai/configuration';
 import { channelCredentials, type CredentialVault } from '../services/ai/credentials';
@@ -109,14 +109,14 @@ export class StoryStage {
     consent?.claim(expected);
     const confirmedWriting = consent?.writing;
     const captureInputs = () => {
-      const config = AiConfigSchema.parse(input.config);
+      const config = parseAiConfig(input.config, 'story');
       return {
         config,
         settings: SettingsSchema.parse(input.settings),
         companionProfile: input.companionProfile && structuredClone(input.companionProfile),
         orderPreferences: input.orderPreferences && structuredClone(input.orderPreferences),
         frozenStoryChannel: presetSelection ? requestSnapshot(config, 'story', input.vault) : undefined,
-        secrets: channelCredentials(config, input.vault),
+        secrets: channelCredentials(config, input.vault, 'story'),
       };
     };
     // 浏览器取得 Web Lock 本身也是异步的。预设、渠道与凭证在调用入口一起选定。

@@ -1,3 +1,4 @@
+import { type ConfigTarget } from '../../services/ai/configDiagnostic';
 import { isAuxiliaryModelOperation } from '../../services/ai/blackbookDiagnostic';
 import {useEffect,useId,useRef,useState,useSyncExternalStore} from 'react';
 import type {TurnDraft} from '../../domain/drafts';
@@ -11,7 +12,7 @@ import {StageResponsesPanel} from './StageResponsesPanel';
 import {SavedFailureSummary} from './SavedFailureSummary';
 
 const tabs=['概要','运行日志','请求用量','模型原文'] as const;
-export function MobileDiagnostics({saveId,turnId,draft,entries,feedbackLogs,onClear,open,onOpen,onClose,recovery,retrying=false}:{saveId:string;turnId?:string;draft?:TurnDraft;entries:readonly RuntimeLogEntry[];feedbackLogs?:readonly RuntimeLogEntry[];onClear:()=>void;open:boolean;onOpen:()=>void;onClose:()=>void;recovery?:string;retrying?:boolean}){
+export function MobileDiagnostics({onOpenConfig,saveId,turnId,draft,entries,feedbackLogs,onClear,open,onOpen,onClose,recovery,retrying=false}:{onOpenConfig:(target:ConfigTarget)=>void;saveId:string;turnId?:string;draft?:TurnDraft;entries:readonly RuntimeLogEntry[];feedbackLogs?:readonly RuntimeLogEntry[];onClear:()=>void;open:boolean;onOpen:()=>void;onClose:()=>void;recovery?:string;retrying?:boolean}){
  const latestError = entries.filter(entry => entry.stage !== 'memory' && !isAuxiliaryModelOperation(entry.stage) && entry.kind === 'failed').at(-1);
  const latest = latestError?.id, inlineOpeningRecovery = Boolean(latestError?.diagnostic?.openingTime);
  const id=useId(),[tab,setTab]=useState<typeof tabs[number]>('概要'),seen=useRef<number|undefined>(undefined),openLatest=useRef(onOpen);openLatest.current=onOpen;
@@ -31,7 +32,7 @@ export function MobileDiagnostics({saveId,turnId,draft,entries,feedbackLogs,onCl
     <SavedFailureSummary draft={draft} entries={entries} recovery={recovery}/>
     <p className="muted">仅显示现有临时诊断；候选与原始响应不等于正式世界或人物认知。</p>
    </>}
-   {tab==='运行日志'&&<RuntimeLogPanel draft={draft} entries={entries} feedbackLogs={feedbackLogs} onClear={onClear} recovery={recovery}/>}
+   {tab==='运行日志'&&<RuntimeLogPanel onOpenConfig={onOpenConfig} draft={draft} entries={entries} feedbackLogs={feedbackLogs} onClear={onClear} recovery={recovery}/>}
    {tab==='请求用量'&&<RequestUsage saveId={saveId}/>}
    {tab==='模型原文'&&<StageResponsesPanel draft={draft} saveId={saveId} turnId={turnId}/>}
   </section><p className="diagnostic-temporary">本页日志与模型原文刷新即清空；可在草稿或记忆设置查看持久失败摘要。</p>

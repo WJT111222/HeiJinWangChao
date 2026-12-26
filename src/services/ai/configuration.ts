@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiError, configError, type ConfigContext } from './errors';
 import { VertexConfigSchema, defaultVertex, vertexBaseUrl, vertexRoot } from './vertex';
 import { IdSchema } from '../../domain/common';
 import { readDocument } from '../local/documents';
@@ -32,7 +33,7 @@ export const modelIdSchema = z
 const endpointSchema = z
   .string()
   .refine((value) => classifyAiAddress(value) !== undefined, '服务地址须为 HTTP 或 HTTPS，不能含凭证、查询参数或片段');
-export const ChannelSchema = z.strictObject({
+const channelFields = z.strictObject({
   id: IdSchema,
   name: z.string().trim().min(1).max(100),
   protocol: ProtocolSchema,
@@ -51,7 +52,8 @@ export const ChannelSchema = z.strictObject({
     cotMode: z.enum(['off', 'confirmation', 'prefix']),
     cotModels: z.array(modelIdSchema),
   }),
-}).transform(channel => {
+});
+function normalizeChannel(channel: z.infer<typeof channelFields>) {
   if (channel.protocol === 'vertex') {
     // Recompute even for restored/imported settings. Credentials only go to the official host.
     return { ...channel, baseUrl: vertexBaseUrl(channel.vertex), generationRoute: 'direct' as const };
@@ -59,54 +61,179 @@ export const ChannelSchema = z.strictObject({
   return isDirectOnlyAiAddress(classifyAiAddress(channel.baseUrl))
     ? { ...channel, generationRoute: 'direct' as const }
     : channel;
-});
-export type Channel = z.infer<typeof ChannelSchema>;
-const direct = z.strictObject({
-  channelId: z.string(),
-  modelId: z.union([modelIdSchema, z.literal('')]),
-});
-function optionalRoute<M extends keyof typeof followTargets>(mode: M) {
-  return z.discriminatedUnion('mode', [
-    z.strictObject({ mode: z.literal(mode), independent: direct.optional() }),
-    direct.extend({ mode: z.literal('independent') }),
-  ]);
 }
-const AssistantRouteSchema = optionalRoute(routeDefaults.assistant);
-export const AiConfigSchema = z
-  .strictObject({
-    version: z.literal(1),
-    channels: z.array(ChannelSchema),
-    routes: z.strictObject({
-      story: direct,
-      entities: optionalRoute(routeDefaults.entities).optional(),
-      variables: optionalRoute(routeDefaults.variables),
-      world: optionalRoute(routeDefaults.world),
-      phone: optionalRoute(routeDefaults.phone).default({ mode: routeDefaults.phone }),
-      memory: optionalRoute(routeDefaults.memory).default({ mode: routeDefaults.memory }),
-      phoneGroup: optionalRoute(routeDefaults.phoneGroup).default({ mode: routeDefaults.phoneGroup }),
-      blackbook: optionalRoute(routeDefaults.blackbook).default({ mode: routeDefaults.blackbook }),
-      theater: optionalRoute(routeDefaults.theater).default({ mode: routeDefaults.theater }),
-      imagePrompt: optionalRoute(routeDefaults.imagePrompt).default({ mode: routeDefaults.imagePrompt }),
-      diary: optionalRoute(routeDefaults.diary).default({ mode: routeDefaults.diary }),
-      assistant: AssistantRouteSchema.default({ mode: routeDefaults.assistant }),
-    }).transform(routes => ({ ...routes, entities: routes.entities ?? structuredClone(routes.variables) })),
-  })
+export const ChannelSchema = channelFields.transform(normalizeChannel);
+export type Channel = z.infer<typeof ChannelSchema>;
+function routeSchema(modelId: z.ZodType<string, string>) {
+  const direct = z.strictObject({
+    channelId: z.string(),
+    modelId,
+  });
+  function optionalRoute<M extends keyof typeof followTargets>(mode: M) {
+    return z.discriminatedUnion('mode', [
+      z.strictObject({ mode: z.literal(mode), independent: direct.optional() }),
+      direct.extend({ mode: z.literal('independent') }),
+    ]);
+  }
+  return z.strictObject({
+    story: direct,
+    entities: optionalRoute(routeDefaults.entities).optional(),
+    variables: optionalRoute(routeDefaults.variables),
+    world: optionalRoute(routeDefaults.world),
+    phone: optionalRoute(routeDefaults.phone).default({ mode: routeDefaults.phone }),
+    memory: optionalRoute(routeDefaults.memory).default({ mode: routeDefaults.memory }),
+    phoneGroup: optionalRoute(routeDefaults.phoneGroup).default({ mode: routeDefaults.phoneGroup }),
+    blackbook: optionalRoute(routeDefaults.blackbook).default({ mode: routeDefaults.blackbook }),
+    theater: optionalRoute(routeDefaults.theater).default({ mode: routeDefaults.theater }),
+    imagePrompt: optionalRoute(routeDefaults.imagePrompt).default({ mode: routeDefaults.imagePrompt }),
+    diary: optionalRoute(routeDefaults.diary).default({ mode: routeDefaults.diary }),
+    assistant: optionalRoute(routeDefaults.assistant).default({ mode: routeDefaults.assistant }),
+  }).transform(routes => ({ ...routes, entities: routes.entities ?? structuredClone(routes.variables) }));
+}
+const routes = routeSchema(z.union([modelIdSchema, z.literal('')]));
+const editableRoutes = routeSchema(z.string());
+const AssistantRouteSchema = routes.in.shape.assistant.unwrap();
+const configFields = z.strictObject({
+  version: z.literal(1),
+  channels: z.array(ChannelSchema),
+  routes,
+});
+export const AiConfigSchema = configFields
   .superRefine((config, ctx) => {
     if (new Set(config.channels.map((c) => c.id)).size !== config.channels.length)
-      ctx.addIssue({ code: 'custom', message: '渠道 ID 重复' });
-    for (const route of Object.values(config.routes)) {
+      ctx.addIssue({ code: 'custom', path: ['channels'], message: '渠道 ID 重复' });
+    for (const [stage, route] of Object.entries(config.routes)) {
       const saved = 'independent' in route ? route.independent : undefined;
       if (
         'channelId' in route &&
         route.channelId &&
         !config.channels.some((c) => c.id === route.channelId)
       )
-        ctx.addIssue({ code: 'custom', message: '路由引用的渠道不存在' });
+        ctx.addIssue({ code: 'custom', path: ['routes', stage, 'channelId'], message: '路由引用的渠道不存在' });
       if (saved?.channelId && !config.channels.some((c) => c.id === saved.channelId))
-        ctx.addIssue({ code: 'custom', message: '独立模型选择引用的渠道不存在' });
+        ctx.addIssue({ code: 'custom', path: ['routes', stage, 'independent', 'channelId'], message: '独立模型选择引用的渠道不存在' });
     }
   });
 export type AiConfig = z.infer<typeof AiConfigSchema>;
+
+// Use the same chain for draft previews, request snapshots and error attribution.
+export function routeSelection(config: AiConfig, stage: ModelRoute) {
+  const seen = new Set<ModelRoute>();
+  let source = stage;
+  let mode: NonNullable<ConfigContext['mode']> = 'independent';
+  while (!seen.has(source)) {
+    seen.add(source);
+    const selected = config.routes?.[source];
+    if (!selected || typeof selected !== 'object') break;
+    if ('channelId' in selected && (source === 'story' || 'mode' in selected && selected.mode === 'independent'))
+      return { route: selected, context: { stage, source, mode } };
+    if (source === 'story' || !('mode' in selected) || selected.mode !== routeDefaults[source]) break;
+    mode = 'follow';
+    source = followTargets[selected.mode];
+  }
+  if (source === stage) throw configError('route_invalid', `routes.${stage}`, { stage });
+  throw configError('follow_missing', `routes.${source}`, {
+    stage, mode: 'follow', source: source === 'story' ? source : undefined,
+  });
+}
+
+export function modelIssue(value: unknown) {
+  return typeof value === 'string' && value !== value.trim() ? 'model_whitespace' : 'model_invalid';
+}
+
+export function channelIssue(path: PropertyKey[], channel: Partial<Channel> | undefined, context?: ConfigContext) {
+  const [field, part] = path;
+  const fail = (rule: Parameters<typeof configError>[0], name: string) => configError(rule, name, context);
+  switch (field) {
+    case 'id': return fail('channel_invalid', 'channel.id');
+    case 'name': return fail('channel_name', 'channel.name');
+    case 'protocol': return fail('protocol_invalid', 'channel.protocol');
+    case 'generationRoute': return fail('channel_invalid', 'channel.generationRoute');
+    case 'baseUrl': return fail(channel?.baseUrl ? 'base_url_invalid' : 'base_url_missing', 'channel.baseUrl');
+    case 'defaultModel': return fail(modelIssue(channel?.defaultModel), 'channel.defaultModel');
+    case 'vertex':
+      if (part === 'projectId') return fail('vertex_project', 'channel.vertex.projectId');
+      if (part === 'location') return fail('vertex_location', 'channel.vertex.location');
+      return fail('vertex_invalid', part === 'auth' ? 'channel.vertex.auth' : 'channel.vertex');
+    case 'parameters':
+      if (part === 'maxOutputTokens') return fail('output_tokens_invalid', 'channel.parameters.maxOutputTokens');
+      if (part === 'temperature') return fail('temperature_invalid', 'channel.parameters.temperature');
+      return fail('parameters_invalid', 'channel.parameters');
+    case 'compatibility': return fail('compatibility_invalid', part === 'cotModels' ? 'channel.compatibility.cotModels' : 'channel.compatibility');
+    default: return fail('channel_invalid', 'channel');
+  }
+}
+
+function routeName(value: unknown): value is ModelRoute {
+  return value === 'story' || typeof value === 'string' && Object.hasOwn(routeDefaults, value);
+}
+
+// A shared or unused channel has no unique owner during global document validation.
+export function channelOwner(config: AiConfig, channel: Channel, requested?: ModelRoute) {
+  if (!channel?.id) return;
+  if (requested) {
+    try {
+      const { context, route } = routeSelection(config, requested);
+      if (route.channelId === channel.id) return context;
+    } catch { /* The document may also have a broken route. */ }
+  }
+  const owners = Object.keys(config.routes ?? {}).filter(routeName).filter(stage => {
+    const selection = config.routes[stage];
+    return selection && typeof selection === 'object' && 'channelId' in selection && selection.channelId === channel.id;
+  });
+  if (owners.length === 1) {
+    try { return routeSelection(config, owners[0]).context; }
+    catch { /* No reliable source for a malformed route. */ }
+  }
+}
+
+// Only translate a schema failure. Never copy raw issue text, unknown keys or channel identifiers.
+export function configIssue(config: AiConfig, issue: z.ZodIssue, requested?: ModelRoute) {
+  const [root, key, field, nested] = issue.path;
+  if (root === 'channels') {
+    if (issue.code === 'custom' && key === undefined) return configError('duplicate_channel', 'channels');
+    if (typeof key !== 'number') return configError('channel_invalid', 'channels');
+    const channel = config.channels[key];
+    const owner = channelOwner(config, channel, requested);
+    return channelIssue(issue.path.slice(2), channel, owner);
+  }
+  if (root !== 'routes') return configError('config_invalid', 'aiConfig');
+  if (!routeName(key)) return configError('config_invalid', 'routes');
+  const route = config.routes[key];
+  const saved = field === 'independent';
+  const part = saved ? nested : field;
+  const prefix = `routes.${key}${saved ? '.independent' : ''}`;
+  const path = part === 'modelId' || part === 'channelId' || part === 'mode' ? prefix + '.' + part : prefix;
+  // A saved choice belongs to its own row even when a different route is currently in use.
+  let context: ConfigContext = { stage: key };
+  try {
+    const active = routeSelection(config, !saved && requested ? requested : key).context;
+    context = saved || active.source === key ? active : routeSelection(config, key).context;
+  } catch (error) {
+    if (!saved && error instanceof AiError && error.details?.configSource === key) return error;
+  }
+  if (issue.code === 'custom' && part === 'channelId')
+    return configError(saved ? 'saved_channel_missing' : 'channel_not_found', path, context);
+  if (route && typeof route === 'object') {
+    const direct = saved && 'independent' in route ? route.independent : route;
+    if (part === 'modelId' && direct && typeof direct === 'object' && 'modelId' in direct && typeof direct.modelId === 'string')
+      return configError(modelIssue(direct.modelId), path, context);
+    if (saved || 'mode' in route && route.mode === 'independent') return configError('independent_incomplete', path, context);
+  }
+  return configError('route_invalid', path, context);
+}
+
+export function parseAiConfig(value: unknown, stage?: ModelRoute) {
+  const result = AiConfigSchema.safeParse(value);
+  if (!result.success) {
+    // Apply the same legacy defaults for attribution only. The failed document never becomes a request.
+    const raw = value as AiConfig;
+    const resolved = editableRoutes.safeParse(raw?.routes);
+    throw configIssue(resolved.success ? { ...raw, routes: resolved.data } : raw, result.error.issues[0], stage);
+  }
+  return result.data;
+}
+
 export function defaultAiConfig(): AiConfig {
   return AiConfigSchema.parse({ version: 1, channels: [], routes: {
     story: { channelId: '', modelId: '' }, variables: { mode: routeDefaults.variables }, world: { mode: routeDefaults.world },
@@ -143,9 +270,12 @@ function readAssistantRoute(storage: Pick<Storage, 'getItem'>) {
   catch { return undefined; } // 助手偏好不可读时仍能用原有渠道和模型分配。
 }
 
-export function readAiConfig(storage: Pick<Storage, 'getItem'>) {
-  const config = readDocument(storage, aiConfigKey, AiConfigSchema);
-  if (!config) return defaultAiConfig();
+function readConfigDocument(storage: Pick<Storage, 'getItem'>) {
+  try { return readDocument(storage, aiConfigKey, z.unknown()); }
+  catch (error) { throw configError(error instanceof SyntaxError ? 'json_invalid' : 'storage_unavailable', 'aiConfig'); }
+}
+
+function withAssistantRoute(storage: Pick<Storage, 'getItem'>, config: AiConfig) {
   // 第二阶段集成页会内嵌独立选择或备份。它自动补出的默认跟随不应覆盖新页的选择。
   const inline = config.routes.assistant;
   if (inline.mode === 'independent' || inline.independent) return config;
@@ -155,6 +285,32 @@ export function readAiConfig(storage: Pick<Storage, 'getItem'>) {
   const id = route.mode === 'independent' ? route.channelId : route.independent?.channelId;
   if (!id || config.channels.some(item => item.id === id)) config.routes.assistant = route;
   return config;
+}
+
+export function readAiConfig(storage: Pick<Storage, 'getItem'>, stage?: ModelRoute) {
+  const raw = readConfigDocument(storage);
+  return raw === undefined ? defaultAiConfig() : withAssistantRoute(storage, parseAiConfig(raw, stage));
+}
+
+// Settings only. Keep the exact values players can edit, including dangling choices.
+// Identity, protocol, credential slots, route shapes and version stay strict.
+const editableConfig = configFields.extend({
+  channels: z.array(channelFields.extend({
+    name: z.string(), baseUrl: z.string(), defaultModel: z.string(),
+    parameters: z.strictObject({ temperature: z.number().optional(), maxOutputTokens: z.number().optional() }),
+  }).refine(channel => channel.protocol !== 'vertex' || endpointSchema.safeParse(channel.baseUrl).success, { path: ['baseUrl'] })
+    .transform(normalizeChannel)),
+  routes: editableRoutes,
+}).refine(config => new Set(config.channels.map(channel => channel.id)).size === config.channels.length, { path: ['channels'] });
+
+export function readAiConfigForEditing(storage: Pick<Storage, 'getItem'>): AiConfig {
+  const raw = readConfigDocument(storage);
+  if (raw === undefined) return defaultAiConfig();
+  const checked = AiConfigSchema.safeParse(raw);
+  if (checked.success) return withAssistantRoute(storage, checked.data);
+  const editable = editableConfig.safeParse(raw);
+  if (!editable.success) throw configIssue(raw as AiConfig, editable.error.issues[0]);
+  return withAssistantRoute(storage, editable.data);
 }
 
 export function saveAiConfig(storage: Pick<Storage, 'getItem' | 'setItem'>, config: AiConfig) {

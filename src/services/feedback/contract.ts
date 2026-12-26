@@ -4,6 +4,7 @@ import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { isStoryRule } from '../../domain/storyDiagnostics';
 import { isDomainRule } from '../../executors/variableText/aggregateDiagnostics';
 import { isWorldRule } from '../validation/worldDiagnostics';
+import { configFields, safeConfigDiagnostic } from '../ai/configDiagnostic';
 import { z } from 'zod';
 import { buildVersionSchema, memoryDiagnosticSchema, memoryRecordCodes } from '../../domain/memories/diagnostics';
 import { ProtocolSchema } from '../ai/configuration';
@@ -55,7 +56,8 @@ const base = {
   browser: z.enum(['chrome', 'edge', 'firefox', 'safari', 'other']),
   device: z.enum(['desktop', 'phone', 'tablet', 'other']),
 };
-const error = z.strictObject({
+const errorFields = z.strictObject({
+  ...z.object(configFields).partial().shape,
   ref: index,
   time: z.iso.datetime(),
   stage: feedbackStageSchema,
@@ -88,6 +90,9 @@ const error = z.strictObject({
   variableStep: code.optional(),
   diagnostic: failureDiagnosticSchema.optional(),
 });
+const error = errorFields.refine(entry => (entry.configRule === undefined && entry.configStage === undefined &&
+  entry.configSource === undefined && entry.routeMode === undefined) ||
+  ((entry.code === 'configuration' || entry.code === 'credentials') && !!safeConfigDiagnostic(entry)));
 const attachment = z.strictObject({
   errorRef: index,
   content: z.string().min(1).max(feedbackAttachmentLimit).optional(),
@@ -111,7 +116,7 @@ const report = z.strictObject({
 });
 
 // Explicit allowlist. Future manual fields (including optional samples) never flow into unattended reports.
-export const technicalError = error.pick({
+export const technicalError = errorFields.pick({
   ref: true, time: true, stage: true, protocol: true, httpStatus: true, count: true, firstAt: true,
 }).extend({
   code: code.refine(value => technicalErrorCodes.has(value)),

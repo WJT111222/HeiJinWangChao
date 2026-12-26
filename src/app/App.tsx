@@ -33,6 +33,7 @@ import { creationEdition } from '../ui/creation/useCreationCompletion';
 import { clearCreationDraft, copyLegacyDraft, readCreationDraft } from '../ui/creation/draftStorage';
 import { CreationSchema, creationKey, newCreation, createProfileSave } from '../ui/creation/model';
 import type { Creation } from '../ui/creation/model';
+import type { ConfigTarget } from '../services/ai/configDiagnostic';
 import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
 import { PresetEditorLauncher } from '../ui/settings/PresetEditorLauncher';
@@ -244,6 +245,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     setImmersive(false);
     requestAnimationFrame(() => mobileMenuToggle.current?.focus({ preventScroll: true }));
   }
+  const [settingsTarget, setSettingsTarget] = useState<ConfigTarget>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playerInstructionsOpen, setPlayerInstructionsOpen] = useState(false);
   const [localSettingsDirty, setLocalSettingsDirty] = useState(false);
@@ -419,9 +421,10 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     if (theaterLeave.current) theaterLeave.current(leave);
     else leave();
   }
-  function openSettings(fromMenu = false) {
+  function openSettings(fromMenu = false, target?: ConfigTarget) {
     const open = () => {
       settingsOpenedFromMenu.current = fromMenu;
+      setSettingsTarget(target);
       setSettingsOpen(true);
     };
     if (theaterLeave.current) theaterLeave.current(open);
@@ -648,7 +651,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       returnFocus={()=>settingsOpenedFromMenu.current && mobileMenuToggle.current?.getClientRects().length
         ? mobileMenuToggle.current
         : document.querySelector<HTMLElement>('[data-settings-open]')}>
-      <SettingsPanel settings={settings} onSave={saveSettings} onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)} repository={repository}
+      <SettingsPanel initialTarget={settingsTarget} settings={settings} onSave={saveSettings} onOpenPlayerInstructions={() => setPlayerInstructionsOpen(true)} repository={repository}
         storageDiagnostics={(databaseOpenDiagnostics.length > 0 || persistence !== undefined) &&
           <SaveDatabaseOpenDiagnostics entries={databaseOpenDiagnostics} persistence={persistence}/>}
         variableInstance={loaded?.instance} companion={loaded?.companionProfile}
@@ -762,6 +765,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               openingStart={openingStart.current}
               assistantRuntime={workflowView}
               onOpenAssistant={openAssistant}
+              onOpenConfig={target => { if (!settingsOpen) openSettings(false, target); }}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}
               onCloseSettings={requestSettingsClose}

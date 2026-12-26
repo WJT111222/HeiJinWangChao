@@ -1,3 +1,4 @@
+import { safeConfigDiagnostic } from '../ai/configDiagnostic';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { PRODUCT_VERSION } from '../../app/product';
 import type { RuntimeLogEntry } from '../../ui/game/runtimeLog';
@@ -107,7 +108,7 @@ function logData(entry: RuntimeLogEntry, ref: number, sanitize: ReturnType<typeo
     ref, time: entry.timestamp, stage: entry.stage, code: safe(entry.code) ?? 'unknown',
     model: safe(link?.model),
     protocol: link?.protocol, httpStatus: entry.httpStatus,
-    fieldPath: safe(entry.fieldPath)?.slice(0, 160),
+    ...(entry.configRule ? safeConfigDiagnostic(entry) : { fieldPath: safe(entry.fieldPath)?.slice(0, 160) }),
     commandIndex: entry.commandIndex,
     commandType: safe(entry.commandType),
     relatedCommandIndices: entry.relatedCommandIndices,

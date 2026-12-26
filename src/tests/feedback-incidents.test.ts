@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AiError } from '../services/ai/errors';
+import { AiError, configError } from '../services/ai/errors';
 import { feedbackPath, feedbackSubmissionSchema } from '../services/feedback/contract';
 import {
   incidentFromLog, incidentFromError, incidentKey, incidentSummary, previewIncidents, submitIncidents,
@@ -77,6 +77,23 @@ it('按阶段和有限错误码分类，不拷贝原始错误、命令、响应�
   } } })).toBeUndefined();
   for (const stage of ['story', 'entities', 'world', 'commit', 'workflow', 'memory'] as const)
     expect(incidentFromLog({ ...log, stage })?.stage).toBe(stage);
+});
+
+it('主线的模型分配诊断留在本机和手动反馈，不自动继承字段路径或设置元数据', () => {
+  const entry = runtimeLogEvent(1, 'workflow', 'failed',
+    configError('model_missing', 'routes.world.modelId', { stage: 'world', source: 'world', mode: 'independent' }));
+  expect(entry).toMatchObject({ configRule: 'model_missing', configStage: 'world', fieldPath: 'routes.world.modelId' });
+  const incident = incidentFromLog(entry)!;
+  const feedback = previewIncidents([incident]);
+  expect(JSON.parse(JSON.stringify(feedback.errors))).toEqual([
+    { ref: 1, time: entry.timestamp, stage: 'workflow', code: 'configuration', classification: 'configuration' },
+  ]);
+  for (const source of ['automatic', 'assistant']) {
+    const submission = { submissionId: receipt, feedback: { ...feedback, source } };
+    expect(feedbackSubmissionSchema.safeParse(submission).success).toBe(true);
+    const errors = [{ ...feedback.errors[0], configRule: entry.configRule, configStage: entry.configStage, fieldPath: entry.fieldPath }];
+    expect(feedbackSubmissionSchema.safeParse({ ...submission, feedback: { ...submission.feedback, errors } }).success).toBe(false);
+  }
 });
 
 it('识别助手自身及存档异常，不将取消或反馈失败递归上报', () => {
