@@ -1,5 +1,8 @@
 import { assistantName, type CustomAssistant } from '../../assistant/character';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FaultContext } from './faultInbox';
+import type { Incident } from '../../services/feedback/incidents';
+import { runLocalFeedback } from '../../assistant/feedback';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
 import { createThreads, type AssistantScope } from '../../assistant/threads';
 import { createLibrary } from '../../assistant/library';
@@ -41,8 +44,9 @@ interface Active {
 }
 
 export function useAssistant(scope: AssistantScope, settings: Settings,
-  host: Omit<ReadHost, 'scope' | 'settings'> & { isCurrent(): Promise<boolean> }, custom?: CustomAssistant) {
+  host: Omit<ReadHost, 'scope' | 'settings' | 'isCurrent'> & { isCurrent(): Promise<boolean> }, custom?: CustomAssistant) {
   // The app remounts the dialog whenever its save instance changes.
+  const faults = useContext(FaultContext);
   const [store] = useState(() => createThreads(scope, custom?.id));
   const [library] = useState(() => createLibrary());
   const latest = useRef(settings);
@@ -197,18 +201,26 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       // Persist milestones, never a separate transaction per stream fragment.
       if (turn.status !== 'running' || turn.id !== last?.id || turn.receipts !== last.receipts) save(thread);
     }
+    function onFailure(failure: unknown) {
+      if (active.current === running) faults?.failure('assistant', failure, custom?.id);
+    }
+    const incidents = faults?.incidents(custom?.id) ?? [];
+    const isCurrent = async (records: readonly Incident[]) => active.current === running && await host.isCurrent()
+      && !!faults && await faults.canSubmit(scope, host, records, custom?.id) && active.current === running;
     try {
+      if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update, previousRun: previousRun ?? retry })) return;
+      if (active.current !== running) return;
       const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;
       // Opening a large save or editing a character does not require the tool graph.
       const { readSession } = await import('../../assistant/session');
       if (active.current !== running) return;
       const session = readSession({
-        scope, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
+        scope, incidents, isCurrent, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },
       }, previous, text, secrets, library, taskPermission);
       await runTask({
-        ...session, previousRun, custom, permission: taskPermission,
+        ...session, onFailure, previousRun, custom, permission: taskPermission,
         async refresh() {
           await session.refresh();
           // A different tab may have switched or deleted this character without a broadcast.
@@ -227,6 +239,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
         secrets, signal: running.controller.signal, update,
       });
     } catch (error) {
+      onFailure(error);
       update({
         id: crypto.randomUUID(), status: 'failed', question: text,
         answer: '', requests: 0, receipts: previousRun?.receipts ?? [], error: cleanText(safeAiError(error).message, secrets),

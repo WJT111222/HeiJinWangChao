@@ -1,6 +1,7 @@
 import { summaryKinds } from '../domain/memories/configuration';
 import { z } from 'zod';
-import { categorySchema, feedbackStageSchema, feedbackAdminPath, feedbackTextLimit, statusSchema, submissionIdSchema } from '../services/feedback/contract';
+import { categorySchema, feedbackClassificationSchema, feedbackSourceSchema, feedbackStageSchema, feedbackAdminPath,
+  feedbackTextLimit, statusSchema, submissionIdSchema } from '../services/feedback/contract';
 import { cleanFeedbackText } from '../services/feedback/textSafety';
 import { deleteFeedback, feedbackOverview, getFeedback, listFeedback, updateFeedback } from './database';
 import { adminMessage, detailView, listView, overviewView } from './adminView';
@@ -47,6 +48,9 @@ export async function feedbackAdmin(request: Request, env: FeedbackEnv) {
         const page = Number(filterValue('page', 8));
         const filter = {
           q: filterValue('q', 150), model: filterValue('model', 200), code: filterValue('code', 64),
+          version: filterValue('version', 40),
+          source: feedbackSourceSchema.safeParse(filterValue('source', 16)).data,
+          classification: feedbackClassificationSchema.safeParse(filterValue('classification', 16)).data,
           stage: feedbackStageSchema.safeParse(filterValue('stage', 24)).data,
           memoryTask: z.enum(summaryKinds).safeParse(filterValue('memoryTask', 24)).data,
           type: requestedType === 'error' ? 'error' : parsed.data ?? '',

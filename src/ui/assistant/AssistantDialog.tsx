@@ -19,6 +19,7 @@ import './assistant.css';
 import './character.css';
 
 export type DialogProps = {
+  faultNotice?: React.ReactNode;
   actions: import('../../assistant/actions').ActionHost; repository?: SaveRepository; workflow: RefObject<WorkflowView | undefined>;
   scope: AssistantScope; settings: Settings; onClose: () => void;
 };
@@ -31,7 +32,7 @@ export function AssistantDialog({ controller, ...props }: DialogProps & {
   return <AssistantChat key={profile.active ? profile.custom?.id : 'official'} {...props} profile={profile} commit={commit} isCurrent={isCurrent} />;
 }
 
-function AssistantChat({ scope, settings, repository, workflow, actions, onClose, profile, commit, isCurrent }: DialogProps & {
+function AssistantChat({ faultNotice, scope, settings, repository, workflow, actions, onClose, profile, commit, isCurrent }: DialogProps & {
   profile: AssistantProfileState; isCurrent: () => Promise<boolean>;
   commit: (previous: AssistantProfileState, next: AssistantProfileState) => Promise<void>;
 }) {
@@ -107,6 +108,7 @@ function AssistantChat({ scope, settings, repository, workflow, actions, onClose
 
   return <><Dialog title="智能助手" seal={custom ? '伴' : '浮'} className={'assistant-dialog ' + (desktop ? 'fs-desktop' : 'fs-phone') + (intro ? ' fs-welcome' : '')}
     mobileVariant="sheet" sheetFull fitVisualViewport headerAction={heading} closeLabel="关闭智能助手" onClose={onClose}>
+    {faultNotice}
     <div className={intro ? 'fs-spread assistant-intro' : 'fs-spread'}>
       {desktop && (intro ? <Portrait custom={custom} /> : <Conversations chat={chat} />)}
       <section className="fs-page">

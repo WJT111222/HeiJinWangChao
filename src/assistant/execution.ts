@@ -1,4 +1,5 @@
 import { resume } from '../workflows/assistantKnowledge';
+import { feedback } from './assistantKnowledge';
 import variableModule from './actions/variables/assistantKnowledge';
 import settingsModule from './actions/settings/assistantKnowledge';
 import writingModule from './actions/writing/assistantKnowledge';
@@ -24,7 +25,7 @@ const groups = [
 ];
 
 export function knownAction(name: string) {
-  return groups.some(group => group.actions.some(action => action.id === name));
+  return name === feedback.id || groups.some(group => group.actions.some(action => action.id === name));
 }
 
 export function keyOf(args: unknown) {

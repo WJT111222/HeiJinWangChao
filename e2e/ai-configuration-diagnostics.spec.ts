@@ -144,6 +144,8 @@ for (const theme of ['day', 'night'] as const) {
     const { model, initial, mobile, failure } = await prepare(page, theme, 'model');
     await expect(failure).toContainText('【场外与网络】尚未选择模型');
     await expect(failure).toContainText('设置 → 模型分配 → 场外与网络');
+    const reminder = page.getByRole('complementary', { name: '助手故障提醒' });
+    if (!mobile) await expect(reminder).toBeVisible();
     const before = await draft(page);
     expect(before.userInput).toBe(action);
     const original = await state(page);
@@ -155,6 +157,7 @@ for (const theme of ['day', 'night'] as const) {
     const dialog = settings(page);
     const row = dialog.locator('[data-model-route="world"]');
     await expect(row).toBeInViewport();
+    if (!mobile) await expect(reminder).toBeHidden();
     await row.getByRole('button', { name: /手动填写场外与网络模型/ }).click();
     const input = row.getByLabel('场外与网络模型 ID', { exact: true });
     await input.fill('world');
@@ -235,10 +238,14 @@ for (const theme of ['day', 'night'] as const) {
     const input = dialog.getByLabel('场外与网络模型 ID', { exact: true });
     await expect(input).toBeInViewport();
     await expect(input).toHaveValue(' world ');
-    const hint = dialog.locator('[data-model-route="world"] .ai-repair');
-    await expect(hint).toBeInViewport({ ratio: 1 });
-    expect((await hint.boundingBox())!.y + (await hint.boundingBox())!.height)
-      .toBeLessThanOrEqual((await dialog.locator('.ai-save-bar').boundingBox())!.y);
+    const repair = '[data-model-route="world"] .ai-repair';
+    await expect(dialog.locator(repair)).toBeInViewport({ ratio: 1 });
+    // The mobile sheet can still be sliding in. Compare both edges in the same frame.
+    const { hintBottom, saveTop } = await dialog.evaluate((node, selector) => ({
+      hintBottom: node.querySelector(selector)!.getBoundingClientRect().bottom,
+      saveTop: node.querySelector('.ai-save-bar')!.getBoundingClientRect().top,
+    }), repair);
+    expect(hintBottom).toBeLessThanOrEqual(saveTop);
     await shot(page, info, theme, 'review-edit');
     await input.fill('world');
     await saveAi(dialog);

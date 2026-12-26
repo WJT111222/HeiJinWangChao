@@ -1,8 +1,12 @@
 import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
+import { aiErrorCodes, isVariableStep } from '../ai/errors';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
+import { isStoryRule } from '../../domain/storyDiagnostics';
+import { isDomainRule } from '../../executors/variableText/aggregateDiagnostics';
+import { isWorldRule } from '../validation/worldDiagnostics';
 import { configFields, safeConfigDiagnostic } from '../ai/configDiagnostic';
 import { z } from 'zod';
-import { buildVersionSchema, memoryDiagnosticSchema } from '../../domain/memories/diagnostics';
+import { buildVersionSchema, memoryDiagnosticSchema, memoryRecordCodes } from '../../domain/memories/diagnostics';
 import { ProtocolSchema } from '../ai/configuration';
 import { failureDiagnosticSchema } from '../ai/failureDiagnostic';
 
@@ -27,8 +31,20 @@ export const feedbackStatuses = {
 
 export const categorySchema = z.enum(Object.keys(feedbackCategories) as (keyof typeof feedbackCategories)[]);
 export const statusSchema = z.enum(Object.keys(feedbackStatuses) as (keyof typeof feedbackStatuses)[]);
+export const feedbackSources = { manual: '玩家手动提交', assistant: '浮生受托提交', automatic: '系统自动上报' } as const;
+export const feedbackClassifications = {
+  program: '游戏程序异常', model: '模型输出异常', channel: '渠道异常', configuration: '玩家配置问题',
+} as const;
+export const feedbackSourceSchema = z.enum(Object.keys(feedbackSources) as (keyof typeof feedbackSources)[]);
+export const feedbackClassificationSchema = z.enum(Object.keys(feedbackClassifications) as (keyof typeof feedbackClassifications)[]);
+export type FeedbackSource = z.infer<typeof feedbackSourceSchema>;
+export type FeedbackClassification = z.infer<typeof feedbackClassificationSchema>;
+export const technicalErrorCodes: ReadonlySet<string> = new Set([
+  ...aiErrorCodes, ...memoryRecordCodes, 'ALL_UPDATES_ISOLATED', 'TURN_TIME_REQUIRED', 'MISSING_SUMMARY',
+  'REVISION_CONFLICT', 'DRAFT_CONFLICT', 'unknown', 'tool_failed',
+]);
 export const feedbackErrorStages = { story: '正文生成', entities: '人物与实体', variables: '主角与现场', world: '场外与网络',
-  workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', ...auxiliaryModelOperations } as const;
+  workflow: '自动工作流', commit: '正式结算', memory: '记忆总结', assistant: '智能助手', storage: '存档读写', ...auxiliaryModelOperations } as const;
 export const feedbackStageSchema = z.enum(Object.keys(feedbackErrorStages) as (keyof typeof feedbackErrorStages)[]);
 const code = z.string().regex(/^[a-zA-Z0-9_]{1,64}$/);
 const path = z.string().regex(/^[a-zA-Z0-9_.[\]*-]{1,160}$/);
@@ -40,12 +56,15 @@ const base = {
   browser: z.enum(['chrome', 'edge', 'firefox', 'safari', 'other']),
   device: z.enum(['desktop', 'phone', 'tablet', 'other']),
 };
-const error = z.strictObject({
+const errorFields = z.strictObject({
   ...z.object(configFields).partial().shape,
   ref: index,
   time: z.iso.datetime(),
   stage: feedbackStageSchema,
   code,
+  classification: feedbackClassificationSchema.optional(),
+  count: index.optional(),
+  firstAt: z.iso.datetime().optional(),
   memory: memoryDiagnosticSchema.optional(),
   model: z.string().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}]+$/u).optional(),
   protocol: ProtocolSchema.optional(),
@@ -70,7 +89,8 @@ const error = z.strictObject({
   worldRule: code.optional(),
   variableStep: code.optional(),
   diagnostic: failureDiagnosticSchema.optional(),
-}).refine(entry => (entry.configRule === undefined && entry.configStage === undefined &&
+});
+const error = errorFields.refine(entry => (entry.configRule === undefined && entry.configStage === undefined &&
   entry.configSource === undefined && entry.routeMode === undefined) ||
   ((entry.code === 'configuration' || entry.code === 'credentials') && !!safeConfigDiagnostic(entry)));
 const attachment = z.strictObject({
@@ -89,15 +109,35 @@ const suggestion = z.strictObject({
 const report = z.strictObject({
   ...base,
   kind: z.literal('error'),
+  source: feedbackSourceSchema.optional(),
   text: z.string().max(feedbackTextLimit).optional(),
   errors: z.array(error).min(1).max(50),
   attachments: z.array(attachment).min(1).max(6).optional(),
 });
 
+// Explicit allowlist. Future manual fields (including optional samples) never flow into unattended reports.
+export const technicalError = errorFields.pick({
+  ref: true, time: true, stage: true, protocol: true, httpStatus: true, count: true, firstAt: true,
+}).extend({
+  code: code.refine(value => technicalErrorCodes.has(value)),
+  classification: feedbackClassificationSchema,
+  domainRule: z.custom(isDomainRule).optional(),
+  storyRule: z.custom(isStoryRule).optional(),
+  worldRule: z.custom(isWorldRule).optional(),
+  variableStep: z.custom(isVariableStep).optional(),
+});
+const technicalReport = report.pick({
+  kind: true, source: true, build: true, browser: true, device: true,
+}).extend({ version: z.string().regex(/^V\d+\.\d+\.\d+$/), errors: z.array(technicalError) });
+
 export const feedbackSchema = z.discriminatedUnion('kind', [suggestion, report]).superRefine((value, ctx) => {
   if (value.kind !== 'error') return;
-  if (value.errors.some(error => error.stage === 'memory' ? !error.memory || error.memory.code !== error.code : error.memory !== undefined))
+  if (value.source === 'automatic' || value.source === 'assistant') {
+    if (!technicalReport.safeParse(value).success) ctx.addIssue({ code: 'custom', message: 'Invalid technical report' });
+  } else if (value.errors.some(error => error.stage === 'memory' ? !error.memory || error.memory.code !== error.code : error.memory !== undefined))
     ctx.addIssue({ code: 'custom', message: 'Invalid memory diagnostic' });
+  if (value.errors.some(error => error.firstAt && Date.parse(error.firstAt) > Date.parse(error.time)))
+    ctx.addIssue({ code: 'custom', message: 'Invalid occurrence range' });
   if (value.errors.some((error, index) => error.ref !== index + 1)) ctx.addIssue({ code: 'custom', message: 'Invalid report references' });
   const refs = new Set<number>();
   let size = 0;

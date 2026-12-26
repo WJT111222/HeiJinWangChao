@@ -210,6 +210,12 @@ test('首次开局草稿写入失败后改选 V3.0，重试只打开原 V2.0 档
   const confirm = page.getByRole('button', { name: '确认并创建存档', exact: true });
   await confirm.click();
   await expect(page.getByText(/模拟首次开局草稿写失败/)).toBeVisible();
+  const reminder = page.getByRole('complementary', { name: '助手故障提醒' });
+  await expect(reminder).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: '角色创建步骤' });
+  const [rail, notice, footer] = await Promise.all([navigation.boundingBox(), reminder.boundingBox(), confirm.boundingBox()]);
+  expect(rail!.y + rail!.height).toBeLessThanOrEqual(notice!.y);
+  expect(notice!.y + notice!.height).toBeLessThanOrEqual(footer!.y);
   const interrupted = await read(page, saveId);
   expect(interrupted).toMatchObject({ edition: 'v2', state: { saveId, turnNumber: 0, journal: [] } });
   expect(interrupted.draft).toBeUndefined();

@@ -1,0 +1,77 @@
+.fault-notice {
+  position: fixed;
+  z-index: 82;
+  inset: max(84px, env(safe-area-inset-top)) 22px auto auto;
+  width: min(394px, calc(100vw - 24px));
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  border: 1px solid #a48752;
+  background: linear-gradient(117deg, #202b25, #0d1514 76%);
+  box-shadow: 0 12px 44px #0007, inset 0 1px #ffe4a621;
+  color: #e9e4d5;
+  font: 400 14px/1.6 var(--font-body, sans-serif);
+  overflow-wrap: anywhere;
+}
+.fault-notice header { display: flex; align-items: center; gap: 12px; padding: 15px 16px 12px; }
+.fault-notice .assistant-avatar {
+  flex: none; display: grid; width: 44px; height: 44px; border-radius: 50%;
+  overflow: hidden; border: 1px solid #bea168; background: #222f27;
+}
+.fault-notice .assistant-avatar > img { width: 154%; max-width: none; height: auto; transform: translate(-15%, -4%); }
+.fault-notice strong, .fault-options h3 { color: #f3d69c; font: 500 17px/1.4 var(--font-title); }
+.fault-notice strong + span { margin-left: 12px; font-size: 12px; color: #c7b693; }
+.fault-notice p { margin: 3px 0; white-space: pre-line; color: inherit; }
+.fault-notice footer { display: flex; padding: 3px 7px; border-top: 1px solid #ddc28638; }
+.fault-notice :is(footer, .fault-body) button {
+  flex: 1; min-width: 0; border: 1px solid transparent; background: none;
+  color: #f3d69c; font-size: 14px; min-height: 40px; padding: 4px 2px; box-shadow: none;
+}
+.fault-notice footer button:last-child { color: #b8c4bc; }
+.fault-notice button:is(:hover,[aria-pressed=true]) { background: #e3bf7320; }
+.fault-notice button.fault-confirm { display: block; width: 100%; border-color: #b5965c; margin-top: 9px; border-radius: 6px; }
+.fault-body { background: #060a0a59; padding: 14px 16px; color: #cdd4ca; }
+.fault-body b { color: #efcc8a; font-weight: 500; }
+.fault-body p { margin-block: 7px; }
+.fault-body pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: #dae2dc; }
+.fault-body summary, .fault-options summary { color: #e1bc80; cursor: pointer; }
+.fault-options { margin-top: 20px; border-block: 1px solid #d1b06242; padding-block: 16px; }
+.fault-options h3 { margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; }
+.assistant-api .fault-options label { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; color: #eee5ce; font-size: 15px; }
+.fault-options small { display: block; color: #b7bbb0; font: 400 13px/1.6 var(--font-body, sans-serif); }
+.assistant-api .fault-options input[type=checkbox] {
+  appearance: none; width: 42px; height: 24px; padding: 3px; flex: none; cursor: pointer;
+  border-radius: 12px; border: 1px solid #728279; background: #26322c; margin: 0;
+}
+.assistant-api .fault-options input::before {
+  content: ''; display: block; background: #b4c1b5; width: 16px; height: 16px; border-radius: 50%;
+}
+.assistant-api .fault-options input:checked { background: #e3c288; border-color: #e3c288; }
+.assistant-api .fault-options input:checked::before { background: #16251e; transform: translateX(18px); }
+.assistant-api .fault-options input:focus-visible { outline: 2px solid #edcb93; outline-offset: 3px; }
+@media (min-width: 1000px) {
+  .app-shell-game > .fault-notice { right: 104px; }
+}
+@media (max-width: 800px), (max-height: 520px) {
+  .fault-notice {
+    inset: calc(env(safe-area-inset-top) + 58px) 0 auto; margin-inline: auto;
+    max-height: calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .fault-notice header { padding: 11px 12px 7px; gap: 9px; font-size: 13px; }
+  .fault-notice .assistant-avatar { width: 36px; height: 36px; }
+  .fault-notice :is(footer, .fault-body) button { min-height: 44px; font-size: 13px; }
+}
+
+/* The creation step rail and its fixed footer must stay usable after a failed draft write. */
+.creation-page .fault-notice {
+  position: static;
+  flex: none;
+  max-width: calc(100% - 24px);
+  max-height: 30dvh;
+  margin: 0 auto;
+}
+/* Desktop settings and document panels are nonmodal. Leave their close and edit controls unobstructed. */
+.app-shell:has(dialog.archive[open], section.archive[role="dialog"]) > .fault-notice {
+  visibility: hidden;
+}

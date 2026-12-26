@@ -2,9 +2,9 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { Dialog } from '../Dialog';
 import type { RuntimeLogEntry } from '../game/runtimeLog';
-import { nativeFetch } from '../../presets/tavern/fetch';
+import { postFeedback } from '../../services/feedback/transport';
 import { prepareErrorPayload, suggestionPayload } from '../../services/feedback/report';
-import { feedbackCategories, feedbackPath, feedbackSchema, feedbackTextLimit, submissionIdSchema } from '../../services/feedback/contract';
+import { feedbackCategories, feedbackSchema, feedbackTextLimit } from '../../services/feedback/contract';
 import type { FeedbackCategory, FeedbackPayload } from '../../services/feedback/contract';
 import { stageResponses } from '../../services/ai/stageResponses';
 import './anonymous-feedback.css';
@@ -28,26 +28,11 @@ function useFeedbackSubmission() {
     setFailure('');
     setReceipt('');
     try {
-      const response = await nativeFetch(feedbackPath, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'omit',
-        redirect: 'error',
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ submissionId: previous.current.id, feedback: parsed.data }),
-      });
-      if (!response.ok) {
-        setFailure(response.status === 429 ? '反馈提交较多，请稍后重试。'
-          : response.status === 413 ? '报告过大，请取消部分附件后重试。' : '提交失败，内容已保留，可以重试。');
-        return;
-      }
-      const result = await response.json();
-      const parsedId = submissionIdSchema.safeParse(result.id);
-      if (!parsedId.success) throw new Error('Invalid receipt');
-      setReceipt(parsedId.data);
+      const result = await postFeedback({ submissionId: previous.current.id, feedback: parsed.data });
+      setReceipt(result.id);
       previous.current = undefined;
-    } catch {
-      setFailure('暂时无法提交，内容已保留，可以重试。');
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : '暂时无法提交，内容已保留，可以重试。');
     } finally {
       pending.current = false;
       setSending(false);
@@ -86,10 +71,10 @@ export function SuggestionFeedback({ initialCategory = 'suggestion' }: { initial
   </form>;
 }
 
-export function ErrorFeedbackDialog({ entries, onClose }: { entries: readonly RuntimeLogEntry[]; onClose: () => void }) {
+export function ErrorFeedbackDialog({ entries, onClose, optInAttachments }: { optInAttachments?: boolean; entries: readonly RuntimeLogEntry[]; onClose: () => void }) {
   const records = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot);
   const [note, setNote] = useState('');
-  const [content, setContent] = useState(true);
+  const [content, setContent] = useState(!optInAttachments);
   const [reasoning, setReasoning] = useState(false);
   const [samples, setSamples] = useState(false);
   const submit = useFeedbackSubmission();
