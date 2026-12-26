@@ -1,4 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
+import { FeedbackReminder } from './FeedbackReminder';
+import { feedbackChoice } from '../../assistant/feedbackIntent';
 import { Icon } from './Icon';
 import type { useAssistant } from './useAssistant';
 
@@ -8,8 +10,13 @@ type ComposerProps = {
 };
 
 function Draft({ chat, input, send, inGame }: ComposerProps) {
-  return <textarea aria-label="向助手提问" placeholder={inGame ? '问' + chat.name + '… @归档日记 / @请求原文' : '和' + chat.name + '聊聊…'}
-    rows={2} disabled={!chat.ready} ref={input} value={chat.input} onChange={event => chat.setInput(event.target.value)}
+  return <textarea aria-label="向助手提问" placeholder={chat.pendingFeedback ? '输入「不带正文」或「取消反馈」' : inGame ? '问' + chat.name + '… @归档日记 / @请求原文' : '和' + chat.name + '聊聊…'}
+    rows={2} disabled={!chat.ready} ref={input} value={chat.input} onChange={event => {
+      chat.pendingFeedback?.typing(Boolean(event.target.value));
+      chat.setInput(event.target.value);
+    }}
+    onCompositionStart={() => chat.pendingFeedback?.typing(true)}
+    onCompositionEnd={event => chat.pendingFeedback?.typing(Boolean(event.currentTarget.value))}
     onKeyDown={event => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
         event.preventDefault();
@@ -50,13 +57,14 @@ function Retry({ chat, send }: ComposerProps) {
 }
 
 function Submit({ chat, send }: ComposerProps) {
-  return chat.busy ? <button className="primary fs-stop" onClick={chat.stop} aria-label="停止生成">
+  return chat.busy && !chat.pendingFeedback ? <button className="primary fs-stop" onClick={chat.stop} aria-label="停止生成">
     <Icon name="stop" /><span>停止生成</span>
-  </button> : <button className="primary" disabled={!chat.input.trim()} title="发送（Ctrl / ⌘ + Enter）"
+  </button> : <button className="primary" disabled={chat.pendingFeedback ? !feedbackChoice(chat.input, chat.name) : !chat.input.trim()} title="发送（Ctrl / ⌘ + Enter）"
     aria-label="发送" onClick={() => send()}><span>发送</span><Icon name="rise" /></button>;
 }
 
 function Resume({ chat }: { chat: Chat }) {
+  if (chat.pendingFeedback) return <FeedbackReminder pending={chat.pendingFeedback} />;
   return chat.resume && <div className="assistant-repeat" role="status">
     <span>已查 {chat.current?.turns.at(-1)?.receipts.length} 项，重复调用没有新结果。继续会再次调用模型。</span>
     <button onClick={chat.resume}>继续分析</button>
@@ -64,6 +72,7 @@ function Resume({ chat }: { chat: Chat }) {
 }
 
 function Notice({ chat }: { chat: Chat }) {
+  if (chat.pendingFeedback) return null;
   const description = chat.custom ? '讨论不会写入剧情，明确委托可直接执行。' : permissionCopy[chat.permission].description;
   return <small className="fs-notice"><Icon name="notice" /><span>{description}问答和所查资料将发给模型，生成与恢复可能计费。勿输入密钥。</span></small>;
 }

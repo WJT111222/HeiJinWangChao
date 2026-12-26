@@ -1,3 +1,4 @@
+import { incidentFromLog, previewIncidents } from '../services/feedback/incidents';
 import { expect, it } from 'vitest';
 import { planNpcSummary, parseNpcSummary, applyNpcSummary, npcSummaryCandidates } from '../domain/memories/npcMemory';
 import { planCompression } from '../domain/memories/compression';
@@ -480,6 +481,8 @@ describe('记忆总结的安全诊断与原文', () => {
     const entry = memoryRuntimeLogEvent(1, 'anonymous-save-ref', failure);
     expect(currentRuntimeLogs([entry], { saveRef: 'anonymous-save-ref', turnRef: 'a-new-turn' })).toEqual([entry]);
     linkMemoryFeedback(entry, failure.responseId);
+    expect(previewIncidents([incidentFromLog(entry)!]).attachments)
+      .toEqual([{ errorRef: 1, content: '{合成文本包含 [本地标识已隐藏]' }]);
     const report = (content: boolean, reasoning: boolean) => feedbackSchema.parse(
       prepareErrorPayload([entry], stageResponses.getSnapshot(), { content, reasoning })(''));
     expect(report(false, false)).not.toHaveProperty('attachments');
@@ -597,6 +600,8 @@ describe('记忆总结的安全诊断与原文', () => {
     const summary = failureDiagnosticSummary(entry.diagnostic!);
     expect(summary).toContain('HTTP 200');
     linkMemoryFeedback(entry, failure.responseId);
+    expect(previewIncidents([incidentFromLog(entry)!]).attachments)
+      .toEqual([{ errorRef: 1, content: '合成的公开记忆正文' }]);
     for (const samples of [false, true]) {
       for (const content of [false, true]) {
         for (const reasoning of [false, true]) {

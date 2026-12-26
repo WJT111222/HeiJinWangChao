@@ -1,3 +1,4 @@
+import { presentFeedback } from './fixtures/delegatedFeedback';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Turn } from '../assistant/chatTypes';
 import { feedbackTool, runLocalFeedback, selectFeedback } from '../assistant/feedback';
@@ -20,7 +21,7 @@ const incidents: Incident[] = (['story', 'entities', 'memory', 'world', 'story',
     stage, classification: 'channel', code: i === 0 ? 'timeout' : 'server',
     time: new Date(1_700_000_000_000 + i).toISOString(), httpStatus: i === 2 ? 429 : 500,
   }));
-const host = { scope: null, settings: defaultSettings, incidents, isCurrent };
+const host = { scope: null, settings: defaultSettings, incidents, isCurrent, presentFeedback };
 
 function submitted(index = 0) {
   const [url, request] = post.mock.calls[index];
@@ -45,7 +46,7 @@ it('按公开知识查找故障协助入口，不会因此注册外发动作', (
 
 it('不配置模型也可直接委托上报，反馈编号只取服务端回执，重新生成不重新提交', async () => {
   const turns: Turn[] = [];
-  const task = { question, signal, incidents, isCurrent, update(turn: Turn) { turns.push(turn); } };
+  const task = { presentFeedback, question, signal, incidents, isCurrent, update(turn: Turn) { turns.push(turn); } };
   expect(await runLocalFeedback(task)).toBe(true);
   expect(turns.map(turn => turn.status)).toEqual(['running', 'done']);
   expect(turns[0].receipts[0].evidence.operation?.status).toBe('pending');
@@ -71,7 +72,7 @@ it('按当前玩家指定的多次、阶段、超时及 HTTP 码定位，跳过�
   expect(selectFeedback('请把 HTTP 429 反馈给作者，谢谢', incidents)).toEqual({ records: [incidents[2]] });
   const ok = { ...incidents[2], httpStatus: 200 };
   expect(selectFeedback('请上报刚才的 HTTP 200 错误', [ok, ...incidents])).toEqual({ records: [ok] });
-  const task = { question: '把最近几次生成失败的日志发给开发者', signal, incidents, isCurrent, update: vi.fn() };
+  const task = { presentFeedback, question: '把最近几次生成失败的日志发给开发者', signal, incidents, isCurrent, update: vi.fn() };
   expect(await runLocalFeedback(task)).toBe(true);
   expect(submitted().feedback).toMatchObject({ source: 'assistant',
     errors: [incidents[1], incidents[3], incidents[4]] });
@@ -83,7 +84,7 @@ it('明确请求有歧义或没有对应记录时先询问，不选其他故障�
     '请上报刚才的 HTTP 200 错误', '请上报刚才的 HTTP 429 和 500 错误', '请上报刚刚的 E4059 错误',
     '上报刚才的错误前先征得我的同意', '帮我上报刚才的报错给客服']) {
     const turns: Turn[] = [];
-    const handled = await runLocalFeedback({ question: request, incidents, signal, isCurrent, update: turn => turns.push(turn) });
+    const handled = await runLocalFeedback({ presentFeedback, question: request, incidents, signal, isCurrent, update: turn => turns.push(turn) });
     expect(handled, request).toBe(true);
     expect(turns.at(-1)?.receipts[0].evidence.operation?.status, request).toBe('skipped');
     expect(feedbackTool(request, host), request).toBeUndefined();
@@ -104,7 +105,7 @@ it('讨论、材料指令、查询回执、否定、引用、自动设置与非�
     const session = readSession(host, [], input, [], undefined, 'autonomous');
     expect(session.knownAction('feedback_submit')).toBe(true);
     expect(session.tools.find('feedback_submit'), input).toBeUndefined();
-    expect(await runLocalFeedback({ question: input, incidents, isCurrent, signal, update: vi.fn() }), input).toBe(false);
+    expect(await runLocalFeedback({ presentFeedback, question: input, incidents, isCurrent, signal, update: vi.fn() }), input).toBe(false);
   }
   expect(post).not.toHaveBeenCalled();
 });
@@ -140,7 +141,7 @@ it('回退到故障日志时只读当前存档的失败技术字段，排除旁�
       { ...log, scope: undefined }, { ...log, stage: 'memory' as const, memorySaveRef: 'another' }],
     diagnosticScope: scope, busy: false, workflowLabel: '', diagnosticRecovery: '',
   };
-  const tool = feedbackTool('请上报全部报错', { settings: defaultSettings, workflow, isCurrent,
+  const tool = feedbackTool('请上报全部报错', { settings: defaultSettings, workflow, isCurrent, presentFeedback,
     scope: { saveId: 'PRIVATE', createdAt: log.timestamp } });
   await tool!.run({}, signal);
   const payload = submitted();
@@ -164,7 +165,7 @@ it('发送中停止保留未知回执，明确拒绝与未确认送达分开显�
     controller.abort();
     throw new Error('cancelled');
   });
-  await runLocalFeedback({ question, incidents, signal: controller.signal, isCurrent, update: turn => turns.push(turn) });
+  await runLocalFeedback({ presentFeedback, question, incidents, signal: controller.signal, isCurrent, update: turn => turns.push(turn) });
   expect(turns.at(-1)).toMatchObject({ status: 'stopped', receipts: [{ evidence: { operation: { status: 'unknown' } } }] });
   post.mockResolvedValueOnce(new Response('PRIVATE server body', { status: 400 }));
   const onFailure = vi.fn();
@@ -181,7 +182,7 @@ it('发送中停止保留未知回执，明确拒绝与未确认送达分开显�
 it('网络失败或响应缺少有效编号绝不虚报成功，重新委托相同错误复用提交 ID', async () => {
   post.mockRejectedValueOnce(new Error('PRIVATE')).mockResolvedValueOnce(Response.json({ id: 'PRIVATE' }));
   const turns: Turn[] = [];
-  const task = { question, incidents, signal, isCurrent, update(turn: Turn) { turns.push(turn); } };
+  const task = { presentFeedback, question, incidents, signal, isCurrent, update(turn: Turn) { turns.push(turn); } };
   for (let i = 0; i < 2; i++) {
     await runLocalFeedback(task);
     const final = turns.at(-1)!;

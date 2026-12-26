@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { incidentFromError, previewIncidents } from '../services/feedback/incidents';
 import { createAssistantModel } from '../assistant/transport';
 import type { ModelInput, ToolSpec } from '../assistant/taskTypes';
 import { AiClient } from '../services/ai/client';
@@ -60,6 +61,22 @@ const chatCall = (i: number) => ({
   function: { name: tools[i].name, arguments: i ? '{}' : JSON.stringify(query) },
 });
 const chatDelta = (delta: unknown, finish_reason?: string) => ({ choices: [{ delta, finish_reason }] });
+it('retains only emitted assistant content on an interrupted stream, never an HTTP error body', async () => {
+  const { send, factory, input } = setup('openai');
+  const raw = '<｜DSML｜invoke name="bad">异常工具文本';
+  send.mockResolvedValueOnce(sse(chatDelta({ reasoning_content: '公开思考' }), chatDelta({ content: raw })))
+    .mockResolvedValueOnce(new Response('上游错误消息', { status: 401 }));
+  const model = factory();
+  const report = async () => previewIncidents([incidentFromError('assistant', await model(input).catch(e => e))!]);
+  const partial = await report();
+  expect(partial.errors[0].code).toBe('stream_interrupted');
+  expect(partial.attachments).toEqual([{ errorRef: 1, content: raw }]);
+  const http = await report();
+  expect(http.errors[0]).toMatchObject({ httpStatus: 401, attachmentStatus: 'unavailable' });
+  expect(http.attachments).toBeUndefined();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
 const thinking = { type: 'thinking', thinking: 'private-reasoning', signature: 'signature-A' };
 const claudeCall = (i: number) => ({
   type: 'tool_use', id: 'call-' + i, name: tools[i].name, input: i ? {} : query,

@@ -1,3 +1,4 @@
+import { linkFailureResponse } from '../feedback/responseLink';
 import { redactFeedbackCredentials } from '../feedback/textSafety';
 import { isAuxiliaryModelOperation, type AuxiliaryModelOperation } from './blackbookDiagnostic';
 import { redactInspection } from './inspection';
@@ -85,6 +86,20 @@ function safeBookResponseText(text: string, secrets: readonly string[]) {
 // 最近最多六次请求；超过总字符预算时更早淘汰最旧记录。Story 单次上限保留，候选预览另有限制。
 // 没有 Storage/IndexedDB 或普通日志写入。
 export class StageResponseStore {
+  // The inspector shows a merged continuation. A report may only include the current response.
+  private continuations = new WeakMap<StageResponse, number | string>();
+  markContinuation(id: string, addition: string) {
+    const record = this.records.find(item => item.id === id);
+    if (!record) return;
+    // Overlap removal can change the opening. Keep that reply separately only within the preview budget.
+    this.continuations.set(record, record.text?.endsWith(addition) ? addition.length
+      : addition.length <= candidateResponseLimits.text ? addition : 0);
+  }
+  feedbackText(record: StageResponse) {
+    const length = this.continuations.get(record);
+    if (typeof length === 'string') return length;
+    return length === undefined ? record.text : length ? record.text?.slice(-length) : undefined;
+  }
   private epoch = 0;
   generation = () => this.epoch;
   private records: readonly StageResponse[] = [];
@@ -106,7 +121,8 @@ export class StageResponseStore {
     this.publish([freeze({ ...scope, id, status: 'pending' as const }), ...this.records].slice(0, 6));
     return id;
   }
-  update(id: string, patch: Partial<Pick<StageResponse, 'wireBody' | 'wireBytes' | 'wireState' | 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'automaticRelaySaved' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[]) {
+  update(id: string, patch: Partial<Pick<StageResponse, 'wireBody' | 'wireBytes' | 'wireState' | 'text' | 'nativeReasoning' | 'displayText' | 'displayOrder' | 'normalized' | 'status' | 'error' | 'diagnostics' | 'automaticRelaySaved' | 'truncated' | 'notes' | 'storyValidated' | 'candidateSaved' | 'failureLayer' | 'validationEndMs' | 'draftSavedMs' | 'memoryDiagnostic'>>, secrets: readonly string[], failure?: unknown) {
+    if (patch.status === 'failed') linkFailureResponse(failure, id);
     const current = this.records.find(item => item.id === id);
     if (!current) return;
     const limits = responseLimitsFor(current.stage);
@@ -133,6 +149,8 @@ export class StageResponseStore {
     const next = { ...current, ...safe, truncated: current.truncated || safe.truncated };
     if ((Object.keys(next) as (keyof StageResponse)[]).every(key => key === 'diagnostics'
       ? JSON.stringify(next[key]) === JSON.stringify(current[key]) : next[key] === current[key])) return;
+    const length = this.continuations.get(current);
+    if (length !== undefined) this.continuations.set(next, current.text === next.text ? length : 0);
     this.publish(this.records.map(item => item.id === id ? freeze(next) : item));
   }
 }

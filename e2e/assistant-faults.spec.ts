@@ -10,6 +10,13 @@ const receipt = 'a840624a-f65b-40f9-a509-c0a93cde9745';
 const notice = (page: Page) => page.getByRole('complementary', { name: '助手故障提醒' });
 const capture = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(name + '.png') });
 
+async function finishCountdown(page: Page) {
+  const pending = page.getByRole('region', { name: '待发送反馈' });
+  await expect(pending).toBeVisible();
+  await page.clock.runFor(15_000);
+  await expect(pending).toHaveCount(0);
+}
+
 async function mockFeedback(page: Page, failFirst = false) {
   const requests: { submissionId: string; feedback: { source: string; errors: unknown[] } }[] = [];
   await page.context().route('**/api/feedback', route => {
@@ -60,7 +67,8 @@ test('轻提示只读检查，明确授权后只补算失败的场外阶段并�
   await capture(page, info, 'recovered');
 });
 
-test('技术报告可预览，附件需另选，提交失败不假报成功，模型离线时口语委托复用同一份报告', async ({ page, isMobile }, info) => {
+test('HTTP 故障原文不可用，技术报告可预览，提交失败不假报成功，模型离线时口语委托复用同一份报告', async ({ page, isMobile }, info) => {
+  await page.clock.install();
   const reports = await mockFeedback(page, true);
   await setup(page);
   await fault(page);
@@ -78,12 +86,16 @@ test('技术报告可预览，附件需另选，提交失败不假报成功，�
   await form.getByRole('button', { name: '关闭错误上报' }).click();
   expect(reports).toHaveLength(0);
   await panel.getByText('委托助手提交').click();
+  expect(reports).toHaveLength(0);
+  await expect(panel).toContainText('没有可用的模型原文');
+  await finishCountdown(page);
   await expect(panel).toContainText('无法确认是否送达');
   expect(reports[0].feedback).toEqual(preview);
   await panel.getByText('收起').click();
   await page.evaluate(() => sessionStorage.clear());
   await open(page, isMobile);
   await ask(page, '帮我把刚刚的报错反馈给作者');
+  await finishCountdown(page);
   await expect(chat(page).locator('.assistant-answer')).toContainText(receipt);
   expect(reports).toHaveLength(2);
   expect(reports[1]).toEqual(reports[0]);
@@ -100,6 +112,8 @@ test('三个本机开关独立生效，深度分析只发技术摘要，自动�
   const reminders = prefs.getByLabel('主动故障提醒');
   const auto = prefs.getByLabel('自动错误上报');
   const deep = prefs.getByLabel('AI 深度故障分析');
+  await expect(prefs).toContainText('对应报错环节的模型原文，原文可能包含游戏剧情及角色信息');
+  await expect(prefs).toContainText('不会上传 API 密钥或完整存档');
   await expect(reminders).toBeChecked();
   await expect(auto).not.toBeChecked();
   await expect(deep).not.toBeChecked();
@@ -114,6 +128,9 @@ test('三个本机开关独立生效，深度分析只发技术摘要，自动�
   await expect(notice(page)).toContainText('请核对渠道授权状态');
   await expect.poll(() => reports.length).toBe(1);
   expect(reports[0].feedback.source).toBe('automatic');
+  expect(reports[0].feedback.errors).toEqual([expect.objectContaining({
+    stage: 'world', httpStatus: 401, attachmentStatus: 'unavailable',
+  })]);
   expect(wires).toHaveLength(1);
   expect(wires[0].messages).toHaveLength(2);
   expect(wires[0].messages[1].content).toContain('HTTP 401');
@@ -134,6 +151,7 @@ test('三个本机开关独立生效，深度分析只发技术摘要，自动�
 });
 
 test('助手工具自身失败可委托上报，不外发聊天与工具参数', async ({ page, isMobile }) => {
+  await page.clock.install();
   const reports = await mockFeedback(page);
   const wires = await prepare(page, (_, i) => i === 1
     ? askTools({ id: 'test', name: 'nonexistent_tool', args: { content: '绝密参数' } }) : '工具不可用');
@@ -142,6 +160,7 @@ test('助手工具自身失败可委托上报，不外发聊天与工具参数',
   await expect(chat(page).locator('.assistant-answer')).toContainText('工具不可用');
   await notice(page).getByText('暂时忽略').click();
   await ask(page, '这个问题你帮我上报一下');
+  await finishCountdown(page);
   await expect(chat(page).locator('.assistant-answer').last()).toContainText(receipt);
   expect(reports).toHaveLength(1);
   expect(reports[0].feedback).toMatchObject({ source: 'assistant', errors: [{ stage: 'assistant', code: 'tool_failed' }] });
@@ -150,6 +169,7 @@ test('助手工具自身失败可委托上报，不外发聊天与工具参数',
 });
 
 test('首页没有模型也可自动反馈助手自身配置错误，关闭提醒不阻止提交', async ({ page }) => {
+  await page.clock.install();
   const reports = await mockFeedback(page);
   await page.goto('/');
   await open(page, false);
@@ -164,11 +184,13 @@ test('首页没有模型也可自动反馈助手自身配置错误，关闭提�
   expect(JSON.stringify(reports)).not.toContain('私密内容');
   await expect(notice(page)).toHaveCount(0);
   await ask(page, '帮我把刚刚的报错反馈给作者');
+  await finishCountdown(page);
   await expect(chat(page).locator('.assistant-answer').last()).toContainText(receipt);
   expect(reports[1].feedback.source).toBe('assistant');
 });
 
 test('单条故障时抱怨与计划均不外发，切换角色不沿用故障，明确委托后重新生成不重发', async ({ page }) => {
+  await page.clock.install();
   const reports = await mockFeedback(page);
   await page.goto('/');
   await open(page, false);
@@ -193,6 +215,7 @@ test('单条故障时抱怨与计划均不外发，切换角色不沿用故障�
   await expect(retry).toBeVisible();
   expect(reports).toHaveLength(0);
   await ask(page, '帮我把刚刚的报错反馈给作者');
+  await finishCountdown(page);
   await expect(latest.locator('.assistant-answer')).toContainText(receipt);
   expect(reports).toHaveLength(1);
   expect(reports[0].feedback).toMatchObject({ source: 'assistant', errors: [{ stage: 'assistant', code: 'configuration' }] });
@@ -209,6 +232,7 @@ test('单条故障时抱怨与计划均不外发，切换角色不沿用故障�
 
 for (const protocol of ['text', 'native'] as const) {
   test('模型越权请求无效，断开模型后带引号的错误码只提交匹配记录 · ' + protocol, async ({ page }) => {
+    await page.clock.install();
     const reports = await mockFeedback(page);
     await page.goto('/');
     await mockAssistant(page, () => { throw new Error('请求应由协议模拟器接管'); });
@@ -239,6 +263,7 @@ for (const protocol of ['text', 'native'] as const) {
     await ask(page, '另一次缺少凭证的失败');
     await expect(latest.getByRole('alert')).toBeVisible();
     await ask(page, '请把刚刚的 `tool_failed` 报错反馈给作者');
+    await finishCountdown(page);
     await expect(latest.locator('.assistant-answer')).toContainText(receipt);
     expect(reports).toHaveLength(1);
     expect(reports[0].feedback.errors).toEqual([expect.objectContaining({ stage: 'assistant', code: 'tool_failed' })]);

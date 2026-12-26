@@ -318,7 +318,7 @@ export class StoryStage {
       } catch (error) {
         storyInspections.update(inspectionId, { status: 'failed' });
         if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', failureLayer: saving ? 'draft' : 'story_validation',
-          ...(!saving && clock ? { validationEndMs: clock.elapsed() } : {}), normalized: undefined, error: safeAiError(storyFailure(error)) }, secrets);
+          ...(!saving && clock ? { validationEndMs: clock.elapsed() } : {}), normalized: undefined, error: safeAiError(storyFailure(error)) }, secrets, error);
         if (!saving && draft.story && draft.stageStatus.story === 'ready' && input.replacementRetry &&
             error instanceof AiError && recordedRetryable(error, input.settings)) {
           input.replacementRetry.pending = lease;

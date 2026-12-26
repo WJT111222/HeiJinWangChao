@@ -50,6 +50,9 @@
 .assistant-api .fault-options input:checked { background: #e3c288; border-color: #e3c288; }
 .assistant-api .fault-options input:checked::before { background: #16251e; transform: translateX(18px); }
 .assistant-api .fault-options input:focus-visible { outline: 2px solid #edcb93; outline-offset: 3px; }
+.fault-options .fault-upgrade { padding: 10px 12px; background: #e3bf7312; border-radius: 8px; }
+.assistant-api .fault-upgrade p { margin: 0 0 6px; color: #f3d69c; font-size: 13px; line-height: 1.6; }
+.assistant-api .fault-upgrade button { min-height: 44px; padding: 6px 12px; border: 1px solid #b5965c; color: #f3d69c; background: none; }
 @media (min-width: 1000px) {
   .app-shell-game > .fault-notice { right: 104px; }
 }
@@ -74,4 +77,21 @@
 /* Desktop settings and document panels are nonmodal. Leave their close and edit controls unobstructed. */
 .app-shell:has(dialog.archive[open], section.archive[role="dialog"]) > .fault-notice {
   visibility: hidden;
+}
+
+.feedback-reminder {
+  grid-column: 1 / -1; color: #eee5ce; background: #e3bf7310; border: 1px solid #dbbb7b55;
+  border-radius: 10px; padding: 10px 12px 5px; margin-block: 8px; font-size: .85rem; line-height: 1.5;
+}
+.feedback-reminder p { margin: 0; }
+.feedback-reminder > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; }
+.feedback-reminder span { color: #c4c4b3; font-size: .8rem; margin-right: auto; font-variant-numeric: tabular-nums; }
+.app-shell .feedback-reminder button {
+  flex: none; min-height: 44px; padding: 2px 6px; color: #f3d69c; background: transparent;
+  box-shadow: none; border-color: transparent; font-size: .84rem;
+}
+.app-shell .feedback-reminder button:hover { background: #e3bf7320; }
+@container assistant (max-height: 500px) {
+  .fs-pocket:has(.feedback-reminder) .fs-tools { display: none; }
+  .fs-pocket:has(.feedback-reminder) { display: block; }
 }

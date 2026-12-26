@@ -28,6 +28,7 @@ import { defaultSettings } from '../ui/settings/model';
 import { executeWithAutoRetry, retryDelays } from '../workflows/stageRetry';
 import { markRecoveredFailures, runtimeLogEvent, type RuntimeLogEntry } from '../ui/game/runtimeLog';
 import { prepareErrorPayload, FeedbackCorrelation } from '../services/feedback/report';
+import { previewIncidents, incidentFromLog } from '../services/feedback/incidents';
 import { feedbackSchema } from '../services/feedback/contract';
 
 const secret = 'sk-live-SECRET-KEY';
@@ -957,10 +958,18 @@ it('成功响应之后的正文校验仍保留请求事实，并分开原文、�
     const state = game();
     const draft = createTurnDraft(state.saveId, state.revision, 'diag-turn', 'regular', '');
     const fetcher = vi.fn<typeof fetch>(async () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } }));
-    return fail(requestFixtureStage(
+    const correlation = new FeedbackCorrelation();
+    const scope = { saveRef: 'this-save', turnRef: 'this-turn' };
+    correlation.record(runtimeLogEvent(1, 'story', 'started', undefined, scope), state.saveId, draft.turnId);
+    const error = await fail(requestFixtureStage(
       { stage: 'story', mode: 'regular', state, draft, userInput: '继续', settings: settingsFor() },
       config, vault, partial ? { continuation: { partial } } : {}, new AiClient(fetcher),
     ));
+    const entry = runtimeLogEvent(2, 'story', 'failed', error, scope);
+    correlation.record(entry, state.saveId, draft.turnId, error);
+    const report = previewIncidents([incidentFromLog(entry)!]);
+    expect(report.attachments).toEqual([{ errorRef: 1, content: splitLeadingThink(text).content }]);
+    return error;
   }
   const raw = '<think><thinking>不该算正文</thinking></think><正文>短</正文><短期记忆>还在原地。</短期记忆>';
   const extracted = splitLeadingThink(raw).content;

@@ -7,7 +7,7 @@ import type { Settings } from '../settings/model';
 
 export interface Fault {
   incident: Incident;
-  // Page-only references for local inspection and the original, separately opted-in attachment form.
+  // Page-only references for local inspection. Attachment data is never serialized as part of a fault.
   entry?: RuntimeLogEntry;
   turnId?: string;
   assistantId?: string;

@@ -1,6 +1,8 @@
 import { assistantName, type CustomAssistant } from '../../assistant/character';
 import { FaultContext } from './faultInbox';
 import type { Incident } from '../../services/feedback/incidents';
+import type { PendingFeedback } from '../../assistant/feedbackDelivery';
+import { feedbackChoice } from '../../assistant/feedbackIntent';
 import { runLocalFeedback } from '../../assistant/feedback';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Turn } from '../../assistant/chatTypes';
@@ -77,6 +79,9 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
   }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingFeedback, setPendingFeedback] = useState<PendingFeedback>();
+  // A tool can reach the reminder after the player has already started composing.
+  useLayoutEffect(() => { if (input) pendingFeedback?.typing(true); }, [input, pendingFeedback]);
   const current = threads.find(thread => thread.id === selected);
 
   function togglePermission() {
@@ -117,11 +122,13 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
     setSelected(thread.id);
   }
   function stop() {
+    pendingFeedback?.cancel();
     const running = active.current;
     active.current = null;
     if (!running) return;
     running.controller.abort();
     setResume(undefined);
+    setPendingFeedback(undefined);
     if (running.thread) {
       const stopped = interrupted(running.thread);
       display(stopped);
@@ -154,6 +161,18 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
   }
 
   async function send(regenerate = false) {
+    if (pendingFeedback) {
+      const choice = feedbackChoice(input, assistantName(custom));
+      if (choice) {
+        setInput('');
+        if (choice === 'cancel') pendingFeedback.cancel();
+        else {
+          pendingFeedback.omit();
+          pendingFeedback.typing(false);
+        }
+      }
+      return;
+    }
     if (active.current || !ready) return;
     const question = regenerate ? current?.turns.at(-1)?.question : input.trim();
     if (!question) return;
@@ -208,7 +227,16 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
     const isCurrent = async (records: readonly Incident[]) => active.current === running && await host.isCurrent()
       && !!faults && await faults.canSubmit(scope, host, records, custom?.id) && active.current === running;
     try {
-      if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update, previousRun: previousRun ?? retry })) return;
+      function presentFeedback(pending?: PendingFeedback) {
+        if (active.current === running) setPendingFeedback(pending);
+      }
+      if (feedbackChoice(text, assistantName(custom))) {
+        update({ id: crypto.randomUUID(), status: 'done', question: text, requests: 0, receipts: [],
+          answer: '当前没有待发送的反馈。已经发出的反馈无法撤回。' });
+        return;
+      }
+      if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update,
+        name: assistantName(custom), presentFeedback, previousRun: previousRun ?? retry })) return;
       if (active.current !== running) return;
       const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;
@@ -216,7 +244,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       const { readSession } = await import('../../assistant/session');
       if (active.current !== running) return;
       const session = readSession({
-        scope, incidents, isCurrent, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
+        scope, incidents, isCurrent, presentFeedback, actions: previousRun ? undefined : host.actions, settings: () => latest.current, repository: host.repository,
         get workflow() { return scope ? host.workflow : undefined; },
       }, previous, text, secrets, library, taskPermission);
       await runTask({
@@ -255,6 +283,6 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
   }
   return {
     custom, name: assistantName(custom), threads, current, busy, resume, ready, memoryOnly, clearError, model, refreshModel, input, setInput,
-    stream, setStream, native, setNative, permission, togglePermission, select, clear, stop, send,
+    stream, setStream, native, setNative, permission, togglePermission, select, clear, stop, send, pendingFeedback, presentFeedback: setPendingFeedback,
   };
 }

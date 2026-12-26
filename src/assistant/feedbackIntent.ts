@@ -1,9 +1,25 @@
 import { feedbackErrorStages, technicalErrorCodes } from '../services/feedback/contract';
 import type { Incident } from '../services/feedback/incidents';
 
-type Selection = { records: Incident[] } | { clarify: string };
+type Selection = { records: Incident[]; includeContent?: false } | { clarify: string };
 const ask = { clarify: '你想反馈哪次故障？请说明阶段、错误码或最近几次。还没有发送。' };
 const missing = { clarify: '本页没有找到完整匹配的故障记录，未发送反馈。请核对阶段、错误码或数量。' };
+
+const omitSuffix = /(?:请|麻烦)?(?:先)?(?:(?:不要|别|不必|不用|不|无需|取消)(?:再)?(?:附带|附上|带上|带|上传|发|发送|提交|上报|附)(?:模型|回复)?(?:原文|正文|附件)|(?:模型)?(?:原文|正文|附件)(?:就)?(?:别|不用|不要|不必)(?:发|发送|上传|提交|附带)|只(?:发|发送|上传|提交|上报)(?:技术|错误|诊断|报错)(?:信息|报告|数据))(?:了|吧|啦)?$/u;
+const omitClause = new RegExp('^' + omitSuffix.source, 'u');
+const cancelClause = /^(?:请)?(?:先)?(?:(?:不用|不要|别|不|不必)(?:再)?(?:发送|发|上报|提交|反馈)|(?:取消|停止|撤销)(?:这次|本次)?(?:反馈|上报|提交|发送))(?:了|吧|啦)?$/u;
+
+function addressedTo(input: string, name = '浮生') {
+  const text = input.normalize('NFKC').trim().replace(/[ \t]/gu, '');
+  const prefix = name.normalize('NFKC').replace(/[ \t]/gu, '') + ',';
+  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+}
+
+export function feedbackChoice(input: string, name?: string) {
+  const text = addressedTo(input, name).replace(/[。!]+$/u, '');
+  if (cancelClause.test(text)) return 'cancel';
+  if (omitClause.test(text)) return 'omit';
+}
 
 // A complete, immediate request has a verb outside the object. Never search for a
 // command inside narrative, quotes, previous turns or an arbitrary suffix of the input.
@@ -185,8 +201,12 @@ function combine(groups: Filter[]) {
   return groups.map(group => ({ ...shared, ...group }));
 }
 
-export function selectFeedback(question: string, incidents: readonly Incident[]): Selection | undefined {
-  const order = request(question);
+export function selectFeedback(question: string, incidents: readonly Incident[], name?: string): Selection | undefined {
+  const text = addressedTo(question, name).replace(/[。!]+$/u, '');
+  const parts = text.split(/[,。!;]/u);
+  // A trailing opt-out also works without punctuation. The remainder must still be a complete delegation.
+  const omit = omitSuffix.test(text) || parts.some(part => omitClause.test(part));
+  const order = request(omit ? parts.filter(part => !omitClause.test(part)).join(',').replace(omitSuffix, '') : text);
   if (!order) return;
   const target = parseTarget(order.object);
   if (!target) {
@@ -211,5 +231,5 @@ export function selectFeedback(question: string, incidents: readonly Incident[])
   const selected = new Set(batches.flatMap(set => all ? set : set.slice(-limit)));
   const records = matched.filter(row => selected.has(row));
   if (records.length > 50 || sets.some(set => !set.some(row => selected.has(row)))) return ask;
-  return { records };
+  return omit ? { records, includeContent: false } : { records };
 }

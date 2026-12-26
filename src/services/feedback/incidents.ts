@@ -3,10 +3,11 @@ import type { RuntimeLogEntry } from '../../ui/game/runtimeLog';
 import { safeAiError } from '../ai/errors';
 import { safeFailureDiagnostic } from '../ai/failureDiagnostic';
 import {
-  feedbackClassifications, feedbackErrorStages, feedbackSchema, submissionIdSchema, technicalError, technicalErrorCodes,
+  feedbackAttachmentTotal, feedbackClassifications, feedbackErrorStages, feedbackSchema, submissionIdSchema, technicalError, technicalErrorCodes,
 } from './contract';
 import type { FeedbackClassification, FeedbackReport } from './contract';
-import { runtimeInfo } from './report';
+import { fitModelOutput, linkedModelOutput, runtimeInfo } from './report';
+import { isSafeModelOutput } from './outputSafety';
 import { FeedbackRequestError, postFeedback } from './transport';
 
 const incidentSchema = technicalError.omit({ ref: true });
@@ -28,7 +29,7 @@ function classify(code: string, status?: number): FeedbackClassification {
 }
 
 // Do not sanitize free text into a report. Only select finite enums and bounded technical data.
-// Even the local outbox never receives the log message, exception, identifiers or response samples.
+// Output is associated separately by object identity. Enumerating an incident never reveals its contents.
 function project(stage: Incident['stage'], time: string, rawCode: unknown, status: unknown, protocol: unknown,
   details?: Partial<RuntimeLogEntry>): Incident | undefined {
   if (rawCode === 'cancelled') return;
@@ -48,11 +49,18 @@ function project(stage: Incident['stage'], time: string, rawCode: unknown, statu
   }).data;
 }
 
+const evidence = new WeakMap<Incident, NonNullable<ReturnType<typeof linkedModelOutput>>>();
+function associate(incident: Incident | undefined, source: unknown) {
+  const output = linkedModelOutput(source);
+  if (incident && output) evidence.set(incident, output);
+  return incident;
+}
+
 export function incidentFromLog(entry: RuntimeLogEntry): Incident | undefined {
   if (entry.kind !== 'failed' || entry.diagnostic?.retry?.recovered) return;
-  return project(entry.stage, entry.timestamp, entry.code ?? entry.memory?.code,
+  return associate(project(entry.stage, entry.timestamp, entry.code ?? entry.memory?.code,
     entry.httpStatus ?? entry.memory?.httpStatus ?? entry.diagnostic?.httpStatus,
-    entry.memory?.protocol ?? entry.diagnostic?.protocol, entry);
+    entry.memory?.protocol ?? entry.diagnostic?.protocol, entry), entry);
 }
 
 export function incidentFromError(stage: 'assistant' | 'storage', failure: unknown): Incident | undefined {
@@ -60,8 +68,8 @@ export function incidentFromError(stage: 'assistant' | 'storage', failure: unkno
   const safe = safeAiError(failure);
   const diagnostic = safeFailureDiagnostic(failure);
   const raw = failure && typeof failure === 'object' ? failure as { code?: unknown; status?: unknown; httpStatus?: unknown } : {};
-  return project(stage, new Date().toISOString(), raw.code ?? safe.code,
-    safe.status ?? raw.status ?? raw.httpStatus ?? diagnostic?.httpStatus, diagnostic?.protocol, safe.details);
+  return associate(project(stage, new Date().toISOString(), raw.code ?? safe.code,
+    safe.status ?? raw.status ?? raw.httpStatus ?? diagnostic?.httpStatus, diagnostic?.protocol, safe.details), failure);
 }
 
 export function incidentSummary(item: Incident): string {
@@ -75,18 +83,40 @@ export function incidentKey(item: Incident): string {
     item.worldRule, item.variableStep].join('|');
 }
 
-export function previewIncidents(incidents: readonly Incident[]): FeedbackReport {
-  const errors = [...incidents].sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
-    .map((item, index) => ({ ...item, ref: index + 1 }));
-  const report = feedbackSchema.safeParse({ ...runtimeInfo(), kind: 'error', source: 'assistant', errors });
+export function previewIncidents(incidents: readonly Incident[], includeContent = true): FeedbackReport {
+  const rows = [...incidents].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const attachments: NonNullable<FeedbackReport['attachments']> = [];
+  const errors = rows.map((item, index): FeedbackReport['errors'][number] => {
+    if (!incidentSchema.safeParse(item).success) throw new FeedbackRequestError(false, '没有可安全提交的技术报告。');
+    return { ...item, ref: index + 1, attachmentStatus: includeContent ? 'unavailable' : 'omitted' };
+  });
+  if (includeContent) {
+    // Allocate short replies first so they don't unnecessarily truncate a longer failure.
+    const available = rows.flatMap((item, index) => {
+      const output = evidence.get(item);
+      return output ? [{ output, row: errors[index] }] : [];
+    }).sort((a, b) => a.output.content.length - b.output.content.length);
+    let remaining = feedbackAttachmentTotal;
+    available.forEach(({ output, row }, index) => {
+      const { content, truncated } = fitModelOutput(output, Math.floor(remaining / (available.length - index)));
+      if (!isSafeModelOutput(content)) return;
+      remaining -= content.length;
+      row.attachmentStatus = truncated ? 'truncated' : 'attached';
+      row.attachmentTime = row.time;
+      attachments.push({ errorRef: row.ref, content, ...(truncated && { truncated }) });
+    });
+    attachments.sort((a, b) => a.errorRef - b.errorRef);
+  }
+  const report = feedbackSchema.safeParse({ ...runtimeInfo(), kind: 'error', source: 'assistant', errors,
+    ...(attachments.length && { attachments }) });
   if (!report.success || report.data.kind !== 'error') throw new FeedbackRequestError(false, '没有可安全提交的技术报告。');
   return report.data;
 }
 
 // Repeating a delegation after an ambiguous response must return the same receipt.
 const submissionIds = new Map<string, string>();
-export async function submitIncidents(incidents: readonly Incident[], options: { signal?: AbortSignal; submissionId?: string } = {}) {
-  const feedback = previewIncidents(incidents);
+export async function submitIncidents(incidents: readonly Incident[], options: { signal?: AbortSignal; submissionId?: string; includeContent?: boolean } = {}) {
+  const feedback = previewIncidents(incidents, options.includeContent);
   const key = JSON.stringify(feedback);
   const submissionId = options.submissionId ?? submissionIds.get(key) ?? crypto.randomUUID();
   if (!submissionIdSchema.safeParse(submissionId).success) throw new FeedbackRequestError(false, '提交标识无效。');
