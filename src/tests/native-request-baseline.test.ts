@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { adventureTextContracts } from '../prompts/adventureText';
+import { adventureTextContracts } from './fixtures/adventureContracts';
 import { ProtocolSchema } from '../services/ai/configuration';
 import { compareNative, type NativeWire } from './fixtures/nativeBytes';
 import { captureNative, prefixes, type Capture } from './fixtures/nativeCapture';
