@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
+import { linkModelFeedback } from '../services/feedback/report';
 import { StaleRead } from './readContext';
 import type { AiMessage, Usage } from '../services/ai/protocols';
 import type { CustomAssistant } from './character';
@@ -159,6 +160,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
     { role: 'system', content: assistantPrompt(task.inGame, native, specs, task.custom, secrets, task.permission) },
   ];
   messages.push(...conversationHistory(task.previous, turn.question, secrets));
+  let validating: string | undefined;
   const seen = new Set<string>();
   if (task.previousRun) messages.push({ role: 'user', content: '仅重新整理上次答复，保留原操作回执，不再执行。' +
     JSON.stringify(protectData(task.previousRun.receipts.filter(r => r.evidence.operation), secrets)) });
@@ -166,6 +168,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
   let results: ToolResult[] = [];
   try {
     for (;;) {
+      validating = undefined;
       signal.throwIfAborted();
       if (task.beforeModel) await interruptible(task.beforeModel(), signal);
       signal.throwIfAborted();
@@ -184,6 +187,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       // Drop late completions after an undo or a same-ID replacement, even across tabs.
       if (task.refresh) await interruptible(task.refresh(), signal);
       signal.throwIfAborted();
+      validating = reply.text;
       if (reply.outputLimited) throw new AiError('output_limit');
       const calls = native ? reply.calls : textCalls(reply.text);
       if (!calls?.length) {
@@ -191,6 +195,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
         update({ answer: clean(reply.text), status: 'done' });
         break;
       }
+      validating = undefined;
       update({ answer: '' });
       results = await dispatch(calls, task, receipt => {
         const receipts = turn.receipts.filter(row => row.ref !== receipt.ref);
@@ -224,6 +229,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       update({ status: 'stopped', answer: '', error: '存档实例或时间线数据已变化，请在最新存档中重新提问。' });
       return turn;
     }
+    if (validating && error instanceof Error) linkModelFeedback(error, { text: validating }, { messages, secrets });
     task.onFailure?.(error);
     const failure = safeAiError(error);
     const hint = native && ['unsupported', 'rejected', 'invalid_output'].includes(failure.code)

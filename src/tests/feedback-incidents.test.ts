@@ -7,8 +7,9 @@ import {
   type Incident,
 } from '../services/feedback/incidents';
 import {
-  queueAutomaticReport, readDiagnosticSettings, startAutomaticReports, subscribeDiagnosticSettings, updateDiagnosticSettings,
+  acceptAutomaticScope, queueAutomaticReport, readDiagnosticSettings, startAutomaticReports, subscribeDiagnosticSettings, updateDiagnosticSettings,
 } from '../services/feedback/automatic';
+import { linkModelFeedback } from '../services/feedback/report';
 import { advanceOutbox } from '../services/feedback/outbox';
 import { FeedbackRequestError } from '../services/feedback/transport';
 import { request } from '../services/storage/idb';
@@ -86,7 +87,7 @@ it('主线的模型分配诊断留在本机和手动反馈，不自动继承字�
   const incident = incidentFromLog(entry)!;
   const feedback = previewIncidents([incident]);
   expect(JSON.parse(JSON.stringify(feedback.errors))).toEqual([
-    { ref: 1, time: entry.timestamp, stage: 'workflow', code: 'configuration', classification: 'configuration' },
+    { ref: 1, time: entry.timestamp, stage: 'workflow', code: 'configuration', classification: 'configuration', attachmentStatus: 'unavailable' },
   ]);
   for (const source of ['automatic', 'assistant']) {
     const submission = { submissionId: receipt, feedback: { ...feedback, source } };
@@ -116,7 +117,7 @@ it('委托提交按时间排序、无附件，网络失败和无效回执不产�
   expect(new Set(send.mock.calls.map(([, options]) => options?.body)).size).toBe(1);
   expect(send.mock.calls[0][1]).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error' });
   expect(payload().feedback).toEqual({ kind: 'error', source: 'assistant', browser: 'other', device: 'other',
-    version: expect.any(String), build: expect.any(String), errors: [{ ...item(), ref: 1 }, { ...item(30), ref: 2 }] });
+    version: expect.any(String), build: expect.any(String), errors: [{ ...item(), ref: 1, attachmentStatus: 'unavailable' }, { ...item(30), ref: 2, attachmentStatus: 'unavailable' }] });
   expect(feedbackSubmissionSchema.safeParse(payload()).success).toBe(true);
   await expect(submitIncidents([Object.assign(item(), { model: secret })])).rejects.toThrow('安全提交');
   await expect(submitIncidents([item()], { signal: AbortSignal.abort() })).rejects.toThrow('已取消');
@@ -142,6 +143,95 @@ it('自动与深度分析默认关闭，读取设置无副作用，三个开关�
 });
 
 const channel = (n: number): Incident => ({ stage: 'story', code: 'network', classification: 'channel', time: time(n) });
+
+function linked(n: number, text: string, truncated = false) {
+  const entry = { ...runtimeLogEvent(1, 'variables', 'failed'), code: 'time_data', timestamp: time(n) };
+  linkModelFeedback(entry, { text, truncated });
+  return incidentFromLog(entry)!;
+}
+
+it('旧授权与离线重试不扩大范围，用户确认后只有新故障可附带原文', async () => {
+  const legacy = crypto.randomUUID();
+  values.set('heijin.feedback.assistance.v1.automatic', legacy);
+  window.dispatchEvent(new Event('pageshow'));
+  expect(readDiagnosticSettings()).toMatchObject({ automatic: true, legacyGrant: legacy });
+  updateDiagnosticSettings({ reminders: false, automatic: true });
+  expect(readDiagnosticSettings().legacyGrant).toBe(legacy);
+  network.onLine = false;
+  queueAutomaticReport(linked(0, '旧版未同意'));
+  await vi.waitFor(async () => expect(await stored()).toHaveLength(1));
+  const original = (await stored())[0].submission;
+  expect(original.feedback.errors).toEqual([{ ...item(), variableStep: 'context', ref: 1 }]);
+  expect(original.feedback.attachments).toBeUndefined();
+  expect(acceptAutomaticScope(legacy)).toBe(true);
+  expect(readDiagnosticSettings().legacyGrant).toBeUndefined();
+  expect((await stored())[0].submission).toEqual(original);
+  await vi.advanceTimersByTimeAsync(2_000);
+  network.onLine = true;
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(async () => expect((await stored())[0].closed).toBe(true));
+  expect(payload()).toEqual(original);
+  await vi.advanceTimersByTimeAsync(31 * 60_000);
+  queueAutomaticReport(linked(100, '新版可提交'));
+  await vi.waitFor(async () => expect((await stored())[0].closed).toBe(false));
+  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(payload(1).feedback.attachments).toEqual([{ errorRef: 1, content: '新版可提交' }]);
+  updateDiagnosticSettings({ automatic: false });
+  expect(acceptAutomaticScope(legacy)).toBe(false);
+  expect(readDiagnosticSettings().automatic).toBe(false);
+});
+
+it('首次授权中断、旧范围确认失效时不会开启上报或替另一份授权附带原文', () => {
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.endsWith('.automatic')) throw new Error('quota');
+    values.set(key, value);
+  });
+  try {
+    expect(updateDiagnosticSettings({ automatic: true })).toBe(false);
+    expect(readDiagnosticSettings().automatic).toBe(false);
+    const legacy = crypto.randomUUID();
+    values.set('heijin.feedback.assistance.v1.automatic', legacy);
+    expect(readDiagnosticSettings().legacyGrant).toBe(legacy);
+    values.set('heijin.feedback.assistance.v1.automatic', crypto.randomUUID());
+    expect(acceptAutomaticScope(legacy)).toBe(false);
+    expect(readDiagnosticSettings().legacyGrant).toBe(grant());
+  } finally { write.mockRestore(); }
+});
+
+it('首个可用样本先脱敏再入队，乱序聚合与重试冻结同一故障和时间，冷却不留原文', async () => {
+  network.onLine = false;
+  let sentAt = 0;
+  send.mockImplementationOnce(async () => {
+    sentAt = Date.now();
+    return Response.json({ id: '非有效回执' });
+  });
+  updateDiagnosticSettings({ automatic: true });
+  queueAutomaticReport({ ...item(10), variableStep: 'context' });
+  await vi.waitFor(async () => expect(await stored()).toHaveLength(1));
+  queueAutomaticReport(linked(5, '错误命令\nAuthorization: Bearer FAKE_KEY\nCookie: fake_cookie', true));
+  await vi.waitFor(async () => expect((await stored())[0].submission.feedback.attachments).toHaveLength(1));
+  queueAutomaticReport(linked(20, '不应替换原样本'));
+  queueAutomaticReport(linked(5, '重复记录'));
+  await vi.waitFor(async () => expect((await stored())[0].submission.feedback.errors[0].count).toBe(3));
+  const [queued] = await stored();
+  const expected = queued.submission;
+  expect(expected.feedback.errors).toEqual([{ ...item(20), variableStep: 'context', ref: 1, firstAt: time(5), count: 3,
+    attachmentTime: time(5), attachmentStatus: 'truncated' }]);
+  expect(expected.feedback.attachments).toEqual([{ errorRef: 1, content: expect.stringContaining('错误命令'), truncated: true }]);
+  expect(JSON.stringify(queued)).not.toMatch(/FAKE_KEY|fake_cookie|不应替换|重复记录/);
+  await vi.advanceTimersByTimeAsync(2_000);
+  network.onLine = true;
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(async () => expect((await stored())[0].due).toBe(sentAt + 60_000));
+  queueAutomaticReport(linked(25, '重试中不可改写'));
+  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.waitFor(async () => expect((await stored())[0].closed).toBe(true));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(payload()).toEqual(expected);
+  expect(payload(1)).toEqual(expected);
+  expect(JSON.stringify(await stored())).not.toContain('错误命令');
+});
 
 it.each([
   ['AAB', 2], ['ABA', 2], ['ABC', 3], ['ABCB', 3], ['CBABCA', 3], ['CACBAC', 3],
@@ -185,7 +275,7 @@ it('达到渠道阈值前重复的中间故障不计数，发送时仅带首末�
   window.dispatchEvent(new Event('online'));
   await vi.waitFor(async () => expect((await stored())[0].closed).toBe(true));
   expect(send).toHaveBeenCalledTimes(1);
-  expect(payload().feedback.errors).toEqual([{ ref: 1, ...channel(2), count: 3, firstAt: time() }]);
+  expect(payload().feedback.errors).toEqual([{ ref: 1, ...channel(2), count: 3, firstAt: time(), attachmentStatus: 'unavailable' }]);
   expect(feedbackSubmissionSchema.safeParse(payload()).success).toBe(true);
   expect(JSON.stringify(payload())).not.toContain(time(1));
   expect(JSON.stringify(await stored())).not.toContain(String(now + 1));
@@ -218,6 +308,7 @@ it('单次捕获不能带入旧聚合数，索引满后不驱逐旧时间戳，�
 it('旧待发记录根据首末时间识别重复，新增唯一记录后沿用旧编号', async () => {
   const key = crypto.randomUUID();
   const feedback = previewIncidents([{ ...channel(1), firstAt: time(), count: 2 }]);
+  delete feedback.errors[0].attachmentStatus;
   feedback.source = 'automatic';
   const old = { submission: { submissionId: crypto.randomUUID(), feedback },
     attempts: 0, due: now, closed: false, expires: now + 60_000 };
@@ -324,7 +415,7 @@ it('上游短暂失败不刷屏，三次合并上报，后台拒绝时不重试'
   expect(send).not.toHaveBeenCalled();
   queueAutomaticReport({ ...error, time: time(30) });
   await vi.waitFor(async () => expect((await stored())[0].closed).toBe(true));
-  expect(payload().feedback.errors).toEqual([{ ...error, count: 3, firstAt: time(), time: time(30), ref: 1 }]);
+  expect(payload().feedback.errors).toEqual([{ ...error, count: 3, firstAt: time(), time: time(30), ref: 1, attachmentStatus: 'unavailable' }]);
   await vi.advanceTimersByTimeAsync(360_000);
   expect(send).toHaveBeenCalledTimes(1);
 });

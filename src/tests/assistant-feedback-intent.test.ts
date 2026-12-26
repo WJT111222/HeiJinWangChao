@@ -1,7 +1,10 @@
+import { presentFeedback } from './fixtures/delegatedFeedback';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { emptyAssistant } from '../assistant/character';
 import type { Turn } from '../assistant/chatTypes';
 import { feedbackTool, runLocalFeedback, selectFeedback } from '../assistant/feedback';
+import type { PendingFeedback } from '../assistant/feedbackDelivery';
+import { feedbackChoice } from '../assistant/feedbackIntent';
 import { readSession } from '../assistant/session';
 import { runTask } from '../assistant/task';
 import { feedbackErrorStages, feedbackPath, feedbackSubmissionSchema, technicalErrorCodes } from '../services/feedback/contract';
@@ -16,7 +19,7 @@ const tool = record('assistant', 'tool_failed', 3);
 const incidents = [time, network, tool];
 const signal = new AbortController().signal;
 const isCurrent = async () => true;
-const host = { scope: null, settings: defaultSettings, incidents, isCurrent };
+const host = { scope: null, settings: defaultSettings, incidents, isCurrent, presentFeedback };
 const post = vi.fn<typeof fetch>();
 const id = crypto.randomUUID();
 beforeEach(() => {
@@ -47,7 +50,7 @@ it.each([
   '把刚才的错误反馈给作者是我的计划', '请演示如何把网络故障上报给作者', '反馈错误，打不开',
 ])('仅有一条记录也不从描述、计划、转述或条件推断委托 · %s', async question => {
   const single = [network];
-  await runLocalFeedback({ question, incidents: single, isCurrent, signal, update: vi.fn() });
+  await runLocalFeedback({ presentFeedback, question, incidents: single, isCurrent, signal, update: vi.fn() });
   expect(post).not.toHaveBeenCalled();
   expect(feedbackTool(question, { ...host, incidents: single })).toBeUndefined();
 });
@@ -65,7 +68,7 @@ it.each([
   ['刚刚的正文报错，请替我上报', network],
   ['帮我把刚刚的报错反馈给作者', tool],
 ] as const)('明确委托准确发送指定的阶段或错误 · %s', async (question, expected) => {
-  await runLocalFeedback({ question, incidents, isCurrent, signal, update: vi.fn() });
+  await runLocalFeedback({ presentFeedback, question, incidents, isCurrent, signal, update: vi.fn() });
   expect(payload().map(e => [e.stage, e.code])).toEqual([[expected.stage, expected.code]]);
 });
 
@@ -89,7 +92,7 @@ it.each(['请上报刚才的“飞船导航”错误', '请把最近的网络延
   '请上报最近两次正文网络报错', '请上报最近的“正文生成”以外的报错', '请上报最近的「」错误',
 ])('无法完整定位时明确询问，不能用其它记录代替 · %s', async question => {
   const turns: Turn[] = [];
-  expect(await runLocalFeedback({ question, incidents, isCurrent, signal, update: t => turns.push(t) })).toBe(true);
+  expect(await runLocalFeedback({ presentFeedback, question, incidents, isCurrent, signal, update: t => turns.push(t) })).toBe(true);
   expect(turns.at(-1)?.receipts[0].evidence.operation?.status).toBe('skipped');
   expect(feedbackTool(question, host)).toBeUndefined();
   expect(post).not.toHaveBeenCalled();
@@ -138,7 +141,7 @@ it('HTTP 成功状态附带拒绝或错误的响应不构成提交回执', async
   for (const data of [{ id, error: 'unavailable' }, { id, success: false }, { id, ok: false }]) {
     post.mockResolvedValueOnce(Response.json(data));
     const turns: Turn[] = [];
-    await runLocalFeedback({ question: '请把刚才的报错反馈给作者', incidents, signal, isCurrent, update: t => turns.push(t) });
+    await runLocalFeedback({ presentFeedback, question: '请把刚才的报错反馈给作者', incidents, signal, isCurrent, update: t => turns.push(t) });
     expect(turns.at(-1)?.receipts[0].evidence.operation?.status).toBe('unknown');
     expect(turns.at(-1)?.answer).not.toContain(id);
   }
@@ -168,4 +171,75 @@ it('生成限定不能被错误描述吃掉，等时且无其他目标的记录�
   expect(selectFeedback('请上报刚才的生成超时错误', [story, assistant])).toEqual({ records: [story] });
   expect(selectFeedback('请上报刚才的超时错误', [story, { ...assistant, time: story.time }])).toHaveProperty('clarify');
   expect(feedbackTool('请给我反馈刚刚的错误', host)).toBeUndefined();
+});
+
+it.each(['不要发原文', '不上传原文', '只发错误信息', '不带正文', '原文就别发了', '只提交诊断信息', '不附带原文'])(
+  '首条委托或等待时的附件选择只取消本次附件 · %s', async phrase => {
+    const question = '浮生，帮我把刚才的报错反馈给作者，' + phrase + '。';
+    expect(feedbackChoice(phrase)).toBe('omit');
+    expect(selectFeedback('帮我把刚才的报错反馈给作者' + phrase, incidents)).toEqual({ records: [tool], includeContent: false });
+    expect(selectFeedback('听澜，' + phrase + '，帮我反馈最近的报错', incidents, '听澜')).toEqual({ records: [tool], includeContent: false });
+    await runLocalFeedback({ question, incidents, signal, isCurrent, presentFeedback, update: vi.fn() });
+    expect(payload()).toMatchObject([{ code: 'tool_failed', attachmentStatus: 'omitted' }]);
+    expect(selectFeedback('浮生，帮我把刚才的报错反馈给作者。', incidents)).toEqual({ records: [tool] });
+  });
+
+it.each(['不用发了', '取消反馈', '先别上报'])('整次取消和原文取消分开 · %s', phrase => {
+  expect(feedbackChoice('浮生，' + phrase + '。')).toBe('cancel');
+  expect(selectFeedback('帮我把最近错误反馈给作者，' + phrase, incidents) ?? {}).not.toHaveProperty('records');
+});
+
+function deferredVerification() {
+  let resolve!: (result: boolean) => void;
+  const promise = new Promise<boolean>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+it('未呈现提醒不能外发，页面关闭、最后一秒取消和核对存档中取消都不发送', async () => {
+  const question = '帮我把刚才的报错反馈给作者';
+  const base = { question, incidents, signal, isCurrent, update: vi.fn() };
+  await runLocalFeedback(base);
+  expect(post).not.toHaveBeenCalled();
+  for (const mode of ['pagehide', 'cancel', 'last']) {
+    const controller = new AbortController();
+    let pending!: PendingFeedback;
+    const checking = deferredVerification();
+    const result = runLocalFeedback({ ...base, signal: controller.signal,
+      isCurrent: () => checking.promise, presentFeedback: value => { if (value) pending = value; } });
+    for (let hidden = 0; hidden < 20; hidden++) pending.tick(() => false);
+    expect(pending.seconds).toBe(15);
+    for (let second = 0; second < 14; second++) pending.tick();
+    expect(pending.seconds).toBe(1);
+    expect(post).not.toHaveBeenCalled();
+    if (mode === 'last') pending.tick();
+    if (mode === 'pagehide') controller.abort();
+    else pending.cancel();
+    checking.resolve(true);
+    pending.tick();
+    await result;
+    expect(post).not.toHaveBeenCalled();
+    expect(base.update.mock.lastCall?.[0].receipts[0].evidence.operation.status).toBe('skipped');
+  }
+});
+
+it('核对身份期间输入暂停，移除原文后重新核对身份才可发送', async () => {
+  const checking = deferredVerification();
+  const verify = vi.fn(() => checking.promise);
+  let pending!: PendingFeedback;
+  const result = runLocalFeedback({ question: '请上报刚刚报错', incidents, signal, isCurrent: verify,
+    presentFeedback: value => { if (value) pending = value; }, update: vi.fn() });
+  presentFeedback(pending);
+  expect(verify).toHaveBeenCalledTimes(1);
+  pending.typing(true);
+  checking.resolve(true);
+  await checking.promise;
+  await Promise.resolve();
+  for (let second = 0; second < 20; second++) pending.tick();
+  expect(post).not.toHaveBeenCalled();
+  pending.omit();
+  pending.typing(false);
+  pending.tick();
+  await result;
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(payload()).toMatchObject([{ attachmentStatus: 'omitted' }]);
 });

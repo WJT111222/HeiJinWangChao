@@ -341,6 +341,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   // 临时原文视图在续写时改成拼接全文。诊断仍分开记提取前原文、提取后正文和解析输入。
   if (continuation) received = append('', merged(received), responseLimits.text);
   stageResponses.update(responseId, { text: received, nativeReasoning: publicReasoning, diagnostics, truncated, ...display(), status: 'received' }, secrets);
+  if (continuation) stageResponses.markContinuation(responseId, preview(addition));
   if (responseResult.automaticRelay && !options.signal?.aborted) {
     void persistAutomaticRelay(snapshot).then(saved => {
       if (saved) stageResponses.update(responseId, { automaticRelaySaved: true }, secrets);
@@ -540,7 +541,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       ...(captured.stage === 'story' ? { failureLayer: storyLayer } : {}),
       ...(storyLayer === 'story_validation' && options.storyClock ? { validationEndMs: options.storyClock.elapsed() } : {}),
       text: preview(received),
-      nativeReasoning: preview(publicReasoning), diagnostics, truncated, ...display(), error: safeAiError(failure) }, secrets);
+      nativeReasoning: preview(publicReasoning), diagnostics, truncated, ...display(), error: safeAiError(failure) }, secrets, failure);
     throw failure;
   }
 }

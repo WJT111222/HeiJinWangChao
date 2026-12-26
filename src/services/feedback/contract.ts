@@ -1,3 +1,4 @@
+import { isSafeModelOutput } from './outputSafety';
 import { auxiliaryModelOperations } from '../ai/blackbookDiagnostic';
 import { aiErrorCodes, isVariableStep } from '../ai/errors';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
@@ -56,7 +57,12 @@ const base = {
   browser: z.enum(['chrome', 'edge', 'firefox', 'safari', 'other']),
   device: z.enum(['desktop', 'phone', 'tablet', 'other']),
 };
+const attachmentFields = {
+  attachmentStatus: z.enum(['attached', 'truncated', 'unavailable', 'omitted']).optional(),
+  attachmentTime: z.iso.datetime().optional(),
+};
 const errorFields = z.strictObject({
+  ...attachmentFields,
   ...z.object(configFields).partial().shape,
   ref: index,
   time: z.iso.datetime(),
@@ -112,7 +118,7 @@ const report = z.strictObject({
   source: feedbackSourceSchema.optional(),
   text: z.string().max(feedbackTextLimit).optional(),
   errors: z.array(error).min(1).max(50),
-  attachments: z.array(attachment).min(1).max(6).optional(),
+  attachments: z.array(attachment).min(1).max(50).optional(),
 });
 
 // Explicit allowlist. Future manual fields (including optional samples) never flow into unattended reports.
@@ -121,20 +127,39 @@ export const technicalError = errorFields.pick({
 }).extend({
   code: code.refine(value => technicalErrorCodes.has(value)),
   classification: feedbackClassificationSchema,
-  domainRule: z.custom(isDomainRule).optional(),
-  storyRule: z.custom(isStoryRule).optional(),
-  worldRule: z.custom(isWorldRule).optional(),
-  variableStep: z.custom(isVariableStep).optional(),
+  domainRule: z.custom<string>(isDomainRule).optional(),
+  storyRule: z.custom<string>(isStoryRule).optional(),
+  worldRule: z.custom<string>(isWorldRule).optional(),
+  variableStep: z.custom<string>(isVariableStep).optional(),
+});
+const modelAttachment = z.strictObject({
+  errorRef: index,
+  content: z.string().min(1).max(feedbackAttachmentLimit).refine(value => value.length <= feedbackAttachmentLimit && isSafeModelOutput(value)),
+  truncated: z.literal(true).optional(),
 });
 const technicalReport = report.pick({
   kind: true, source: true, build: true, browser: true, device: true,
-}).extend({ version: z.string().regex(/^V\d+\.\d+\.\d+$/), errors: z.array(technicalError) });
+}).extend({ version: z.string().regex(/^V\d+\.\d+\.\d+$/), errors: z.array(technicalError.extend(attachmentFields)),
+  attachments: z.array(modelAttachment).optional() });
 
 export const feedbackSchema = z.discriminatedUnion('kind', [suggestion, report]).superRefine((value, ctx) => {
   if (value.kind !== 'error') return;
   if (value.source === 'automatic' || value.source === 'assistant') {
     if (!technicalReport.safeParse(value).success) ctx.addIssue({ code: 'custom', message: 'Invalid technical report' });
-  } else if (value.errors.some(error => error.stage === 'memory' ? !error.memory || error.memory.code !== error.code : error.memory !== undefined))
+    for (const row of value.errors) {
+      const item = value.attachments?.find(a => a.errorRef === row.ref);
+      const status = row.attachmentStatus;
+      const at = row.attachmentTime;
+      // Historical technical-only reports have neither attachment metadata nor content.
+      if (item ? status !== (item.truncated ? 'truncated' : 'attached') || !at
+        || Date.parse(at) < Date.parse(row.firstAt ?? row.time) || Date.parse(at) > Date.parse(row.time)
+        || ['storage', 'workflow', 'commit'].includes(row.stage)
+        : at !== undefined || status === 'attached' || status === 'truncated' || (status === 'omitted' && value.source !== 'assistant'))
+        ctx.addIssue({ code: 'custom', message: 'Invalid model output reference' });
+    }
+  } else if ((value.attachments?.length ?? 0) > 6 || value.errors.some(error =>
+    error.attachmentStatus || error.attachmentTime ||
+    (error.stage === 'memory' ? !error.memory || error.memory.code !== error.code : error.memory !== undefined)))
     ctx.addIssue({ code: 'custom', message: 'Invalid memory diagnostic' });
   if (value.errors.some(error => error.firstAt && Date.parse(error.firstAt) > Date.parse(error.time)))
     ctx.addIssue({ code: 'custom', message: 'Invalid occurrence range' });

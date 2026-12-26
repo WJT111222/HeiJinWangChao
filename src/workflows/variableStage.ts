@@ -175,7 +175,7 @@ export class VariableStage {
         return saved;
       } catch (error) {
         const failure = fail(error);
-        if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', error: safeAiError(failure) }, secrets);
+        if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', error: safeAiError(failure) }, secrets, failure);
         // 仅当前仍活跃且版本未变时保存安全失败元数据；取消/迟到不追加任何写入。
         try {
           attempt.check();

@@ -1,3 +1,6 @@
+import { incidentFromLog, previewIncidents } from '../services/feedback/incidents';
+import { FeedbackCorrelation } from '../services/feedback/report';
+import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { npc } from './fixtures/game';
@@ -328,9 +331,15 @@ it('手动刷新先核对正式时间线，取消和无效输出均保留本机�
   expect(await repo.books.refreshed(saveId)).toEqual(expected);
 
   calls.mockResolvedValueOnce(responses([{ title: '字段缺失' }]));
-  await expect(refreshBook(repo, new StageGuard(), live, client)).rejects.toMatchObject({
+  const rejected = refreshBook(repo, new StageGuard(), live, client);
+  await expect(rejected).rejects.toMatchObject({
     code: 'invalid_output', details: { fieldPath: 'blackbook.refresh.posts' },
   });
+  const error = await rejected.catch((e: unknown) => e);
+  const row = runtimeLogEvent(1, 'blackbook-refresh', 'failed', error);
+  new FeedbackCorrelation().record(row, saveId, live.draft?.turnId, error);
+  expect(previewIncidents([incidentFromLog(row)!]).attachments)
+    .toEqual([{ errorRef: 1, content: responses([{ title: '字段缺失' }]).text }]);
   let markStarted!: () => void;
   const started = new Promise<void>(resolve => { markStarted = resolve; });
   let finish!: (response: ReturnType<typeof responses>) => void;

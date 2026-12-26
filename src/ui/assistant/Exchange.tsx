@@ -1,3 +1,4 @@
+import { feedbackChoice } from '../../assistant/feedbackIntent';
 import type { Receipt, Turn, SourceLayer } from '../../assistant/chatTypes';
 import { memo, useRef } from 'react';
 import { Icon } from './Icon';
@@ -67,6 +68,8 @@ function EvidenceList({ receipts }: { receipts: Receipt[] }) {
 
 export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: Turn; phone: boolean; custom?: CustomAssistant }) {
   const { answer, question, receipts, requests, usage, status } = turn;
+  const localFeedback = !requests && (receipts.some(row => row.tool === 'feedback_submit')
+    || (status === 'done' && feedbackChoice(question, assistantName(custom))));
   const ops = receipts.map(row => row.evidence.operation).filter(op => op && !op.replayed);
   const done = ops.filter(op => op?.status === 'applied' || op?.status === 'unchanged').length;
   const reply = useRef<HTMLElement>(null);
@@ -88,7 +91,7 @@ export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: 
       <div className="assistant-byline">
         <ChatAvatar custom={custom} />
         <strong title={assistantName(custom)}>{assistantName(custom)}</strong>
-        <span>{status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}</span>
+        <span>{localFeedback ? '本地反馈' : status === 'done' && !receipts.some(r => r.evidence.kind !== 'missing') ? '模型推断 · 无可核实来源' : '模型回答'}</span>
       </div>
       <div className="fs-answer-body">
         {answer && <AnswerMarkdown answer={answer} cite={text => text.split(/(\[K\d+\])/g).map((part, i) => {
@@ -97,8 +100,8 @@ export const Exchange = memo(function Exchange({ turn, phone, custom }: { turn: 
             onClick={() => openSource(part.slice(1, -1))}>{part}</button>;
         })} />}
         {status === 'running' && <span className="fs-thinking" role="status"><Icon name="star" />
-          {answer ? '正在回复' : receipts.length ? '正在整理资料' : '正在查询'}
-          {receipts.length > 0 && ' · 已收到 ' + receipts.length + ' 条记录'}…
+          {localFeedback ? '正在处理本次反馈' : answer ? '正在回复' : receipts.length ? '正在整理资料' : '正在查询'}
+          {!localFeedback && receipts.length > 0 && ' · 已收到 ' + receipts.length + ' 条记录'}…
         </span>}
         {ops.length > 0 && status !== 'running' && <p className="assistant-outcome" data-complete={done === ops.length}>
           <Icon name={done === ops.length ? 'tick' : 'warning'} />已核实完成或无需变更 {done} / {ops.length} 项

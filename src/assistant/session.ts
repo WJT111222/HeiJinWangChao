@@ -21,6 +21,7 @@ export { requestedSources };
 export type ReadHost = Pick<ReadContext, 'scope' | 'repository' | 'settings' | 'workflow'> & {
   actions?: ActionHost;
   readonly incidents?: readonly Incident[];
+  presentFeedback?: import('./feedbackDelivery').PresentFeedback;
   isCurrent?(records: readonly Incident[]): Promise<boolean>;
 };
 

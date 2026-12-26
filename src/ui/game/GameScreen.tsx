@@ -304,7 +304,7 @@ export function GameScreen({
   const reportRuntimeEvent = useCallback<RuntimeLogReporter>((stage, kind, failure, turnId = draft?.turnId, options) => {
     // The callback captures the request's turn, not whatever turn is current when it finishes.
     const entry = runtimeLogEvent(++runtimeLogId.current, stage, kind, failure, diagnosticScope, options);
-    feedbackCorrelation.record(entry, state.saveId, turnId);
+    feedbackCorrelation.record(entry, state.saveId, turnId, failure);
     faults?.log(entry, turnId);
     setRuntimeLogs((current) => [...markRecoveredFailures(current, entry).slice(-49), entry]);
     if (entry.kind === 'failed' && !isAuxiliaryModelOperation(stage)) setFailureSeq((current) => current + 1);
@@ -341,10 +341,10 @@ export function GameScreen({
   }, [openingStart, state, draft, automatic.generate]);
   const reportMemoryFailure = useCallback((failure: MemoryFailureObservation) => {
     const entry = memoryRuntimeLogEvent(++runtimeLogId.current, diagnosticSaveRef.current, failure);
-    linkMemoryFeedback(entry, failure.responseId);
+    linkMemoryFeedback(entry, failure.responseId, state.saveId);
     faults?.log(entry);
     setRuntimeLogs(current => [...current.slice(-49), entry]);
-  }, [faults]);
+  }, [faults, state.saveId]);
   const memory = useMemoryMaintenance(repository, state.saveId, settings, onMemorySaved, onSettings, reportMemoryFailure);
   const summaryFailure = memory.popup;
   const memoryState = memory.snapshot.state;

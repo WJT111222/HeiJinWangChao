@@ -1,3 +1,4 @@
+import { presentFeedback } from './fixtures/delegatedFeedback';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { runLocalFeedback } from '../assistant/feedback';
@@ -126,7 +127,7 @@ it('其他标签页同内容覆盖后，旧页面的委托不能继续向外发�
   await other.importBackup(entry, (await other.compareBackup(entry)).confirmation, { overwrite: true });
   expect((await repository.loadGame(state.saveId)).instance).not.toBe(game.instance);
   const update = vi.fn();
-  await runLocalFeedback({ question: '帮我把刚刚的报错反馈给作者', incidents, signal: new AbortController().signal,
+  await runLocalFeedback({ presentFeedback, question: '帮我把刚刚的报错反馈给作者', incidents, signal: new AbortController().signal,
     isCurrent: rows => inbox.canSubmit(scope, host, rows), update });
   expect(post).not.toHaveBeenCalled();
   expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ answer: expect.stringContaining('未发送反馈') }));
@@ -134,7 +135,7 @@ it('其他标签页同内容覆盖后，旧页面的委托不能继续向外发�
   check.mockClear();
   inbox.failure('storage', new Error('storage unavailable'));
   const all = inbox.incidents();
-  await runLocalFeedback({ question: '帮我把刚刚的报错反馈给作者', incidents: all, signal: new AbortController().signal,
+  await runLocalFeedback({ presentFeedback, question: '帮我把刚刚的报错反馈给作者', incidents: all, signal: new AbortController().signal,
     isCurrent: rows => inbox.canSubmit(scope, host, rows), update });
   expect(post).toHaveBeenCalledTimes(1);
   expect(check).not.toHaveBeenCalled();

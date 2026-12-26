@@ -1,10 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { assistantName } from '../../assistant/character';
 import type { inspectFault } from '../../assistant/faultRepair';
 import type { ReadHost } from '../../assistant/session';
-import { readDiagnosticSettings, subscribeDiagnosticSettings, updateDiagnosticSettings } from '../../services/feedback/automatic';
+import { acceptAutomaticScope, readDiagnosticSettings, subscribeDiagnosticSettings, updateDiagnosticSettings } from '../../services/feedback/automatic';
 import { feedbackErrorStages } from '../../services/feedback/contract';
-import { incidentSummary, previewIncidents, submitIncidents } from '../../services/feedback/incidents';
+import { FeedbackComposer, FeedbackReminder } from './FeedbackReminder';
+import { submitDelegatedFeedback, type PendingFeedback } from '../../assistant/feedbackDelivery';
+import { incidentSummary, previewIncidents } from '../../services/feedback/incidents';
 import { ErrorFeedbackDialog } from '../feedback/FeedbackForms';
 import { ChatAvatar } from './CharacterAvatar';
 import { FaultContext, type Fault } from './faultInbox';
@@ -13,7 +15,7 @@ import './fault-notice.css';
 
 const options = [
   ['reminders', '主动故障提醒', '出现异常时轻声提醒，可直接忽略。'],
-  ['automatic', '自动错误上报', '仅发送匿名技术字段，不含原文、密钥或附件，不调用模型。关闭后清除待发报告。'],
+  ['automatic', '自动错误上报', '开启后，系统将自动向开发者发送错误诊断信息及对应报错环节的模型原文，原文可能包含游戏剧情及角色信息，用于定位和修复问题。不会上传 API 密钥或完整存档。上报不调用模型，关闭后清除待发报告和附件。'],
   ['deepAnalysis', 'AI 深度故障分析', '游戏异常时自动将技术摘要交给助手模型分析，可能计费。不会自动修复或重发游戏请求。'],
 ] as const;
 
@@ -26,11 +28,17 @@ export function DiagnosticOptions() {
   const last = snapshot?.latest;
   return <section className="fault-options" aria-label="故障协助">
     <h3>故障协助 <small>本机共用 · 即时生效</small></h3>
-    {options.map(([key, name, description]) => <label key={key}>
-      <span>{name}<small>{description}</small></span>
-      <input type="checkbox" aria-label={name} checked={settings[key]}
-        onChange={event => setError(!updateDiagnosticSettings({ [key]: event.target.checked }))} />
-    </label>)}
+    {options.map(([key, name, description]) => <Fragment key={key}>
+      <label>
+        <span>{name}<small>{description}</small></span>
+        <input type="checkbox" aria-label={name} checked={settings[key]}
+          onChange={event => setError(!updateDiagnosticSettings({ [key]: event.target.checked }))} />
+      </label>
+      {key === 'automatic' && settings.legacyGrant && <div className="fault-upgrade">
+        <p role="status">上报范围已更新。你此前开启的自动上报仍仅发送技术信息。确认后，新故障才会附带模型原文。</p>
+        <button type="button" onClick={() => setError(!acceptAutomaticScope(settings.legacyGrant!))}>确认新版上报范围</button>
+      </div>}
+    </Fragment>)}
     {error && <p role="alert">无法保存，请检查本机存储权限。</p>}
     {last && (last.incident.stage !== 'assistant' || last.assistantId === custom?.id) &&
       <details><summary>最近一次提醒 · {feedbackErrorStages[last.incident.stage]}</summary>
@@ -48,7 +56,7 @@ export function FaultNotice({ host }: { host: ReadHost }) {
   const { visible, latest, analysis } = useSyncExternalStore(inbox.subscribe, inbox.snapshot);
   useEffect(() => inbox.activateAssistant(custom?.id), [inbox, custom?.id]);
   if (!visible || (visible.incident.stage === 'assistant' && visible.assistantId !== custom?.id)) return null;
-  return <Notice key={visible.incident.time} host={host} fault={visible}
+  return <Notice key={visible.incident.time + ':' + custom?.id + ':' + custom?.revision} host={host} fault={visible}
     analysis={visible === latest ? analysis : undefined} dismiss={inbox.dismiss} />;
 }
 
@@ -58,6 +66,8 @@ function Notice({ host, fault, analysis, dismiss }: {
   const custom = useContext(ActiveAssistant);
   const inbox = useContext(FaultContext)!;
   const { incident, entry } = fault;
+  const composer = useContext(FeedbackComposer);
+  const [reminder, setReminder] = useState<PendingFeedback>();
   const [view, setView] = useState<View>('brief');
   const [inspection, setInspection] = useState<Inspection>();
   const [repair, setRepair] = useState('');
@@ -100,15 +110,15 @@ function Notice({ host, fault, analysis, dismiss }: {
     setFailure('');
     const { signal } = delivery.current = new AbortController();
     try {
-      if (!await inbox.canSubmit(host.scope, host, [incident], custom?.id)) {
-        setFailure('无法核实当前存档或故障记录，未发送反馈。请重新核对。');
-        return;
-      }
-      const { id } = await submitIncidents([incident], { signal });
-      setReceipt(id);
+      const { evidence } = await submitDelegatedFeedback([incident],
+        rows => inbox.canSubmit(host.scope, host, rows, custom?.id), signal, composer?.present ?? setReminder);
+      if (evidence.operation?.status === 'applied') setReceipt(evidence.excerpt);
+      else setFailure(evidence.excerpt);
     } catch { setFailure('未取得有效回执，无法确认是否送达。可用同一编号重试。'); }
     finally { setPending(false); }
   }
+  // Inside chat the composer owns the reminder. Keep its controls clear on narrow screens.
+  if (composer && pending && view === 'report') return null;
   const title = feedbackErrorStages[incident.stage];
   return <aside className="fault-notice" aria-label="助手故障提醒" onPointerEnter={() => setReading(true)}
     onPointerLeave={() => setReading(false)} onFocus={() => setReading(true)} onBlur={() => setReading(false)}>
@@ -135,12 +145,13 @@ function Notice({ host, fault, analysis, dismiss }: {
         {pending && repair && <button onClick={() => task.current?.abort()}>停止恢复</button>}
       </>}
       {view === 'report' && <>
-        <p>仅提交此条匿名技术报告，不含原文、附件或存档。</p>
-        <details><summary>预览发送内容</summary><pre>{JSON.stringify(previewIncidents([incident]), null, 2)}</pre></details>
-        {receipt ? <p role="status">反馈编号 · {receipt}</p> : <>
+        {receipt ? <p role="status">{receipt}</p> : pending ? reminder
+          ? <FeedbackReminder pending={reminder} /> : <p>正在处理本次反馈…</p> : <>
+          <p>委托会附带本次错误的脱敏模型原文（如有），可能包含剧情和角色信息。发送前有 15 秒可取消。</p>
+          <details><summary>预览发送内容</summary><pre>{JSON.stringify(previewIncidents([incident]), null, 2)}</pre></details>
           {failure && <p role="alert">{failure}</p>}
-          <button disabled={pending} className="fault-confirm" onClick={send}>{pending ? '正在提交…' : '委托助手提交'}</button>
-          {entry && host.workflow?.entries.includes(entry) && <button disabled={pending} onClick={() => setManual(true)}>手动选择附件</button>}
+          <button disabled={composer?.busy} className="fault-confirm" onClick={send}>委托助手提交</button>
+          {entry && host.workflow?.entries.includes(entry) && <button onClick={() => setManual(true)}>手动选择附件</button>}
         </>}
       </>}
     </div>}

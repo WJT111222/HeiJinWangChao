@@ -2,7 +2,7 @@ import { summaryNames } from '../domain/memories/configuration';
 import { memoryFailureReasons, memorySteps } from '../domain/memories/diagnostics';
 import { feedbackAdminPath, feedbackCategories, feedbackClassifications, feedbackSources, feedbackStatuses,
   feedbackErrorStages } from '../services/feedback/contract';
-import type { FeedbackClassification, FeedbackStatus } from '../services/feedback/contract';
+import type { FeedbackClassification, FeedbackReport, FeedbackStatus } from '../services/feedback/contract';
 import type { FeedbackFilters, ListRow, feedbackOverview, getFeedback } from './database';
 import { feedbackHeaders } from './http';
 
@@ -15,11 +15,11 @@ header h1{margin:.25rem 0;font:700 clamp(1.5rem,5vw,2.4rem)/1.2 'Noto Serif SC',
 a{color:var(--gold);text-underline-offset:.2em}p{margin:.4rem 0 .85rem}h2{margin:1.3rem 0 .6rem}h3{margin:.25rem 0 .55rem}
 section,.card,fieldset{min-width:0;border:1px solid var(--line);border-radius:.3rem;background:var(--panel);padding:1rem;margin-bottom:1rem}
 section h2:first-child{margin-top:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.7rem}.number{font-size:1.65rem;color:var(--gold)}
-ul{padding-left:1.1rem;margin:.25rem 0}li{margin:.35rem 0;overflow-wrap:anywhere}.muted,time{color:var(--muted)}code{overflow-wrap:anywhere}.text{white-space:pre-wrap;overflow-wrap:anywhere}
+ul{padding-left:1.1rem;margin:.25rem 0}li{margin:.35rem 0;overflow-wrap:anywhere}.muted,time{color:var(--muted);overflow-wrap:anywhere}code{overflow-wrap:anywhere}.text{white-space:pre-wrap;overflow-wrap:anywhere}
 form{display:grid;gap:.75rem}label{display:grid;gap:.3rem;min-width:0}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);padding:.55rem;border-radius:.25rem;min-width:0}
 input,select,textarea{width:100%}textarea{resize:vertical}button{cursor:pointer;justify-self:start;min-height:2.6rem}button.primary{border-color:var(--gold);color:var(--gold)}
-summary{cursor:pointer;padding:.4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.85rem;border:1px solid var(--line);max-height:25rem;overflow:auto;margin:0;background:var(--bg)}
+summary{cursor:pointer;padding:.4rem 0}.actions+pre{margin-top:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.85rem;border:1px solid var(--line);max-height:25rem;overflow:auto;margin:0;background:var(--bg)}
 .danger{color:var(--risk)}.badge{border:1px solid var(--line);padding:.1rem .4rem;border-radius:.25rem}.counts{margin-top:.8rem}
 `;
 const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -37,7 +37,23 @@ export function adminPage(title: string, content: string, status = 200, headers?
   return new Response(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(title)} · 黑金王朝</title><style>${styles}</style></head>
 <body><header><h1>黑金王朝 · 反馈管理</h1><nav aria-label="反馈后台"><a href="${feedbackAdminPath}">总览</a><a href="${feedbackAdminPath}/list">反馈列表</a></nav></header>
-<main>${content}</main><script nonce="${nonce}">const button=document.getElementById('copy-diagnostics');if(button)button.addEventListener('click',async()=>{const text=document.getElementById('diagnostics'),status=document.getElementById('copy-status');try{await navigator.clipboard.writeText(text.value);status.textContent='已复制技术诊断';}catch{text.select();status.textContent='请复制选中的技术诊断';}});</script></body></html>`, {
+<main>${content}</main><script nonce="${nonce}">
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    const text = document.getElementById(button.dataset.copy);
+    const status = button.nextElementSibling;
+    const label = button.textContent.slice(2);
+    try {
+      await navigator.clipboard.writeText(text.value ?? text.textContent);
+      status.textContent = '已复制' + label;
+    } catch {
+      if (text.select) text.select();
+      else window.getSelection()?.selectAllChildren(text);
+      status.textContent = '请复制选中的' + label;
+    }
+  });
+}
+</script></body></html>`, {
     status, headers: {
       ...feedbackHeaders, ...headers, 'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
@@ -96,6 +112,27 @@ export function listView(filter: FeedbackFilters, rows: ListRow[], more: boolean
 <button class="primary" type="submit">筛选</button></form></section>${cards(rows)}
 <nav aria-label="翻页">${filter.page > 1 ? `<a href="${nav(filter.page - 1)}">上一页</a>` : ''}<span>第 ${filter.page} 页</span>${more ? `<a href="${nav(filter.page + 1)}">下一页</a>` : ''}</nav>`);
 }
+const attachmentLabels = {
+  attached: '已附带原文', omitted: '玩家取消附带', unavailable: '原文不可用', truncated: '原文已截断',
+};
+
+function attachmentText(id: string, title: string, value: string) {
+  // A child element keeps a leading newline in <pre>. Copy from the escaped text node only.
+  return `<details><summary>${title}</summary>
+<div class="actions"><button type="button" data-copy="${id}">复制${title}</button><span role="status"></span></div>
+<pre tabindex="0" id="${id}"><code>${e(value).replaceAll('\r', '&#13;')}</code></pre></details>`;
+}
+
+function attachmentView(log: FeedbackReport['errors'][number], item?: NonNullable<FeedbackReport['attachments']>[number]) {
+  if (!item && !log.attachmentStatus) return '';
+  const label = log.attachmentStatus ? attachmentLabels[log.attachmentStatus]
+    : item?.content ? '已附带原文' : '仅附带公开思考';
+  return `<section id="attachment-${log.ref}"><h3>错误 ${log.ref} 的附件 · ${e(feedbackErrorStages[log.stage])}</h3>
+<p class="muted">${label}${!log.attachmentStatus && item?.truncated ? ' · 部分内容已截短。' : ''}${log.attachmentTime ? ` · <time>${e(log.attachmentTime)}</time>` : ''}</p>
+${item?.content ? attachmentText('model-' + log.ref, '模型原文', item.content) : ''}
+${item?.reasoning ? attachmentText('reasoning-' + log.ref, '公开思考', item.reasoning) : ''}</section>`;
+}
+
 export function detailView(row: NonNullable<Awaited<ReturnType<typeof getFeedback>>>, updated: boolean) {
   const payload = row.payload, path = `${feedbackAdminPath}/${e(row.id)}`;
   const source = payload.kind === 'error' ? payload.source ?? 'manual' : 'manual';
@@ -103,13 +140,11 @@ export function detailView(row: NonNullable<Awaited<ReturnType<typeof getFeedbac
     build: payload.build, browser: payload.browser, device: payload.device, ...(payload.kind === 'error' ? { errors: payload.errors } : { category: payload.category }) };
   const pretty = (value: unknown) => e(JSON.stringify(value, null, 2));
   const summary = payload.kind === 'error' && source !== 'manual' ? payload.errors.map(log =>
-    `<li>${faultSummary(log, log.count ?? 1, log.firstAt ?? log.time, log.time)}</li>`).join('') : '';
+    `<li>错误 ${log.ref} · ${faultSummary(log, log.count ?? 1, log.firstAt ?? log.time, log.time)}</li>`).join('') : '';
   const memory = payload.kind === 'error' ? payload.errors.flatMap(log => log.memory ?
     [`<li>错误 ${log.ref} · ${e(summaryNames[log.memory.task])} · ${e(memorySteps[log.memory.step])} · ${e(memoryFailureReasons[log.memory.reason])}</li>`] : []) : [];
-  const attachments = payload.kind === 'error' && payload.attachments?.map(item => `<section><h3>错误 ${item.errorRef} 的附件</h3>
-${item.truncated ? '<p class="muted">部分内容已截短。</p>' : ''}
-${item.content ? `<details><summary>模型原文</summary><pre>${e(item.content)}</pre></details>` : ''}
-${item.reasoning ? `<details><summary>公开思考</summary><pre>${e(item.reasoning)}</pre></details>` : ''}</section>`).join('');
+  const attachments = payload.kind === 'error' && payload.errors.map(log =>
+    attachmentView(log, payload.attachments?.find(item => item.errorRef === log.ref))).join('');
   return adminPage('反馈详情', `<h2>${typeName(payload.kind, payload.kind === 'suggestion' ? payload.category : null)} · ${feedbackStatuses[row.status]}</h2>
 <p class="muted">${feedbackSources[source]} · 编号 ${e(row.id)} · <time>${time(row.created_at)}</time></p>
 ${updated ? '<p role="status">处理状态和备注已保存。</p>' : ''}
@@ -120,7 +155,7 @@ ${attachments || ''}
 <section><h3>技术诊断</h3>
 <p class="muted">产品版本 ${e(payload.version)} · 构建版本 <code>${e(payload.build ?? '未记录')}</code></p>
 <label>可复制的脱敏诊断<textarea id="diagnostics" readonly rows="5" spellcheck="false">${pretty(diagnostic)}</textarea></label>
-<button type="button" id="copy-diagnostics">复制技术诊断</button><span id="copy-status" role="status"></span></section>
+<button type="button" id="copy-diagnostics" data-copy="diagnostics">复制技术诊断</button><span id="copy-status" role="status"></span></section>
 <section><h3>处理反馈</h3><form method="post" action="${path}"><label>处理状态<select name="status">${statusChoices(row.status)}</select></label>
 <label>开发者内部备注<textarea name="note" rows="5" maxlength="4000">${e(row.note)}</textarea></label>
 <button class="primary" type="submit" name="action" value="update">保存处理信息</button></form></section>
