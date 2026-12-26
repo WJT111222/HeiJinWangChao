@@ -46,6 +46,7 @@ export function FaultNotice({ host }: { host: ReadHost }) {
   const inbox = useContext(FaultContext)!;
   const custom = useContext(ActiveAssistant);
   const { visible, latest, analysis } = useSyncExternalStore(inbox.subscribe, inbox.snapshot);
+  useEffect(() => inbox.activateAssistant(custom?.id), [inbox, custom?.id]);
   if (!visible || (visible.incident.stage === 'assistant' && visible.assistantId !== custom?.id)) return null;
   return <Notice key={visible.incident.time} host={host} fault={visible}
     analysis={visible === latest ? analysis : undefined} dismiss={inbox.dismiss} />;

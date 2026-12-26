@@ -30,6 +30,13 @@ it('提醒在本页按指纹冷却，忽略不清除故障，切换助手不串�
   expect(inbox.snapshot().visible?.assistantId).toBe('custom');
   expect(inbox.incidents('custom').map(row => row.stage)).toEqual(['story', 'story', 'assistant']);
   expect(inbox.incidents().map(row => row.stage)).toEqual(['story', 'story']);
+  inbox.activateAssistant(undefined);
+  expect(inbox.snapshot().visible).toBeUndefined();
+  vi.advanceTimersByTime(16_000);
+  inbox.failure('assistant', new AiError('timeout'));
+  expect(inbox.snapshot().visible?.incident.stage).toBe('assistant');
+  expect(inbox.snapshot().visible?.assistantId).toBeUndefined();
+  expect(inbox.incidents('custom')).toHaveLength(3);
   inbox.clear();
   leave();
   inbox.failure('storage', failure);

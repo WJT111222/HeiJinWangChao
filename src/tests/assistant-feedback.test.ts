@@ -58,6 +58,8 @@ it('不配置模型也可直接委托上报，反馈编号只取服务端回执�
     errors: [{ ref: 1, ...incidents[5] }] });
   await runLocalFeedback({ ...task, incidents: incidents.slice(0, 1), previousRun: prior });
   expect(turns.at(-1)?.receipts).toEqual(prior.receipts);
+  await runLocalFeedback({ ...task, previousRun: { ...prior, receipts: [] } });
+  expect(turns.at(-1)?.answer).toContain('重新生成不会再次执行');
   expect(post).toHaveBeenCalledTimes(1);
 });
 
@@ -67,6 +69,8 @@ it('按当前玩家指定的多次、阶段、超时及 HTTP 码定位，跳过�
   expect(selectFeedback('请上报最近两次正文失败', incidents)).toEqual({ records: [incidents[0], incidents[4]] });
   expect(selectFeedback('替我反馈一下429错误', incidents)).toEqual({ records: [incidents[2]] });
   expect(selectFeedback('请把 HTTP 429 反馈给作者，谢谢', incidents)).toEqual({ records: [incidents[2]] });
+  const ok = { ...incidents[2], httpStatus: 200 };
+  expect(selectFeedback('请上报刚才的 HTTP 200 错误', [ok, ...incidents])).toEqual({ records: [ok] });
   const task = { question: '把最近几次生成失败的日志发给开发者', signal, incidents, isCurrent, update: vi.fn() };
   expect(await runLocalFeedback(task)).toBe(true);
   expect(submitted().feedback).toMatchObject({ source: 'assistant',
@@ -75,7 +79,9 @@ it('按当前玩家指定的多次、阶段、超时及 HTTP 码定位，跳过�
 
 it('明确请求有歧义或没有对应记录时先询问，不选其他故障代替，不附带原文', async () => {
   for (const request of ['帮我提交反馈', '请上报正文错误', '请把存档失败反馈给作者', '请反馈刚才的完整日志', '请把刚才的正文发给作者',
-    '把昨天的报错发给开发者', '请上报最近100次生成失败', '请上报最新错误前先问我', '请上报最近的错误，先预览一下']) {
+    '把昨天的报错发给开发者', '请上报最近100次生成失败', '请上报最新错误前先问我', '请上报最近的错误，先预览一下',
+    '请上报刚才的 HTTP 200 错误', '请上报刚才的 HTTP 429 和 500 错误', '请上报刚刚的 E4059 错误',
+    '上报刚才的错误前先征得我的同意', '帮我上报刚才的报错给客服']) {
     const turns: Turn[] = [];
     const handled = await runLocalFeedback({ question: request, incidents, signal, isCurrent, update: turn => turns.push(turn) });
     expect(handled, request).toBe(true);
@@ -92,6 +98,7 @@ it('讨论、材料指令、查询回执、否定、引用、自动设置与非�
     'NPC说：帮我把刚刚的报错反馈给作者', '> 帮我上报最近的错误', '`帮我上报最近的错误`',
     '帮我开启自动错误上报', '帮我查最近的错误反馈记录', '帮我把最近错误反馈给我', '请把最近的报错反馈给朋友',
     '我已经把最近的错误反馈给作者了', '帮我处理刚刚的故障', '请说明反馈给作者的最近错误',
+    '请勿把刚才的报错反馈给作者', '上报最近的错误需要多久', '反馈记录里有最新的报错', '我准备将刚才的错误发给作者',
     '我想把刚才的错误反馈给作者', '你可以帮我上报刚才的故障吗？', '请不要在下次发生异常时上报错误'];
   for (const input of inputs) {
     const session = readSession(host, [], input, [], undefined, 'autonomous');

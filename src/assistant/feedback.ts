@@ -34,24 +34,30 @@ type Selection = { records: Incident[] } | { clarify: string };
 export function selectFeedback(question: string, incidents: readonly Incident[]): Selection | undefined {
   const text = spoken(question).replace(/[,。!]*(?:谢谢|辛苦了)[。!]*$/u, '');
   // A feedback noun, a question about sending, or a quoted command is not a delegation.
-  const direct = /(?:^|请你?|帮我|替我|代我|给我|麻烦你?|劳烦你?)(?:直接|现在|马上|顺便|重新)?(?:上报|报送|反馈|提交(?:一下)?(?:错误|报错|日志|报告|反馈))/u;
+  const direct = /(?:^|请你?|帮我|替我|代我|给我|麻烦你?|劳烦你?)(?:直接|现在|马上|顺便|重新)?(?:上报|报送|反馈(?!记录|编号|结果|详情|历史)|提交(?:一下)?(?:错误|报错|日志|报告|反馈))/u;
   const fronted = /(?:把|将).+(?:上报|反馈|报送|提交)(?:一下|下|出去)?(?:吧|了吧)?[。!]*$/u;
   const recipient = /(?:反馈|提交|上报|发|交|报|转)给(?:作者|开发者|开发组|官方)(?:吧|一下)?[。!]*$/u;
   if (!direct.test(text) && !fronted.test(text) && !recipient.test(text)) return;
   if (/(?:反馈|提交|上报|报送)给/u.test(text) && !recipient.test(text)) return;
-  const discussion = /自动|开关|功能|建议|更新|怎么|如何|哪里|是否|为什么|假如|比如|例如|如果|要是|假设|指令|示例|让我|让你|写着|说过|解释|说明|评价|查询|检查|看看|查一下|帮我写|[?吗]/u;
-  const withheld = /暂不|先不|尚未|未经|莫要|不(?:要|用|能|想|必|许|准|再|需|可以|上报|提交|反馈)|别|禁止|暂缓|取消|没让|还没|已经|已(?:经)?(?:上报|反馈)|我(?:想|会|准备|自己)?把/u;
+  const discussion = /自动|开关|功能|建议|更新|怎么|如何|哪里|是否|为什么|假如|比如|例如|如果|要是|假设|指令|示例|让我|让你|写着|说过|解释|说明|评价|查询|检查|看看|查一下|帮我写|多久|多长|可否|能否|怎样|什么|哪些|多少|需要|有什么|[?吗呢]/u;
+  const withheld = /勿|暂不|先不|尚未|未经|莫要|不(?:要|用|能|想|必|许|准|再|需|可以|上报|提交|反馈)|别|禁止|暂缓|取消|没让|还没|已经|已(?:经)?(?:上报|反馈)|我(?:想|会|准备|自己|打算)?(?:把|将)/u;
   if (discussion.test(text) || withheld.test(text.replace(/(?:帮|替|代|给)我/gu, ''))) return;
   if (/附件|附上|全文|原文|完整|剧情|聊天|密钥|鉴权|个人信息|截图|正文内容|提示词|思考/u.test(text))
     return { clarify: '我只能代发脱敏技术报告。需要附加材料时，请在手动反馈中预览并选择。还没有发送。' };
-  if (/预览|草拟|拟一|写一|先问|确认后|等我|等到|以后再|下次|届时|再决定/u.test(text)) return { clarify: ask };
+  // A different addressee or conditional consent cannot authorize this endpoint.
+  if (/给/u.test(text.replace(/给我(?:上报|反馈|提交)|给(?:作者|开发者|开发组|官方)/gu, '')) ||
+    /预览|草拟|拟一|写一|先问|征得|同意|确认|等我|等到|以后再|下次|届时|再决定/u.test(text)) return { clarify: ask };
   if (/昨天|前天|上周|第.+(?:回合|次|条)|\d+:\d+|之前那|除了|先.+再/u.test(text))
     return { clarify: ask };
 
   const target = Object.entries(stages).filter(([, pattern]) => pattern.test(text)).map(([stage]) => stage);
-  const httpStatus = /(?:http|\b)([45]\d\d)\b/iu.exec(text)?.[1];
-  const code = /超时/u.test(text) ? 'timeout' : /流式中断/u.test(text) ? 'stream_interrupted'
-    : text.match(/[a-zA-Z_]+/gu)?.find(value => technicalErrorCodes.has(value));
+  // Never silently discard a requested code and substitute the latest unrelated error.
+  const statuses = text.match(/\d+/gu)?.filter(value => /^[1-5]\d\d$/u.test(value)) ?? [];
+  const tokens = text.replace(/HTTP(?=\d)/giu, '').match(/[a-zA-Z_][a-zA-Z_0-9]*/gu) ?? [];
+  const codes = tokens.filter(value => !/^(?:http|bug|npc|ai)$/iu.test(value));
+  if (statuses.length > 1 || codes.length > 1 || codes.some(value => !technicalErrorCodes.has(value))) return { clarify: ask };
+  const httpStatus = statuses[0];
+  const code = /超时/u.test(text) ? 'timeout' : /流式中断/u.test(text) ? 'stream_interrupted' : codes[0];
   const count = requestedCount(text);
   const all = /全部|所有|每次|每条/u.test(text);
   const latest = /最近|最新|刚才|刚刚|方才|上一次|这次|本次|这条/u.test(text);

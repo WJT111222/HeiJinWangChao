@@ -208,7 +208,7 @@ export function useAssistant(scope: AssistantScope, settings: Settings,
       && active.current === running && (!scope || host.workflow?.actions?.state.saveId === scope.saveId
         && host.workflow.actions.instance === scope.instance && host.workflow.actions.state.createdAt === scope.createdAt);
     try {
-      if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update, previousRun })) return;
+      if (await runLocalFeedback({ question: text, incidents, signal: running.controller.signal, isCurrent, update, previousRun: previousRun ?? retry })) return;
       if (active.current !== running) return;
       const snapshot = assistantSnapshot(sessionStorage, localStorage);
       const runtime = settings.runtime;

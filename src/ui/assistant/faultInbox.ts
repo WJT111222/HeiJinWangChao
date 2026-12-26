@@ -36,7 +36,7 @@ export function createInbox() {
     if (preferences.automatic) queueAutomaticReport(incident);
     const now = Date.now();
     for (const [key, until] of recentlySeen) if (now >= until) recentlySeen.delete(key);
-    const key = incidentKey(incident);
+    const key = incidentKey(incident) + '|' + (fault.assistantId ?? '');
     if (now < nextReminder || recentlySeen.has(key)) return;
     recentlySeen.set(key, now + 120_000);
     nextReminder = now + 15_000;
@@ -81,6 +81,10 @@ export function createInbox() {
     failure(stage: 'assistant' | 'storage', failure: unknown, assistantId?: string) {
       const incident = incidentFromError(stage, failure);
       if (incident) capture({ incident, assistantId });
+    },
+    activateAssistant(id?: string) {
+      const { visible } = state;
+      if (visible?.incident.stage === 'assistant' && visible.assistantId !== id) publish({ visible: undefined });
     },
     dismiss() { publish({ visible: undefined }); },
     clear() {
