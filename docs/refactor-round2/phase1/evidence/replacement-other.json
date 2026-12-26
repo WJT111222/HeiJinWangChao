@@ -1,0 +1,376 @@
+{
+  "纯爱整行": [
+    {
+      "模块": "variableGroups.npc_ordinary.init",
+      "原句位置": "prompts/variableGroups/npc_ordinary/init.md:21",
+      "原句": "后宫专属事实由 AI 结合玩家行动、正文与存档决定。玩家明确要求登记、退出或调整地位时直接写 set harem.changes = [...]，无需补写剧情。join 引用符合性别偏好的已确认成年 NPC，普通、特殊、初始同伴和离场人物均可；私密档案沿用原偏好设置。score、leave 的 from 取当前地位，地位为 0～100。主角与现场可补登及继续调整，避免重复登记。妊娠、子女、相关关系和计划仍遵守各自阶段职责。",
+      "替换": "存档私密设置 haremGenderPreference（仅女性 / 仅男性 / 都接受，缺省仅女性）决定重要成年角色能否新写 privateProfile，不符合则省略，不删除已有档案。",
+      "原句次数": 1,
+      "替换后原句次数": 0,
+      "冒纯组逐模块目标命中次数": {
+        "开人": 1
+      }
+    },
+    {
+      "模块": "variableGroups.npc_ordinary.init",
+      "原句位置": "prompts/variableGroups/npc_ordinary/init.md:22",
+      "原句": "女性成员可写 pregnancy，区分疑似、确认与结束，按事实填日期与知情范围。到期不自动出生。确认已有独立子女 NPC 才登记亲子；同轮新生先用 set npc[id] 建档，再在同一事务登记 child；不确定的亲子不计数。child 按 childNpcId 新登记或更正，removeChild 用 childNpcId 和 reason 移除错误登记；仅在剧情明确发生变化或更正明显错误时修改。生物、收养及继亲分别记录，未成年人无成人私密档案。计划、关系对及子女事实按知情范围标记 visibility，不把内部事实传播给其他人物。",
+      "替换": "未成年人无成人私密档案。",
+      "原句次数": 1,
+      "替换后原句次数": 0,
+      "冒纯组逐模块目标命中次数": {
+        "开人": 1
+      }
+    },
+    {
+      "模块": "variableGroups.npc_ordinary.update",
+      "原句位置": "prompts/variableGroups/npc_ordinary/update.md:21",
+      "原句": "后宫专属事实由 AI 结合玩家行动、正文与存档决定。玩家明确要求登记、退出或调整地位时直接写 set harem.changes = [...]，无需补写剧情。join 引用符合性别偏好的已确认成年 NPC，普通、特殊、初始同伴和离场人物均可；私密档案沿用原偏好设置。score、leave 的 from 取当前地位，地位为 0～100。主角与现场可补登及继续调整，避免重复登记。妊娠、子女、相关关系和计划仍遵守各自阶段职责。",
+      "替换": "存档私密设置 haremGenderPreference（仅女性 / 仅男性 / 都接受，缺省仅女性）决定重要成年角色能否新写 privateProfile，不符合则省略，不删除已有档案。",
+      "原句次数": 1,
+      "替换后原句次数": 0,
+      "冒纯组逐模块目标命中次数": {
+        "普人": 1
+      }
+    },
+    {
+      "模块": "variableGroups.npc_ordinary.update",
+      "原句位置": "prompts/variableGroups/npc_ordinary/update.md:22",
+      "原句": "女性成员可写 pregnancy，区分疑似、确认与结束，按事实填日期与知情范围。到期不自动出生。确认已有独立子女 NPC 才登记亲子；同轮新生先用 set npc[id] 建档，再在同一事务登记 child；不确定的亲子不计数。child 按 childNpcId 新登记或更正，removeChild 用 childNpcId 和 reason 移除错误登记；仅在剧情明确发生变化或更正明显错误时修改。生物、收养及继亲分别记录，未成年人无成人私密档案。计划、关系对及子女事实按知情范围标记 visibility，不把内部事实传播给其他人物。",
+      "替换": "未成年人无成人私密档案。",
+      "原句次数": 1,
+      "替换后原句次数": 0,
+      "冒纯组逐模块目标命中次数": {
+        "普人": 1
+      }
+    }
+  ],
+  "原生标记及预设整模块": [
+    {
+      "模块": "shared.06_story_output",
+      "位置": "prompts/shared/06_story_output.md:20",
+      "原句": "<!--native-length-->正文最低字数{{minNarrativeChars}}由程序对<正文>纯文本计数，属于硬性下限；未达标意味着本阶段失败，不应添加重复废话凑字数。<!--/native-length-->",
+      "原生替换": "正文最低字数{{minNarrativeChars}}由程序对<正文>纯文本计数，属于硬性下限；未达标意味着本阶段失败，不应添加重复废话凑字数。",
+      "预设替换": "",
+      "原句次数": 1
+    },
+    {
+      "模块": "shared.06_story_output",
+      "位置": "prompts/shared/06_story_output.md:23",
+      "原句": "<!--native-length-->规划与原生内容不计正文最低字数。<!--/native-length-->",
+      "原生替换": "规划与原生内容不计正文最低字数。",
+      "预设替换": "",
+      "原句次数": 1
+    },
+    {
+      "模块": "stages.opening.story",
+      "位置": "prompts/stages/opening/story.md:1-12",
+      "原文SHA256": "ba1c458c12e6841a5923badca91b677501f68196b028d755bdb749dfcca87ee8",
+      "替换": "这是《黑金王朝》首个开局回合。根据玩家创建资料、所选城市和存档建立主角的生活背景、职业、住处、社会关系与经济基础。保留玩家设定的经历、财产和意愿。初始同伴以特殊 NPC 身份入场，开局不得死亡、背叛主角或无缘无故怀疑主角，此保护仅限开局。人物只按自身知情范围行动；重大选择交给玩家。在短期记忆记录实际经历，变量规划可提供初始状态参考，区分原有资产、预期收入和实际交易。Story 不生成可执行的结算命令。",
+      "原模块数": 1
+    },
+    {
+      "模块": "stages.regular.story",
+      "位置": "prompts/stages/regular/story.md:1-11",
+      "原文SHA256": "76567dddaa435e1a67ffc391e30b123c589224d4ff54038c086e354940f33aa5",
+      "替换": "这是普通回合。承接当前玩家行动、正式时钟、地点、人物、最近{{immediateMemoryTurns}}回合及分层记忆。主角的主动决定属于玩家，NPC 按既有身份和实际知情行动。仅记录本幕实际结果，计划和传闻保持原有性质。TIME_PREFLIGHT 仅提供候选；按真实事件身份、发生时间、地点及传播渠道裁定亲自入场、自然获知或不涉及。实际中断时以 time:pause 落实停止时刻。其余场外演进由 World 处理。",
+      "原模块数": 1
+    },
+    {
+      "模块": "shared.09_dialogue_labels",
+      "位置": "prompts/shared/09_dialogue_labels.md:1-5",
+      "原文SHA256": "305d289bc786fdbfc50d5a29fb553c9768feb967eec06c3b308c772fc4d38dfb",
+      "替换": "对白只代表实际发言者说出的话。对白标记不授予角色知识、同意或状态变更。",
+      "原模块数": 1
+    },
+    {
+      "模块": "identity.fusheng",
+      "位置": "prompts/identity/fusheng.md:1-57",
+      "原文SHA256": "10f44e531fdb82aee0a477142fef7ba7dc54d98e27a30ab1aa3af2236f2404a8",
+      "替换": "本回合承接玩家角色“{{playerName}}”的行动。保持世界观、人物动机、时间顺序、因果及存档事实一致，遵守当前内容边界、服务适用规则和本阶段输出协议。",
+      "原模块数": 1
+    },
+    {
+      "模块": "writing.conflict_pacing",
+      "位置": "prompts/writing/conflict_pacing.md:1-13",
+      "原文SHA256": "bcd549f75b10456092dd8ca8d266f43c988112bd2aa26e2c8c19407e65ddc7da",
+      "替换": "已结束、暂停或和解的事件须承接已有状态。组织行动受现有资源、权限、实际掌握的信息及社会后果约束。",
+      "原模块数": 1
+    },
+    {
+      "模块": "writing.emotion_guard",
+      "位置": "prompts/writing/emotion_guard.md:1-11",
+      "原文SHA256": "28524baed67552e7c28a81c5a684f782c3cb349ef80a050f9b2aade5512daf2b",
+      "替换": "人物的关系、意愿及认知以各自的既有经历和实际互动为基础。单次情绪或亲密互动不会自动改写人格、形成永久忠诚或使双方共享秘密。",
+      "原模块数": 1
+    },
+    {
+      "模块": "writing.action_feasibility",
+      "位置": "prompts/writing/action_feasibility.md:1-11",
+      "原文SHA256": "54d1c4ba8a4326391c40a118c92548c4f299d08560140dee62582de8fe1e07a9",
+      "替换": "玩家决定尝试的行动，结果须考虑地点、时间、健康、资金、职业权限和对方意愿。询价、申请、计划和传言保留各自状态。正式变量只承接已发生的变化，场外后续由动态世界负责。",
+      "原模块数": 1
+    },
+    {
+      "模块": "compatibility.cot_format_ack",
+      "位置": "prompts/compatibility/cot_format_ack.md:1-2",
+      "原文SHA256": "ebc029fb661eff9b37fec6c45f8074a069ebf02a830ecd89d9deafc94fdc6467",
+      "替换": "已确认本回合的输出协议。可选的项目规划不等于供应商隐藏推理。将按约定顺序输出完整的正文、短期记忆、必要的开局时间及启用的行动选项。这段确认不代表剧情已经发生。",
+      "原模块数": 1
+    },
+    {
+      "模块": "adventure.story",
+      "位置": "prompts/adventure/story.md:1-1",
+      "原文SHA256": "a740d587998157963787719f828f990faf9b496433a82ae5fd482398d1b18697",
+      "替换": "正式变量是城市当前的客观状态。作者可据此安排具体可感知的后果，叙述范围、文风与人称仍遵循正文预设。分清玩家查阅的档案、主角亲历或可信途径获知的消息，以及每位 NPC 各自知道什么。不要把场外秘密直接塞入对白、短期记忆或行动选项。日常生活仍可平静继续，后台演化交给变量阶段，不要求每幕制造主角入场。\n",
+      "原模块数": 1
+    }
+  ],
+  "四阶段及记忆清单占位符": [
+    {
+      "模块": "shared.06_story_output",
+      "位置": "prompts/shared/06_story_output.md:20",
+      "原文": "{{minNarrativeChars}}",
+      "次数": 1,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "stages.opening.story",
+      "位置": "prompts/stages/opening/story.md:12",
+      "原文": "{{minNarrativeChars}}",
+      "次数": 1,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "stages.regular.story",
+      "位置": "prompts/stages/regular/story.md:2",
+      "原文": "{{immediateMemoryTurns}}",
+      "次数": 1,
+      "预设投影后次数": 1
+    },
+    {
+      "模块": "stages.regular.story",
+      "位置": "prompts/stages/regular/story.md:7",
+      "原文": "{{minNarrativeChars}}",
+      "次数": 1,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "writing.perspective_third",
+      "位置": "prompts/writing/perspective_third.md:1",
+      "原文": "{{playerName}}",
+      "次数": 1,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "writing.min_length",
+      "位置": "prompts/writing/min_length.md:1,2",
+      "原文": "{{minNarrativeChars}}",
+      "次数": 2,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "writing.min_length",
+      "位置": "prompts/writing/min_length.md:1,2",
+      "原文": "{{maxNarrativeChars}}",
+      "次数": 2,
+      "预设投影后次数": 0
+    },
+    {
+      "模块": "memory.npc_summarize",
+      "位置": "prompts/memory/npc_summarize.md:1",
+      "原文": "{{npcId}}",
+      "次数": 1,
+      "预设投影后次数": null
+    },
+    {
+      "模块": "memory.npc_summarize",
+      "位置": "prompts/memory/npc_summarize.md:1",
+      "原文": "{{npcSummaryThreshold}}",
+      "次数": 1,
+      "预设投影后次数": null
+    },
+    {
+      "模块": "identity.fusheng",
+      "位置": "prompts/identity/fusheng.md:23",
+      "原文": "{{playerName}}",
+      "次数": 1,
+      "预设投影后次数": 1
+    },
+    {
+      "模块": "compatibility.cot_format_ack",
+      "位置": "prompts/compatibility/cot_format_ack.md:2",
+      "原文": "{{playerName}}",
+      "次数": 1,
+      "预设投影后次数": 0
+    }
+  ],
+  "合成覆盖探针": {
+    "variableGroups.npc_ordinary.init": {
+      "自定义后仍含后宫专属事实": false,
+      "自定义后仍含女性成员可写": true,
+      "自定义后仍含玩家补充": true,
+      "纯爱冒险互换顺序同结果": true
+    },
+    "variableGroups.npc_ordinary.update": {
+      "自定义后仍含后宫专属事实": false,
+      "自定义后仍含女性成员可写": true,
+      "自定义后仍含玩家补充": true,
+      "纯爱冒险互换顺序同结果": true
+    },
+    "原生内置正文": {
+      "标记": 0,
+      "字数占位": 1
+    },
+    "原生等值覆盖": {
+      "标记": 2,
+      "字数占位": 1
+    },
+    "预设内置正文": {
+      "标记": 0,
+      "字数占位": 0
+    },
+    "预设等值覆盖": {
+      "标记": 2,
+      "字数占位": 1
+    }
+  },
+  "覆盖探针HTTP": [
+    {
+      "模式": "exploration",
+      "回合": "opening",
+      "模块": "variableGroups.npc_ordinary.init",
+      "体摘要": "845f3ab4fca777fdcaf0f754dfc6edbdbfe0e462d0e1b49dae0e26fe6cac3bd5",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": true,
+      "仍含玩家补充": true,
+      "标记": 0
+    },
+    {
+      "模式": "exploration",
+      "回合": "opening",
+      "模块": "shared.06_story_output",
+      "体摘要": "f2bd75e3bda4c53a7f316420e870577cd4871ea4fa9e8511950ea051ce000a99",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": false,
+      "仍含玩家补充": false,
+      "标记": 2
+    },
+    {
+      "模式": "adventure",
+      "回合": "opening",
+      "模块": "variableGroups.npc_ordinary.init",
+      "体摘要": "73184d18ef18018a1861be28ea77490d436f868dd071115ce2aab46e556dd6eb",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": true,
+      "仍含玩家补充": true,
+      "标记": 0
+    },
+    {
+      "模式": "adventure",
+      "回合": "opening",
+      "模块": "shared.06_story_output",
+      "体摘要": "0584155cd4952af36d30dc8490ed6589a0fd53392dea11b99c9010994ed4720d",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": false,
+      "仍含玩家补充": false,
+      "标记": 2
+    },
+    {
+      "模式": "exploration",
+      "回合": "regular",
+      "模块": "variableGroups.npc_ordinary.update",
+      "体摘要": "bedba17a81a8b60fb82379a13242cbf3f67166cffb07ed1c043014231affbd41",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": true,
+      "仍含玩家补充": true,
+      "标记": 0
+    },
+    {
+      "模式": "exploration",
+      "回合": "regular",
+      "模块": "shared.06_story_output",
+      "体摘要": "e592c93ed1314b12ee084e7bfb5ceaa3968f286e1358540324075961d1aab733",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": false,
+      "仍含玩家补充": false,
+      "标记": 2
+    },
+    {
+      "模式": "adventure",
+      "回合": "regular",
+      "模块": "variableGroups.npc_ordinary.update",
+      "体摘要": "d6ab2dacb0b0d709f8490d0f54dddcac7543bd882bfe55be011e1e275740a61b",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": true,
+      "仍含玩家补充": true,
+      "标记": 0
+    },
+    {
+      "模式": "adventure",
+      "回合": "regular",
+      "模块": "shared.06_story_output",
+      "体摘要": "7b3e0265314ac142a0497bd04f9fa795e7ef36d3b3be3c3f86cac7c92cf62223",
+      "仍含后宫专属事实": false,
+      "仍含女性成员可写": false,
+      "仍含玩家补充": false,
+      "标记": 2
+    }
+  ],
+  "交付及篇幅": [
+    {
+      "模块": "86ab574f-a083-4590-944d-88e90585034f",
+      "原文位置": "src/presets/resources/peinture-1118.json:2834",
+      "替换位置": "src/presets/nativeDelivery.ts:13–14,44–59",
+      "原文": "回应其中最新的真实用户输入",
+      "替换": "以资料数组末项 GAME_CONTEXT 中的 PLAYER_ACTION 为本回合行动，CURRENT_TURN 标明来源。历史记录和时间预检只作参考；行动为空时遵循原有开局或回合规则",
+      "源中匹配": 1,
+      "适用": true
+    },
+    {
+      "模块": "wave-length-800-1000",
+      "原文位置": "src/presets/resources/peinture-1118.json:812",
+      "替换位置": "src/presets/peintureSettings.ts:118–125",
+      "原文": "{{setvar::wave_fixed_target::本轮正文目标：800至1000字。}}",
+      "替换": "{{setvar::wave_fixed_target::本轮正文目标：{min}至{max}字。}}",
+      "源中匹配": 1,
+      "适用": true
+    },
+    {
+      "模块": "86ab574f-a083-4590-944d-88e90585034f",
+      "原文位置": "src/presets/resources/peinture-1124.json:2871",
+      "替换位置": "src/presets/nativeDelivery.ts:13–14,44–59",
+      "原文": "回应其中最新的真实用户输入",
+      "替换": "以资料数组末项 GAME_CONTEXT 中的 PLAYER_ACTION 为本回合行动，CURRENT_TURN 标明来源。历史记录和时间预检只作参考；行动为空时遵循原有开局或回合规则",
+      "源中匹配": 1,
+      "适用": false
+    },
+    {
+      "模块": "wave-length-800-1000",
+      "原文位置": "src/presets/resources/peinture-1124.json:801",
+      "替换位置": "src/presets/peintureSettings.ts:118–125",
+      "原文": "{{setvar::wave_fixed_target::本轮正文目标：800至1000字。}}",
+      "替换": "{{setvar::wave_fixed_target::本轮正文目标：{min}至{max}字。}}",
+      "源中匹配": 1,
+      "适用": true
+    },
+    {
+      "模块": "86ab574f-a083-4590-944d-88e90585034f",
+      "原文位置": "src/presets/resources/peinture-1203.json:2909",
+      "替换位置": "src/presets/nativeDelivery.ts:13–14,44–59",
+      "原文": "回应其中最新的真实用户输入",
+      "替换": "以资料数组末项 GAME_CONTEXT 中的 PLAYER_ACTION 为本回合行动，CURRENT_TURN 标明来源。历史记录和时间预检只作参考；行动为空时遵循原有开局或回合规则",
+      "源中匹配": 1,
+      "适用": false
+    },
+    {
+      "模块": "wave-length-800-1000",
+      "原文位置": "src/presets/resources/peinture-1203.json:826",
+      "替换位置": "src/presets/peintureSettings.ts:118–125",
+      "原文": "{{setvar::wave_fixed_target::本轮正文目标：800至1000字。}}",
+      "替换": "{{setvar::wave_fixed_target::本轮正文目标：{min}至{max}字。}}",
+      "源中匹配": 1,
+      "适用": false
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+编号,阶段,来源,字符数,描述原文,组合及次数
+D01,E/V/W,src/services/validation/catalogCompaction.ts:15,59,ISO 8601 游戏时间，必须带时区偏移，例如 2026-10-18T09:00:00+08:00；不使用设备日期。,K01×9 K02×1 K03×9 K04×1 K05×9 K06×1 K07×9 K08×1 K09×1 K10×1 K11×1 K12×1 K13×1 K14×1 K15×1 K16×1 K17×1 K18×1 K19×1 K20×1 K21×1 K22×1 K23×1 K24×1
+D02,W,src/services/validation/catalogCompaction.ts:16,33,YYYY-MM-DD 格式的日历日期，例如 2026-10-18。,K17×1 K18×1 K19×1 K20×1 K21×1 K22×1 K23×1 K24×1
+D03,V,src/executors/variableText/catalog.ts:56,81,"{action,reason,statusText}；purchased需from/account/price，returned需from，found无额外字段。",K02×1 K04×1 K06×1 K08×1
+D04,V,src/executors/variableText/catalog.ts:55,111,"{action,reason,to?,income?}。sold的income为{id,source,amount,currencyId,account,receivedAt}，只填实际到账；transferred需to。",K02×1 K04×1 K06×1 K08×1
+D05,V,src/executors/variableText/catalog.ts:57,157,"{creditor?,dueAt?,repaymentTerms?,collateralAssetIds?,mortgagePropertyIds?,autoPaymentAuthorized?,status?,principal?,outstanding?,currencyId?}；补null金额须填债务币种。",K02×1 K04×1 K06×1 K08×1
+D06,V,src/executors/variableText/catalog.ts:58,98,"{currencyId,amount,kind:""interest""|""penalty""|""additional""|""other"",reason,account?}；仅追加且实际到账时填账户对象。",K02×1 K04×1 K06×1 K08×1
+D07,V,src/executors/variableText/catalog.ts:54,90,"{kind,changes}。房产name/ownershipText，车辆name/model/plate/locationId，其他name/category/details。",K02×1 K04×1 K06×1 K08×1
+D08,V,src/executors/variableText/catalog.ts:53,67,"{source,amount,currencyId,account,scheduleText,expectedAt?}；null终止。",K02×1 K04×1 K06×1 K08×1
+D09,V,src/executors/variableText/catalog.ts:118,21,只初始化未知或未建立余额，已知零也不覆盖。,K02×2 K04×2 K06×2 K08×2
+D10,V,src/domain/economy/exchange.ts:22,18,可选的实际净到账，用于核对报价及费用,K02×1 K04×1 K06×1 K08×1
+D11,W,src/domain/variableCommands.ts:62,37,合法地点 ID；null 显式清除未知去向的地点，须同时离场；省略保持原值,K09×1 K10×1 K11×1 K12×1 K13×1 K14×1 K15×1 K16×1 K17×1 K18×1 K19×1 K20×1 K21×1 K22×1 K23×1 K24×1
+D12,V,src/executors/variableText/catalog.ts:121,17,实际到账增量，用原币整数最小单位。,K02×1 K04×1 K06×1 K08×1
+D13,W,src/domain/events/schema.ts:34,22,程序维护的主角已知快照，模型不得编造或修改。,K09×1 K10×1 K11×1 K12×1 K13×1 K14×1 K15×1 K16×1 K17×1 K18×1 K19×1 K20×1 K21×1 K22×1 K23×1 K24×1
+D14,W,src/domain/events/schema.ts:28,46,程序维护；排队来自本次World验证，处理来自下一幕Story结构化回执，正式提交前不生效。,K09×1 K10×1 K11×1 K12×1 K13×1 K14×1 K15×1 K16×1 K17×1 K18×1 K19×1 K20×1 K21×1 K22×1 K23×1 K24×1
+D15,V,"src/executors/variableText/catalog.ts:45,48",80,结构与 economy.otherAssets[id].purchase 的 asset 完全相同（完整资产去掉 id）；原本持有或无偿得到，不扣款、不加余额。,K02×1 K04×1 K06×1 K08×1
+D16,V,"src/executors/variableText/catalog.ts:43,48",82,结构与 economy.properties[id].purchase 的 property 完全相同（完整资产去掉 id）；原本持有或无偿得到，不扣款、不加余额。,K02×1 K04×1 K06×1 K08×1
+D17,V,"src/executors/variableText/catalog.ts:44,48",79,结构与 economy.vehicles[id].purchase 的 vehicle 完全相同（完整资产去掉 id）；原本持有或无偿得到，不扣款、不加余额。,K02×1 K04×1 K06×1 K08×1

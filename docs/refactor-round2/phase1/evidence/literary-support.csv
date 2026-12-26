@@ -1,0 +1,18 @@
+文件,起始行,用途,范围,码点,字节,SHA256
+experiments/spreset/frame.mjs,1,隔离桥,两个小猫版本共用,1737,1737,644182a6661b79ba9b5f781891abc189a151cd7b33ff7de2d1216d3edfe3be7b
+experiments/meowssiah/pipeline.mjs,1,输入输出管线,两个小猫版本共用,2687,2739,1a6927bbad75e48944d32c68d5dc3a6ffbbbe30863aebcf8fc346ba1f48be4d2
+experiments/meowssiah/worker.mjs,1,2.1.7 交付工具,2.1.7,2675,2811,8ae3db5085f9393127a4ff9a89625a794123c2d0b6dee6507c62caaebaddd136
+experiments/meowssiah219/worker.mjs,1,2.1.9-3 工具分发,2.1.9-3,3277,3413,737405fe7befa3cf075d0c35dd1f4f38950094b52ff40c282c5a89f0cc89516e
+experiments/meowssiah219/originalRequest.mjs,1,2.1.9-3 请求脚本,2.1.9-3,123631,135364,63533533fcbd98e14adb97956a96aa8902c40929d022e09d189ec1dc117fa6be
+experiments/meowssiah219/originalOutput.mjs,1,2.1.9-3 回包脚本,2.1.9-3,644,706,ff4c07e6c78e5a950b08e4e0e1e7ea7df66d881a7b2b371e100ffe8e3278af38
+src/presets/meowssiah219/v2.1.9-3.json,1,2.1.9-3 上游下载档,构建附带原件，非注册加载包,746867,797401,1158d862e2dfbfd0a045ff48f1187fa70ac5f8eb4f9d1bc203a661984bcc4f42
+src/presets/corridor/delivery-tool.json,1,交付工具,开启工具模式,503,777,e8f3e1b0bbc342bc949021c0e3a25a885f7cb742d8195ac8f4336e0abc2001ae
+src/presets/corridor/reading-rules.json,1,展示正则,仅阅读显示,1248,1376,8e854287fbd0abca369f86bbd380185c65f36d76ddec26569c45fcf6e0283bc5
+src/presets/corridor/slots.json,3,header0,按开关、槽位与文本选择,28539,84839,1f62aaaa1ee30b8628c4c4efce5ff1262312fedfada106821aa83ce0621d598e
+src/presets/corridor/slots.json,4,header1,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+src/presets/corridor/slots.json,5,header2,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+src/presets/corridor/slots.json,6,header3,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+src/presets/corridor/slots.json,9,action0,默认当前行动追加,7282,20236,a44c559476525ff01d63681770d410abfd448a27dd2846c07272e76751a171f5
+src/presets/corridor/slots.json,10,action1,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+src/presets/corridor/slots.json,11,action2,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+src/presets/corridor/slots.json,12,action3,按开关、槽位与文本选择,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

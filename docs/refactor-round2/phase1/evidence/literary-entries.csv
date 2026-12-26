@@ -1,0 +1,764 @@
+预设ID,词条ID,名称,文件,对象起始行,源序号,适配后序号,状态,角色,类型,历史插入,深度,同深次序,含宏定界符,内容码点,内容字节,内容SHA256,探索普通V2OpenAI原文检索
+peinture-1118,wave-usage,🔖 作者声明,src/presets/resources/peinture-1118.json,28,1,1,默认关闭,system,文本,0,,,0,262,646,cee977cc54f7c7068803ab2dc47f5ae381eb1b990cf302a097eb3d9ce34b0e58,本组未启用
+peinture-1118,wave-noise-anchor,🎲 噪声锚点,src/presets/resources/peinture-1118.json,42,2,2,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-attention-dilution,注意稀释,src/presets/resources/peinture-1118.json,55,3,3,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-vars-reset,🧬 变量初始化,src/presets/resources/peinture-1118.json,68,4,4,默认启用,system,文本,0,,,1,4110,4118,2d8ce3d7543291fcc2a3605aa32e8af8930f610eed002d5822e60bc19aa6bdbe,未直接匹配
+peinture-1118,wave-section-persona,🔱 人格开始,src/presets/resources/peinture-1118.json,81,5,5,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,main,并肩革命,src/presets/resources/peinture-1118.json,94,6,6,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-license,📜 文学革命的边界,src/presets/resources/peinture-1118.json,104,7,7,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,nsfw,浪潮回应,src/presets/resources/peinture-1118.json,118,8,8,锁定关闭,assistant,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-section-persona-end,🔱 人格结束,src/presets/resources/peinture-1118.json,128,9,9,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-core,🗡️ 人物开始,src/presets/resources/peinture-1118.json,141,10,10,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-core-character-motivation,角色动机,src/presets/resources/peinture-1118.json,154,11,11,默认启用,system,文本,0,,,1,278,662,be79f2e06aa27e46bcc2c6ff4787d29a0b7ce27a3895ea860ca9574f613f1877,未直接匹配
+peinture-1118,wave-core-independent-regard,防神化,src/presets/resources/peinture-1118.json,167,12,12,默认启用,system,文本,0,,,1,596,1494,0a4bd8810f24c925794eaaaec0912f80356af9323897141cf7fa4b3950c1528e,未直接匹配
+peinture-1118,wave-core-knowledge-boundaries,防全知,src/presets/resources/peinture-1118.json,180,13,13,默认启用,system,文本,0,,,1,484,1222,c6e4e7e2a28121df71d2bab369cfea9a5e5f2da9fb6e299cb98ad426f06808ba,未直接匹配
+peinture-1118,wave-core-grounded-intimacy,防发情,src/presets/resources/peinture-1118.json,193,14,14,默认启用,system,文本,0,,,1,426,1072,23e1c3f67a4da702e7bb2d441ed42ad975106f9ebd74788158536d862b9067ae,未直接匹配
+peinture-1118,wave-character-anti-default,防刻板,src/presets/resources/peinture-1118.json,206,15,15,默认关闭,system,文本,0,,,1,750,1963,9ed3b3705d21d309d7160d79aa113a6245ef096c58b5aac41017dfa67b7842a0,本组未启用
+peinture-1118,wave-character-own-response,人物本色,src/presets/resources/peinture-1118.json,219,16,17,默认关闭,system,文本,0,,,1,617,1609,b7808786d15a6a38181259b6698ec0b25051adbec4620a705d2c6fe3315be443,本组未启用
+peinture-1118,wave-core-grounded-demeanor,防轻浮,src/presets/resources/peinture-1118.json,232,17,16,默认关闭,system,文本,0,,,1,499,1281,ee4ed5afac75c94a92a9f79140591e068db8f0beb8b9429696348067775a1e61,本组未启用
+peinture-1118,wave-character-situated,随境而应（加活人感） @灰鸠,src/presets/resources/peinture-1118.json,245,18,18,默认启用,system,文本,0,,,1,968,2640,768416ade18393a7c46b0365c84214006a97951a9ab8a6b44b0dfddabfde3207,未直接匹配
+peinture-1118,wave-portrait-clean,人物入画,src/presets/resources/peinture-1118.json,258,19,19,默认启用,system,文本,0,,,1,227,527,30640423d6a21f15591e9576d1627238e94050b996b489af67ff696e2951c1f5,未直接匹配
+peinture-1118,wave-section-core-end,🗡️ 人物结束,src/presets/resources/peinture-1118.json,271,20,20,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-fortune,🔥 局势开始（难度与剧情变化）,src/presets/resources/peinture-1118.json,284,21,21,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-fortune-roll,🌍 局势 · 阻力与助力（三选一）,src/presets/resources/peinture-1118.json,297,22,22,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-fortune-hostile,革命公敌（鹿鞭）,src/presets/resources/peinture-1118.json,310,23,23,默认关闭,system,文本,0,,,1,833,2217,dee3e7ef87e07138683849b897ac1e7a9665135ca844349f0bbe282e37364817,本组未启用
+peinture-1118,wave-fortune-neutral,街巷见证（普男）,src/presets/resources/peinture-1118.json,323,24,24,默认启用,system,文本,0,,,1,394,908,b6dadc9f38142ee30e2c7a782c326c772b8e9d9f61159076e9171465ff8ee2e0,未直接匹配
+peinture-1118,wave-fortune-favored,护送火种（尼是神）,src/presets/resources/peinture-1118.json,336,25,25,默认关闭,system,文本,0,,,1,348,754,52bf94bd52e92d9c2a931c9bef15a96d1dba43fb1f5acbff99884df8c5e98aea,本组未启用
+peinture-1118,wave-section-fortune-turn,🔁 局势 · 反转,src/presets/resources/peinture-1118.json,349,26,26,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-plot-revolution,彻底革命（剧情更反常规）,src/presets/resources/peinture-1118.json,362,27,27,默认关闭,system,文本,0,,,1,453,1133,ab38967ea64aeaad78e90261ce7764dbcd8de511fb7b96f121e73a3d6f0f1090,本组未启用
+peinture-1118,wave-section-pace,⏩ 局势 · 推进速度（三选一）,src/presets/resources/peinture-1118.json,375,28,28,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-pace-slow,随步而行,src/presets/resources/peinture-1118.json,388,29,29,默认启用,system,文本,0,,,1,375,919,ba79655abe7d1d71b1c247e23937e5d13f7eb97be4e6b5d799ee210c56d1d89b,未直接匹配
+peinture-1118,wave-pace-normal,顺势而进,src/presets/resources/peinture-1118.json,401,30,30,默认关闭,system,文本,0,,,1,378,920,4131876fef51b1f689222788c6a677db2176083b870e3a4bddc0a99bf897dc79,本组未启用
+peinture-1118,wave-pace-fast,疾步向前,src/presets/resources/peinture-1118.json,414,31,31,默认关闭,system,文本,0,,,1,575,1507,aeba6145b2a32512bfebbbbe558b2293c4da3ca762e3da0390c10e02bbd97e75,本组未启用
+peinture-1118,19614933-6af4-41e9-8c06-e241398db558,🔚 结尾问话（二选一）,src/presets/resources/peinture-1118.json,427,32,32,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-ending-unasked,留在事中 ,src/presets/resources/peinture-1118.json,440,33,33,默认启用,system,文本,0,,,1,470,1146,37c16a67921ce5076cddea3ef0331950359aaebdaec5d1ec2acbd6e7d3332e04,未直接匹配
+peinture-1118,wave-ending-earned-question,适当发问,src/presets/resources/peinture-1118.json,453,34,34,默认关闭,system,文本,0,,,1,526,1342,d81ca7a0864035b2f570ce2e3e6e3530df30a652628b7c624b5b8d153c633026,本组未启用
+peinture-1118,wave-section-fortune-end,🔥 局势结束,src/presets/resources/peinture-1118.json,466,35,35,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-restatement,🔗 互动开始,src/presets/resources/peinture-1118.json,479,36,36,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-speech-on,抢话,src/presets/resources/peinture-1118.json,492,37,37,默认关闭,system,文本,0,,,1,367,873,ba102ffa0c009b23d7796ee21a286b2de7e8251ab5fc683fc7ff0cae46eaf69d,本组未启用
+peinture-1118,wave-speech-off,不抢话,src/presets/resources/peinture-1118.json,505,38,38,默认启用,system,文本,0,,,1,367,873,1f2f292f6af25bd81d825dab1fd7ddab88bd55699b088474b8cc0ddadfc0f91a,未直接匹配
+peinture-1118,wave-dialogue-more,对话·多,src/presets/resources/peinture-1118.json,518,39,42,默认关闭,system,文本,0,,,1,356,756,4fe3d772571beef0893998d1460bf8209ae594f72ab76d47db97e572fcdbccd2,本组未启用
+peinture-1118,wave-dialogue-medium,对话·中,src/presets/resources/peinture-1118.json,531,40,43,默认启用,system,文本,0,,,1,337,699,d1642a034b7b3ac2a7d32dd8c7031b29c7d68a684ce02b7e40ff6649b1206315,未直接匹配
+peinture-1118,wave-dialogue-less,对话·少,src/presets/resources/peinture-1118.json,544,41,44,默认关闭,system,文本,0,,,1,344,720,ee6f96e69b9d49369cb2b1e36594ccaceb4215f9e33dad3924099940c32cf646,本组未启用
+peinture-1118,wave-dialogue-only,全是对话,src/presets/resources/peinture-1118.json,557,42,45,默认关闭,system,文本,0,,,1,429,961,7d9ceefc296fa982c983ed009f73a2dbf33bd42a6c1d436a4266798ba4ffbcc6,本组未启用
+peinture-1118,wave-restate-on,只转述,src/presets/resources/peinture-1118.json,570,43,39,默认启用,system,文本,0,,,1,589,1521,580a0c3b9963b0c435101de893845b3ec51a71e8ab74e09222108b83e115b438,未直接匹配
+peinture-1118,wave-restate-expand,复述并扩写,src/presets/resources/peinture-1118.json,583,44,40,默认关闭,system,文本,0,,,1,513,1279,9592132728bfbaa66cfe8780a7261a88b603e9b675d92e53a1381e7c92372c9c,本组未启用
+peinture-1118,wave-restate-off,不转述,src/presets/resources/peinture-1118.json,596,45,41,默认关闭,system,文本,0,,,1,578,1490,eaab3f066164a4483fc0297fa867c88ba87ff8ee59bf3206180ab507ba75e201,本组未启用
+peinture-1118,wave-section-restatement-end,🔗 互动结束,src/presets/resources/peinture-1118.json,609,46,46,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-pov,🧿 视角开始,src/presets/resources/peinture-1118.json,622,47,47,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-person-first,第一人称,src/presets/resources/peinture-1118.json,635,48,48,默认关闭,system,文本,0,,,1,384,930,f9106636cd297bf6a885a3702dc69ee03e99894d353fd73950d5e54ca0a48d5e,本组未启用
+peinture-1118,wave-person-second,第二人称,src/presets/resources/peinture-1118.json,648,49,49,默认关闭,system,文本,0,,,1,318,722,cc00a74af02ec7849a8944cb25cd7ae78b793368610e5dabb2a877f079915341,本组未启用
+peinture-1118,wave-person-third,第三人称,src/presets/resources/peinture-1118.json,661,50,50,默认启用,system,文本,0,,,1,288,664,890a9f44cf1e2a60478c82bdbe8ea40967f713e4998e2c6ba72767d1ca4dde34,未直接匹配
+peinture-1118,wave-person-character-third,角色第三人称,src/presets/resources/peinture-1118.json,674,51,51,默认关闭,system,文本,0,,,1,423,1025,64323684dd4e06fa53b6d14cdd3c0f51831c44b3b98054c67b8d110661c6867a,本组未启用
+peinture-1118,wave-person-interaction-first,角色第一人称,src/presets/resources/peinture-1118.json,687,52,52,默认关闭,system,文本,0,,,1,415,987,e89b0c6f0356d695d009938a36ad7b1f4edb68c86fa40b56f6d0c4d27d3f0fd4,本组未启用
+peinture-1118,wave-person-omniscient,上帝视角,src/presets/resources/peinture-1118.json,700,53,53,默认关闭,system,文本,0,,,1,670,1676,4269732c3faec1dd838e152be99d107befcc599447d129579b3d655c2fd1313f,本组未启用
+peinture-1118,wave-section-pov-end,🧿 视角结束,src/presets/resources/peinture-1118.json,713,54,54,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-mind,💭 心声开始,src/presets/resources/peinture-1118.json,726,55,55,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-mind-blackbox,黑箱（与内心话冲突）,src/presets/resources/peinture-1118.json,739,56,56,默认启用,system,文本,0,,,1,558,1448,41b8e3a5042e25a759b52989aae8e7b20913119645f1d4fdff1dfec83d944fc5,未直接匹配
+peinture-1118,wave-mind-folded,内心话 单独美化,src/presets/resources/peinture-1118.json,752,57,57,默认关闭,system,文本,0,,,1,717,1749,2c8811ac77c67611dfb0cac71ebe6af840bfeacbad1eede8e4c30afdcb8242dc,本组未启用
+peinture-1118,wave-mind-inline,内心话 融入正文,src/presets/resources/peinture-1118.json,765,58,58,默认关闭,system,文本,0,,,1,610,1526,58bbf8a6490ff1619f885941aa4b03a50e08365d093cea6e4b2c919226427c91,本组未启用
+peinture-1118,wave-section-mind-end,💭 心声结束,src/presets/resources/peinture-1118.json,778,59,59,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-length,⏳ 篇幅开始,src/presets/resources/peinture-1118.json,791,60,60,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-length-800-1000,默认字数,src/presets/resources/peinture-1118.json,804,61,61,默认启用,system,文本,0,,,1,433,1073,bb1dcce709ec5991206fd1257af619b46463c2f36a35f543020920fdbb00afee,未直接匹配
+peinture-1118,wave-length-dynamic-more,动态字数·多,src/presets/resources/peinture-1118.json,817,62,62,默认关闭,system,文本,0,,,1,439,1082,6632920e3296843120f111966536f1db2b7892367d3c5ed0b27326100a12e8d2,本组未启用
+peinture-1118,wave-length-dynamic-less,动态字数·少,src/presets/resources/peinture-1118.json,830,63,63,默认关闭,system,文本,0,,,1,358,839,786c4bdb06db0ea8dc836557c91bb031cb7fd0432d86c5798633b42b4e8fa8c1,本组未启用
+peinture-1118,wave-paragraph-length,段落呼吸,src/presets/resources/peinture-1118.json,843,64,64,默认启用,system,文本,0,,,1,200,450,5f2fc13ff4aab3c5320a58bf2ecb4fe07d3ed0928fc61caab51584839285abe2,未直接匹配
+peinture-1118,wave-section-length-end,⏳ 篇幅结束,src/presets/resources/peinture-1118.json,856,65,65,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-style,🎐 文风开始,src/presets/resources/peinture-1118.json,869,66,66,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-style-adaptive,自适应,src/presets/resources/peinture-1118.json,882,67,67,默认启用,system,文本,0,,,1,507,1331,14b8412453f17d16b5929be94489ee6e7aa304f0e053c753285db6c6f90a3710,未直接匹配
+peinture-1118,wave-style-light-novel,日系轻小说,src/presets/resources/peinture-1118.json,895,68,68,默认关闭,system,文本,0,,,1,643,1739,a44b3729316c12d5d77b260e3fb7e24e34de2b0dd83b5dffe7d748e463d71a9b,本组未启用
+peinture-1118,wave-style-japanese-fantasy,日系西幻 @黛岚,src/presets/resources/peinture-1118.json,908,69,69,默认关闭,system,文本,0,,,1,903,2469,f03581bc11d7d4be9e991993a0addcefac93ea5d360e9240e865ceab9fcb1950,本组未启用
+peinture-1118,wave-style-chinese-campus,中式校园 @黛岚,src/presets/resources/peinture-1118.json,921,70,70,默认关闭,system,文本,0,,,1,990,2748,927b9fbffe89bd622e934b321e908d306e349c91586abcbbc75c3923584c1346,本组未启用
+peinture-1118,wave-style-classical-vernacular,古白话,src/presets/resources/peinture-1118.json,934,71,71,默认关闭,system,文本,0,,,1,526,1386,ea17011b2644efb6ff3cd7433622763399b73a12aba410aaa6cff93e5f7657a3,本组未启用
+peinture-1118,wave-style-xianxia,仙侠网文,src/presets/resources/peinture-1118.json,947,72,72,默认关闭,system,文本,0,,,1,696,1898,ebc79f54380119f516b49cbf98c2d75ccbe9cd9040b97dcd937e4570ed2ab7a7,本组未启用
+peinture-1118,wave-style-urban,都市,src/presets/resources/peinture-1118.json,960,73,73,默认关闭,system,文本,0,,,1,683,1859,aee058cd88ccdae998a71fa6d9ed511ae5f0f98563d53de4a3f0475600697d5d,本组未启用
+peinture-1118,wave-style-rural,乡土人间,src/presets/resources/peinture-1118.json,973,74,74,默认关闭,system,文本,0,,,1,521,1371,773cf8e37aaf9dfe538961eaafc6d29a3eec442fad6193619d675bd9a360b83d,本组未启用
+peinture-1118,wave-style-western,西方叙事,src/presets/resources/peinture-1118.json,986,75,75,默认关闭,system,文本,0,,,1,563,1497,cc603ef6bc815e8c85b646d63f75baf060e8357ded7e54c0833b88b593293176,本组未启用
+peinture-1118,wave-style-wuxia,江湖照影,src/presets/resources/peinture-1118.json,999,76,76,默认关闭,system,文本,0,,,1,569,1515,a2f517c0aef54c963649e63c9f4ff0d7e741af3e31679f4b7a6bc1d475adbf6e,本组未启用
+peinture-1118,wave-style-essay,散文随笔,src/presets/resources/peinture-1118.json,1012,77,77,默认关闭,system,文本,0,,,1,500,1308,9b93fde8f67c33fa9ca4a2f834b61ab23a3c212b87e4aa6fd84c70014261e6d7,本组未启用
+peinture-1118,wave-style-sensual,NSFW·物化母猪 @路西法酱,src/presets/resources/peinture-1118.json,1025,78,78,默认关闭,system,文本,0,,,1,1827,5261,a8836db32c0b2954e5d597874e900c387d90292d186b5ca841e27768116a7151,本组未启用
+peinture-1118,wave-style-ear-whisper,NSFW·ASMR,src/presets/resources/peinture-1118.json,1038,79,79,默认关闭,system,文本,0,,,1,2180,6284,3ca5e82e0e9f153d85854d218f388b1243310800f2b5cac7dab3a40105a3105c,本组未启用
+peinture-1118,wave-style-custom,自定笔调,src/presets/resources/peinture-1118.json,1051,80,80,默认关闭,system,文本,0,,,1,357,889,4127c67077f4c9ffa1590a551fae05ce27838e8fcb96a1be3a092d5838a82d99,本组未启用
+peinture-1118,wave-section-style-end,🎐 文风结束,src/presets/resources/peinture-1118.json,1064,81,81,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-prose,✒️ 修辞开始,src/presets/resources/peinture-1118.json,1077,82,82,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-prose-word-ban,剪除陈套,src/presets/resources/peinture-1118.json,1090,83,83,默认启用,system,文本,0,,,1,768,2166,fce12438e88f6672e52f38c7e540f0707a19a6464c788001b90e39b0d3b6f872,未直接匹配
+peinture-1118,wave-prose-lived-language,抗机械化,src/presets/resources/peinture-1118.json,1103,84,84,默认启用,system,文本,0,,,1,655,1705,ffcd2c87dad53cf2fe4b6a8c18e0483e55eb918b8d7ac8070fd80e112e98abfb,未直接匹配
+peinture-1118,wave-prose-vary-portrait,描写不贴标签,src/presets/resources/peinture-1118.json,1116,85,85,默认启用,system,文本,0,,,1,1026,2860,fbf138e14e7eb156ac04e3cc740b49ec332a05a9c0280795a262f73ee17c0225,未直接匹配
+peinture-1118,wave-prose-adjective-ban,形容词纪律 @黛岚,src/presets/resources/peinture-1118.json,1129,86,86,默认关闭,system,文本,0,,,1,1094,2974,1a3eed65d98e6c78525bcb1a9716f40b73b6c01951c6ac0ce16dd5247bca2adc,本组未启用
+peinture-1118,wave-prose-metaphor,比喻强化 @黛岚,src/presets/resources/peinture-1118.json,1142,87,87,默认关闭,system,文本,0,,,1,1111,3009,1bad62ded8fac28fd63c516ba874fc21eabd9b957df896c8328154636d9d927f,本组未启用
+peinture-1118,wave-prose-body-plain,身体规范 @黛岚,src/presets/resources/peinture-1118.json,1156,88,88,默认关闭,system,文本,0,,,1,539,1375,acc357dc241289b42f93af8ffa96379ae18cadc59928eda4f3dc4d87caa7c8c5,本组未启用
+peinture-1118,wave-prose-language,正文语言,src/presets/resources/peinture-1118.json,1169,89,89,默认启用,system,文本,0,,,1,421,1065,c2097231591211abff9e372d5bb38f96ceb7b7b6bb12873d4c3e213a6c238cb8,未直接匹配
+peinture-1118,wave-prose-language-purity,外语清扫（外语、双语输出关）,src/presets/resources/peinture-1118.json,1182,90,90,默认启用,system,文本,0,,,1,404,988,4d0e9bba1a199d73df13f162cc9efa482c2614dcd32b1110a108a2a620bd1d7a,未直接匹配
+peinture-1118,wave-prose-bilingual,双语输出,src/presets/resources/peinture-1118.json,1195,91,91,默认关闭,system,文本,0,,,1,1231,2779,94da0f314285da3a2e7ecb3a9f755f846dc7cab9e2e2a43f6ccd9c164b38039b,本组未启用
+peinture-1118,wave-prose-modern-diction,防古风小生（古风背景或文风关）,src/presets/resources/peinture-1118.json,1208,92,92,默认关闭,system,文本,0,,,1,494,1294,c3c3622a1da51eb80c5682aecc24128912551ecd35d40d1eb8bd44d5325f49e9,本组未启用
+peinture-1118,wave-prose-private-ban,自定义禁词表,src/presets/resources/peinture-1118.json,1221,93,93,默认关闭,system,文本,0,,,1,304,720,217825a664ab7386e3d2b86932bf24bcfc45aaea4ccf1088a7ba31d6ebffb3a6,本组未启用
+peinture-1118,wave-custom-seam,自定义缝合处,src/presets/resources/peinture-1118.json,1234,94,94,默认关闭,system,文本,0,,,1,266,583,340deb0d60eb84043f1ed244ab8976098b5519447b027cf1980c57658c11f5bd,本组未启用
+peinture-1118,wave-section-prose-end,✒️ 修辞结束,src/presets/resources/peinture-1118.json,1247,95,95,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-intimacy,💗 亲密指导开始,src/presets/resources/peinture-1118.json,1260,96,96,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-intimacy-terms-mark,💗 亲密 · 用词,src/presets/resources/peinture-1118.json,1273,97,97,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-intimacy-terms,直白用词,src/presets/resources/peinture-1118.json,1286,98,98,默认启用,system,文本,0,,,1,552,1440,ba885ca77522aae144e2b372ceb6b6b5d892c55357dae2ec60de14d0498275c4,未直接匹配
+peinture-1118,wave-section-intimacy-tone,💗 亲密 · 风格（二选一）,src/presets/resources/peinture-1118.json,1299,99,99,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-intimacy-gentle,温柔亲密,src/presets/resources/peinture-1118.json,1312,100,100,默认关闭,system,文本,0,,,1,876,2334,3f327f9ff6b27c1450757924ed24bc57b2fb8b6df5f5891875dbdac6032493e8,本组未启用
+peinture-1118,wave-intimacy-conquest,粗野征服,src/presets/resources/peinture-1118.json,1325,101,101,默认关闭,system,文本,0,,,1,873,2319,5f55ab7dd180b2bdafe422e7bf3fd2e4dec876c82b75d78286a555aa875d55f8,本组未启用
+peinture-1118,wave-section-intimacy-age,💗 亲密 · 年龄（可多选）,src/presets/resources/peinture-1118.json,1338,102,102,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-age-light,年龄锚定·常规年龄,src/presets/resources/peinture-1118.json,1351,103,103,默认关闭,system,文本,0,,,1,478,1124,73e011461e7eb8193e28271618e8dc14c9a46bbab3f3e3a64c94b5d59fe1a542,本组未启用
+peinture-1118,wave-age-young,年龄锚定·少女,src/presets/resources/peinture-1118.json,1364,104,104,默认关闭,system,文本,0,,,1,560,1370,37aafe077e9f0db4a6689bcc1b4afa33598f73b01e0f16adf8d8cc40bd621835,本组未启用
+peinture-1118,wave-age-mature,年龄锚定·熟女,src/presets/resources/peinture-1118.json,1378,105,105,默认关闭,system,文本,0,,,1,552,1342,b2289fcfbfc1e44499e233773f9b25c342c91c82db42bb4ba42ccff97333b9a5,本组未启用
+peinture-1118,wave-section-intimacy-look,💗 亲密 · 形貌,src/presets/resources/peinture-1118.json,1391,106,106,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-grooming,服饰妆容,src/presets/resources/peinture-1118.json,1404,107,107,默认关闭,system,文本,0,,,1,540,1396,a74c60ece78c12251d78b3a489d2a57aaa25f3d526b2810d1a4863f399de0032,本组未启用
+peinture-1118,wave-appearance,五官体态,src/presets/resources/peinture-1118.json,1417,108,108,默认关闭,system,文本,0,,,1,597,1541,2c4ab816c83f1985d459d0d4fb460233803751861edf4920481e98cd7d699979,本组未启用
+peinture-1118,wave-body-stocking,丝袜恋物,src/presets/resources/peinture-1118.json,1430,109,109,默认关闭,system,文本,0,,,1,563,1493,1a3eee60d82249207aa4ad4389e36761865dfd59a826d23a968a418de7c602ff,本组未启用
+peinture-1118,wave-section-intimacy-body,💗 亲密 · 部位（可多选）,src/presets/resources/peinture-1118.json,1443,110,110,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-body-chest,胸部凝视,src/presets/resources/peinture-1118.json,1456,111,111,默认关闭,system,文本,0,,,1,447,1155,d8554e6fdb3031aa4e93b9ea02dfd7c99739eab8edc306498a646386ae8a4d47,本组未启用
+peinture-1118,wave-body-hip,臀部凝视,src/presets/resources/peinture-1118.json,1469,112,112,默认关闭,system,文本,0,,,1,433,1117,2f436e059cce8032df8905fa73e422c49d7e7f30d23d7df44517de353a534b2e,本组未启用
+peinture-1118,wave-body-leg,腿部凝视,src/presets/resources/peinture-1118.json,1482,113,113,默认关闭,system,文本,0,,,1,425,1093,6c555d58cf1b38e7ee25d5164510065cb509aad47faf811164b9dcb4dc6e81ed,本组未启用
+peinture-1118,wave-body-foot,足部凝视,src/presets/resources/peinture-1118.json,1495,114,114,默认关闭,system,文本,0,,,1,439,1133,327c71ba6f42953904c7023e1d207a8cbb4bdca93bf7c2c45a27b450594f54c6,本组未启用
+peinture-1118,wave-section-intimacy-physics,💗 亲密 · 身体物理,src/presets/resources/peinture-1118.json,1508,115,115,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-body-physics,身体物理,src/presets/resources/peinture-1118.json,1521,116,116,默认启用,system,文本,0,,,1,1078,2948,1bd0fafe28a3725b16524d9d1a4fe847c509b51cb471fc12e23bd9af498d5c30,未直接匹配
+peinture-1118,wave-section-relation,💗 关系特化,src/presets/resources/peinture-1118.json,1535,117,117,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-relation-intruder,NTR·不速之客,src/presets/resources/peinture-1118.json,1548,118,118,默认关闭,system,文本,0,,,1,1234,3360,3af107f02d8fd4fdfd3a907ceccd47385639a1dade644ce6ce5c552d616bb97d,本组未启用
+peinture-1118,wave-relation-yielding,NTL·低头理由,src/presets/resources/peinture-1118.json,1561,119,119,默认关闭,system,文本,0,,,1,1030,2822,4be5608c816cf742f11aa33169c5f070636f28d1d429fe4f5cb313222fb238e4,本组未启用
+peinture-1118,wave-custom-intimacy,自定义亲密处理,src/presets/resources/peinture-1118.json,1574,120,120,默认关闭,system,文本,0,,,1,365,814,ec4650d237fdb07b5c6e2f53350244f9c241d12dcd338cfe852993001b96c5f1,本组未启用
+peinture-1118,wave-section-intimacy-end,💗 亲密指导结束,src/presets/resources/peinture-1118.json,1587,121,121,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-extras,📎 附页开始,src/presets/resources/peinture-1118.json,1600,122,122,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-timebar,⏱️时间栏,src/presets/resources/peinture-1118.json,1613,123,123,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-extra-options,行动选项,src/presets/resources/peinture-1118.json,1626,124,124,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-extra-summary,浪潮记事,src/presets/resources/peinture-1118.json,1640,125,125,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-extra-review,浪潮的自我批评,src/presets/resources/peinture-1118.json,1653,126,126,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-extra-comment,浪潮锐评,src/presets/resources/peinture-1118.json,1666,127,127,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-extra-parallel,平行世界,src/presets/resources/peinture-1118.json,1680,128,128,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-mvu-adapter,变量适配（MVU随AI输出开）,src/presets/resources/peinture-1118.json,1693,129,129,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-section-extras-end,📎 附页结束,src/presets/resources/peinture-1118.json,1706,130,130,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-custom,🧩 自定义开始,src/presets/resources/peinture-1118.json,1719,131,131,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-custom-format,自定义正文格式,src/presets/resources/peinture-1118.json,1732,132,132,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-custom-content,自定义输出内容,src/presets/resources/peinture-1118.json,1745,133,133,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-custom-cot,自定义COT,src/presets/resources/peinture-1118.json,1758,134,134,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-section-custom-end,🧩 自定义结束,src/presets/resources/peinture-1118.json,1771,135,135,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-section-material,🗃️ 资料开始,src/presets/resources/peinture-1118.json,1784,136,136,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-tool-definitions,资料读取,src/presets/resources/peinture-1118.json,1797,137,137,默认启用,system,文本,0,,,0,98,228,41a32b2af51c9b27202818794b92b6295b98ead500d43ad09870fc8260592574,逐字片段
+peinture-1118,wave-reference-canon,同人校准,src/presets/resources/peinture-1118.json,1810,138,138,默认关闭,system,文本,0,,,1,539,1421,83dd5586f68fb45edd25de108bcbfe1bbb9926708f2795cc4adfeba674fc06d3,本组未启用
+peinture-1118,wave-reference-facts,事实校准,src/presets/resources/peinture-1118.json,1823,139,139,默认关闭,system,文本,0,,,1,541,1419,b60e78dfae0ca0ba392beeaab48fdf24f44cc9cc5d82759134af3a17fcc03bbc,本组未启用
+peinture-1118,wave-archive-memory,📥 大总结存档,src/presets/resources/peinture-1118.json,1836,140,140,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-context-begin,搬运起点（此条及以下条目勿动）,src/presets/resources/peinture-1118.json,1849,141,141,默认启用,system,文本,0,,,0,32,32,e89b77805641e71c71784f94e649cc16d2605fd905291782daddcf87c7d86def,未直接匹配
+peinture-1118,wave-context-creative,资料约定,src/presets/resources/peinture-1118.json,1862,142,142,默认启用,system,文本,0,,,0,147,375,c3b01e6d90ce97005dbc9bd29af645205807774d39fedbdef6fc21434153a3f2,二次转义片段
+peinture-1118,worldInfoBefore,世界书前,src/presets/resources/peinture-1118.json,1875,143,143,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,personaDescription,User设定,src/presets/resources/peinture-1118.json,1887,144,144,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,charDescription,角色描述,src/presets/resources/peinture-1118.json,1899,145,145,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,charPersonality,角色性格,src/presets/resources/peinture-1118.json,1911,146,146,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,scenario,场景,src/presets/resources/peinture-1118.json,1923,147,147,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,enhanceDefinitions,补充定义,src/presets/resources/peinture-1118.json,1935,148,148,默认关闭,system,enhanceDefinitions,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,worldInfoAfter,世界书后,src/presets/resources/peinture-1118.json,1945,149,149,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,dialogueExamples,对话示例,src/presets/resources/peinture-1118.json,1957,150,150,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1118,chatHistory,聊天记录,src/presets/resources/peinture-1118.json,1966,151,151,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+peinture-1118,wave-context-end,搬运终点,src/presets/resources/peinture-1118.json,1975,152,152,默认启用,system,文本,0,,,0,30,30,4afa0bbb7016cfcccf1b9598d2adc3a7f818308a1f42c488b965559264dad435,未直接匹配
+peinture-1118,wave-section-material-end,🗃️ 资料结束,src/presets/resources/peinture-1118.json,1988,153,153,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1118,wave-plan-context,🔮 规划承接,src/presets/resources/peinture-1118.json,2001,154,154,默认启用,system,文本,0,,,1,371,1039,758cabdfc476d84f22126e406ba89b9d04d6ed957899f74dbc44f39261b47c24,未直接匹配
+peinture-1118,wave-plan-viewpoint,🔮 规划权限,src/presets/resources/peinture-1118.json,2014,155,155,默认启用,system,文本,0,,,1,238,614,6ef5c9f5c217d0d498e6e95b9c4ecc51a3dbb65a73f307bb76b6ea67e2ae5096,未直接匹配
+peinture-1118,wave-plan-character,🔮 规划人物,src/presets/resources/peinture-1118.json,2027,156,156,默认启用,system,文本,0,,,1,239,651,21bccd8724f841aae7bb1758c365900a17e5e0274973407e7470ed3ffd6484f4,未直接匹配
+peinture-1118,wave-plan-turn,🔮 规划推进,src/presets/resources/peinture-1118.json,2040,157,157,默认启用,system,文本,0,,,1,206,552,b6d13aa4b2c9960a3d892cf8c4ea92514fc620c2c8aa96ef8f12b64312fd5e2f,未直接匹配
+peinture-1118,wave-plan-style,🔮 规划文风,src/presets/resources/peinture-1118.json,2053,158,158,默认启用,system,文本,0,,,1,185,497,390a90b5196ec3485e123d2671c88464ec75dc81f3a6838f26acf8d4e2010d86,未直接匹配
+peinture-1118,wave-plan-check,🔮 规划检查,src/presets/resources/peinture-1118.json,2066,159,159,默认启用,system,文本,0,,,1,229,619,1aa61be46ce01056b989d7dae8b18ade9f4c1cb564f6bbda6015e47e3cb5ea53,未直接匹配
+peinture-1118,jailbreak,🔮 思维链与正文,src/presets/resources/peinture-1118.json,2079,160,160,默认启用,system,文本,0,,,1,3245,3323,41fea01f5d9ea116b5bee73b4346f1001267d81bde1747f286c373b80c7ce364,未直接匹配
+peinture-1118,wave-native-thinking-detour,意象漫游（3.8、4A）,src/presets/resources/peinture-1118.json,2093,161,161,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-thinking-tail,4C/4H专用尾部,src/presets/resources/peinture-1118.json,2107,162,,未列入顺序表,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-summary-all,大总结,src/presets/resources/peinture-1118.json,2121,163,162,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1118,wave-chat-with-wave,与浪潮聊聊,src/presets/resources/peinture-1118.json,2134,164,163,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-usage,🔖 作者声明,src/presets/resources/peinture-1124.json,3,1,1,默认关闭,system,文本,0,,,0,262,646,cee977cc54f7c7068803ab2dc47f5ae381eb1b990cf302a097eb3d9ce34b0e58,本组未启用
+peinture-1124,wave-noise-anchor,🎲 噪声锚点,src/presets/resources/peinture-1124.json,17,2,2,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-attention-dilution,注意稀释,src/presets/resources/peinture-1124.json,31,3,3,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-vars-reset,🧬 变量初始化,src/presets/resources/peinture-1124.json,44,4,4,默认启用,system,文本,0,,,1,4392,4402,1685348b84105fd7286483f0adc4d1fa713bc8326b4e8c0b8c35036bb0fd89c6,未直接匹配
+peinture-1124,wave-section-persona,🔱 人格开始,src/presets/resources/peinture-1124.json,57,5,5,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,main,并肩革命,src/presets/resources/peinture-1124.json,70,6,6,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-license,📜 文学革命的边界,src/presets/resources/peinture-1124.json,80,7,7,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,nsfw,浪潮回应,src/presets/resources/peinture-1124.json,94,8,8,锁定关闭,assistant,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-section-persona-end,🔱 人格结束,src/presets/resources/peinture-1124.json,104,9,9,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-core,🗡️ 人物开始,src/presets/resources/peinture-1124.json,117,10,10,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-core-character-motivation,角色动机,src/presets/resources/peinture-1124.json,130,11,11,默认启用,system,文本,0,,,1,278,662,be79f2e06aa27e46bcc2c6ff4787d29a0b7ce27a3895ea860ca9574f613f1877,未直接匹配
+peinture-1124,wave-core-independent-regard,防神化,src/presets/resources/peinture-1124.json,143,12,12,默认启用,system,文本,0,,,1,596,1494,0a4bd8810f24c925794eaaaec0912f80356af9323897141cf7fa4b3950c1528e,未直接匹配
+peinture-1124,wave-core-knowledge-boundaries,防全知,src/presets/resources/peinture-1124.json,156,13,13,默认启用,system,文本,0,,,1,1018,2782,01950a43d58936427079396017e2707e4b60e871230a040f8d5916a2d0f04771,未直接匹配
+peinture-1124,wave-core-grounded-intimacy,防发情,src/presets/resources/peinture-1124.json,169,14,14,默认启用,system,文本,0,,,1,607,1613,7db9623c5d868b983dcd9f4c1c9c6e4e45cf89e571e003b4b95f874a90b11e89,未直接匹配
+peinture-1124,wave-character-anti-default,防刻板,src/presets/resources/peinture-1124.json,182,15,15,默认启用,system,文本,0,,,1,750,1963,9ed3b3705d21d309d7160d79aa113a6245ef096c58b5aac41017dfa67b7842a0,未直接匹配
+peinture-1124,wave-character-own-response,人物本色,src/presets/resources/peinture-1124.json,195,16,18,默认启用,system,文本,0,,,1,617,1609,b7808786d15a6a38181259b6698ec0b25051adbec4620a705d2c6fe3315be443,未直接匹配
+peinture-1124,wave-core-grounded-demeanor,防轻浮,src/presets/resources/peinture-1124.json,208,17,16,默认启用,system,文本,0,,,1,499,1281,ee4ed5afac75c94a92a9f79140591e068db8f0beb8b9429696348067775a1e61,未直接匹配
+peinture-1124,wave-character-situated,随境而应（加活人感） @灰鸠,src/presets/resources/peinture-1124.json,221,18,19,默认启用,system,文本,0,,,1,971,2649,ac6e566446aae46472318f59a364ff392d7f91f14543afa7dc03b0ae81820c02,未直接匹配
+peinture-1124,wave-portrait-clean,人物入画,src/presets/resources/peinture-1124.json,234,19,20,默认启用,system,文本,0,,,1,227,527,30640423d6a21f15591e9576d1627238e94050b996b489af67ff696e2951c1f5,未直接匹配
+peinture-1124,wave-core-anti-ceo,防霸总化,src/presets/resources/peinture-1124.json,247,20,17,默认启用,system,文本,0,,,1,456,1112,7f121fd8bec06c01e716ad6616b483af26acbfd3150339ececa1b77d47897e4d,未直接匹配
+peinture-1124,wave-section-core-end,🗡️ 人物结束,src/presets/resources/peinture-1124.json,260,21,21,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-fortune,🔥 局势开始（难度与剧情变化）,src/presets/resources/peinture-1124.json,273,22,22,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-fortune-roll,🌍 局势 · 阻力与助力（三选一）,src/presets/resources/peinture-1124.json,286,23,23,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-fortune-hostile,革命公敌（鹿鞭）,src/presets/resources/peinture-1124.json,299,24,24,默认关闭,system,文本,0,,,1,785,2147,5b94e456edf850fa5f2ec1c6fc00d3ee693c94501385e8762754a01089ba3ba9,本组未启用
+peinture-1124,wave-fortune-neutral,街巷见证（普男）,src/presets/resources/peinture-1124.json,312,25,25,默认启用,system,文本,0,,,1,394,908,b6dadc9f38142ee30e2c7a782c326c772b8e9d9f61159076e9171465ff8ee2e0,未直接匹配
+peinture-1124,wave-fortune-favored,护送火种（尼是神）,src/presets/resources/peinture-1124.json,325,26,26,默认关闭,system,文本,0,,,1,379,835,302d6200ef68e72caaad53648c9fe0773a7c20a813eb909cb74c5075017217fb,本组未启用
+peinture-1124,wave-section-fortune-turn,🔁 局势 · 反转,src/presets/resources/peinture-1124.json,338,27,27,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-plot-revolution,彻底革命（剧情更反常规）,src/presets/resources/peinture-1124.json,351,28,28,默认关闭,system,文本,0,,,1,456,1142,20f72b21b93d47859399c94b505b7e85d2f38959d0d91d971b24ddb97a3f5910,本组未启用
+peinture-1124,wave-section-pace,⏩ 局势 · 推进速度（三选一）,src/presets/resources/peinture-1124.json,364,29,29,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-pace-slow,随步而行,src/presets/resources/peinture-1124.json,377,30,30,默认启用,system,文本,0,,,1,375,919,ba79655abe7d1d71b1c247e23937e5d13f7eb97be4e6b5d799ee210c56d1d89b,未直接匹配
+peinture-1124,wave-pace-normal,顺势而进,src/presets/resources/peinture-1124.json,390,31,31,默认关闭,system,文本,0,,,1,378,920,4131876fef51b1f689222788c6a677db2176083b870e3a4bddc0a99bf897dc79,本组未启用
+peinture-1124,wave-pace-fast,疾步向前,src/presets/resources/peinture-1124.json,403,32,32,默认关闭,system,文本,0,,,1,575,1507,aeba6145b2a32512bfebbbbe558b2293c4da3ca762e3da0390c10e02bbd97e75,本组未启用
+peinture-1124,19614933-6af4-41e9-8c06-e241398db558,🔚 结尾问话（二选一）,src/presets/resources/peinture-1124.json,416,33,33,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-ending-unasked,留在事中 ,src/presets/resources/peinture-1124.json,429,34,34,默认启用,system,文本,0,,,1,487,1197,97352970a6ef9dd03053eab08b1575c6d1b1a0f6b680f43541b69cf5b7eefe5a,未直接匹配
+peinture-1124,wave-ending-earned-question,适当发问,src/presets/resources/peinture-1124.json,442,35,35,默认关闭,system,文本,0,,,1,526,1342,d81ca7a0864035b2f570ce2e3e6e3530df30a652628b7c624b5b8d153c633026,本组未启用
+peinture-1124,wave-section-fortune-end,🔥 局势结束,src/presets/resources/peinture-1124.json,455,36,36,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-restatement,🔗 互动开始,src/presets/resources/peinture-1124.json,468,37,37,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-speech-on,抢话,src/presets/resources/peinture-1124.json,481,38,38,默认关闭,system,文本,0,,,1,367,873,ba102ffa0c009b23d7796ee21a286b2de7e8251ab5fc683fc7ff0cae46eaf69d,本组未启用
+peinture-1124,wave-speech-off,不抢话,src/presets/resources/peinture-1124.json,494,39,39,默认启用,system,文本,0,,,1,519,1303,a021989a970d7b9c0edaef07173b80afbcf7da388fa75d455a15531b2aeaaf8c,未直接匹配
+peinture-1124,wave-dialogue-more,对话·多,src/presets/resources/peinture-1124.json,507,40,43,默认关闭,system,文本,0,,,1,356,756,4fe3d772571beef0893998d1460bf8209ae594f72ab76d47db97e572fcdbccd2,本组未启用
+peinture-1124,wave-dialogue-medium,对话·中,src/presets/resources/peinture-1124.json,520,41,44,默认启用,system,文本,0,,,1,337,699,d1642a034b7b3ac2a7d32dd8c7031b29c7d68a684ce02b7e40ff6649b1206315,未直接匹配
+peinture-1124,wave-dialogue-less,对话·少,src/presets/resources/peinture-1124.json,533,42,45,默认关闭,system,文本,0,,,1,344,720,ee6f96e69b9d49369cb2b1e36594ccaceb4215f9e33dad3924099940c32cf646,本组未启用
+peinture-1124,wave-dialogue-only,全是对话,src/presets/resources/peinture-1124.json,546,43,46,默认关闭,system,文本,0,,,1,429,961,7d9ceefc296fa982c983ed009f73a2dbf33bd42a6c1d436a4266798ba4ffbcc6,本组未启用
+peinture-1124,wave-restate-on,只转述,src/presets/resources/peinture-1124.json,559,44,40,默认启用,system,文本,0,,,1,586,1520,cfe939fe4b004a32f1e85d4239f59d9bfab0348c48124e666b9739d24e8d33aa,未直接匹配
+peinture-1124,wave-restate-expand,复述并扩写,src/presets/resources/peinture-1124.json,572,45,41,默认关闭,system,文本,0,,,1,845,2307,616cb14bb5cd6cdc8b967867170e6752551509b5dd25693905cbed73725bbf3f,本组未启用
+peinture-1124,wave-restate-off,不转述,src/presets/resources/peinture-1124.json,585,46,42,默认关闭,system,文本,0,,,1,578,1490,eaab3f066164a4483fc0297fa867c88ba87ff8ee59bf3206180ab507ba75e201,本组未启用
+peinture-1124,wave-section-restatement-end,🔗 互动结束,src/presets/resources/peinture-1124.json,598,47,47,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-pov,🧿 视角开始,src/presets/resources/peinture-1124.json,611,48,48,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-person-first,第一人称,src/presets/resources/peinture-1124.json,624,49,49,默认关闭,system,文本,0,,,1,401,969,37629fd49edcea77665d813badb25ff264c746e3a51c46b1ee7852495d46f3fa,本组未启用
+peinture-1124,wave-person-second,第二人称,src/presets/resources/peinture-1124.json,637,50,50,默认关闭,system,文本,0,,,1,318,722,cc00a74af02ec7849a8944cb25cd7ae78b793368610e5dabb2a877f079915341,本组未启用
+peinture-1124,wave-person-third,第三人称,src/presets/resources/peinture-1124.json,650,51,51,默认启用,system,文本,0,,,1,288,664,890a9f44cf1e2a60478c82bdbe8ea40967f713e4998e2c6ba72767d1ca4dde34,未直接匹配
+peinture-1124,wave-person-character-third,角色第三人称,src/presets/resources/peinture-1124.json,663,52,52,默认关闭,system,文本,0,,,1,423,1025,64323684dd4e06fa53b6d14cdd3c0f51831c44b3b98054c67b8d110661c6867a,本组未启用
+peinture-1124,wave-person-interaction-first,角色第一人称,src/presets/resources/peinture-1124.json,676,53,53,默认关闭,system,文本,0,,,1,415,987,e89b0c6f0356d695d009938a36ad7b1f4edb68c86fa40b56f6d0c4d27d3f0fd4,本组未启用
+peinture-1124,wave-person-omniscient,上帝视角,src/presets/resources/peinture-1124.json,689,54,54,默认关闭,system,文本,0,,,1,670,1676,4269732c3faec1dd838e152be99d107befcc599447d129579b3d655c2fd1313f,本组未启用
+peinture-1124,wave-section-pov-end,🧿 视角结束,src/presets/resources/peinture-1124.json,702,55,55,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-mind,💭 心声开始,src/presets/resources/peinture-1124.json,715,56,56,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-mind-blackbox,黑箱（与内心话冲突）,src/presets/resources/peinture-1124.json,728,57,57,默认启用,system,文本,0,,,1,556,1442,4b645182b9bd3092530a123bb43cd5eef5cc4f495b0a672429112b88466cbc4f,未直接匹配
+peinture-1124,wave-mind-folded,内心话 单独美化,src/presets/resources/peinture-1124.json,741,58,58,默认关闭,system,文本,0,,,1,710,1728,6db5cd4e775d0701336a2b8c8d794cecfa2145a3ea90c52d6b76fa981b2fdffa,本组未启用
+peinture-1124,wave-mind-inline,内心话 融入正文,src/presets/resources/peinture-1124.json,754,59,59,默认关闭,system,文本,0,,,1,603,1505,97a73bda2ea1e26b4d1fe83dfa23d98790ed98dfd5489fc33613f425439e60c0,本组未启用
+peinture-1124,wave-section-mind-end,💭 心声结束,src/presets/resources/peinture-1124.json,767,60,60,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-length,⏳ 篇幅开始,src/presets/resources/peinture-1124.json,780,61,61,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-length-800-1000,默认字数,src/presets/resources/peinture-1124.json,793,62,62,默认启用,system,文本,0,,,1,517,1317,72ee06220f673150b9c58b7d40474e7314daba95d417eb416907338e83fd4f80,未直接匹配
+peinture-1124,wave-length-dynamic-more,动态字数·多,src/presets/resources/peinture-1124.json,806,63,63,默认关闭,system,文本,0,,,1,439,1082,6632920e3296843120f111966536f1db2b7892367d3c5ed0b27326100a12e8d2,本组未启用
+peinture-1124,wave-length-dynamic-less,动态字数·少,src/presets/resources/peinture-1124.json,819,64,64,默认关闭,system,文本,0,,,1,358,839,786c4bdb06db0ea8dc836557c91bb031cb7fd0432d86c5798633b42b4e8fa8c1,本组未启用
+peinture-1124,wave-paragraph-length,段落呼吸,src/presets/resources/peinture-1124.json,832,65,65,默认启用,system,文本,0,,,1,200,450,5f2fc13ff4aab3c5320a58bf2ecb4fe07d3ed0928fc61caab51584839285abe2,未直接匹配
+peinture-1124,wave-section-length-end,⏳ 篇幅结束,src/presets/resources/peinture-1124.json,845,66,66,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-style,🎐 文风开始,src/presets/resources/peinture-1124.json,858,67,67,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-style-adaptive,自适应,src/presets/resources/peinture-1124.json,871,68,68,默认启用,system,文本,0,,,1,507,1331,14b8412453f17d16b5929be94489ee6e7aa304f0e053c753285db6c6f90a3710,未直接匹配
+peinture-1124,wave-style-light-novel,日系轻小说,src/presets/resources/peinture-1124.json,884,69,69,默认关闭,system,文本,0,,,1,643,1739,a44b3729316c12d5d77b260e3fb7e24e34de2b0dd83b5dffe7d748e463d71a9b,本组未启用
+peinture-1124,wave-style-japanese-fantasy,日系西幻 @黛岚,src/presets/resources/peinture-1124.json,897,70,70,默认关闭,system,文本,0,,,1,903,2469,f03581bc11d7d4be9e991993a0addcefac93ea5d360e9240e865ceab9fcb1950,本组未启用
+peinture-1124,wave-style-chinese-campus,中式校园 @黛岚,src/presets/resources/peinture-1124.json,910,71,71,默认关闭,system,文本,0,,,1,990,2748,927b9fbffe89bd622e934b321e908d306e349c91586abcbbc75c3923584c1346,本组未启用
+peinture-1124,wave-style-classical-vernacular,古白话,src/presets/resources/peinture-1124.json,923,72,72,默认关闭,system,文本,0,,,1,526,1386,ea17011b2644efb6ff3cd7433622763399b73a12aba410aaa6cff93e5f7657a3,本组未启用
+peinture-1124,wave-style-xianxia,仙侠网文,src/presets/resources/peinture-1124.json,936,73,73,默认关闭,system,文本,0,,,1,696,1898,ebc79f54380119f516b49cbf98c2d75ccbe9cd9040b97dcd937e4570ed2ab7a7,本组未启用
+peinture-1124,wave-style-xianzi,NSFW·古风仙子肉文 @路西法酱,src/presets/resources/peinture-1124.json,949,74,80,默认关闭,system,文本,0,,,1,4743,12909,db1404cbc8a6f9ddb87ca1b80629389664b856e9766c5d51f30df72ff41ce100,本组未启用
+peinture-1124,wave-style-urban,都市,src/presets/resources/peinture-1124.json,963,75,74,默认关闭,system,文本,0,,,1,683,1859,aee058cd88ccdae998a71fa6d9ed511ae5f0f98563d53de4a3f0475600697d5d,本组未启用
+peinture-1124,wave-style-rural,乡土人间,src/presets/resources/peinture-1124.json,976,76,75,默认关闭,system,文本,0,,,1,521,1371,773cf8e37aaf9dfe538961eaafc6d29a3eec442fad6193619d675bd9a360b83d,本组未启用
+peinture-1124,wave-style-western,西方叙事,src/presets/resources/peinture-1124.json,989,77,76,默认关闭,system,文本,0,,,1,563,1497,cc603ef6bc815e8c85b646d63f75baf060e8357ded7e54c0833b88b593293176,本组未启用
+peinture-1124,wave-style-wuxia,江湖照影,src/presets/resources/peinture-1124.json,1002,78,77,默认关闭,system,文本,0,,,1,569,1515,a2f517c0aef54c963649e63c9f4ff0d7e741af3e31679f4b7a6bc1d475adbf6e,本组未启用
+peinture-1124,wave-style-essay,散文随笔,src/presets/resources/peinture-1124.json,1015,79,78,默认关闭,system,文本,0,,,1,500,1308,9b93fde8f67c33fa9ca4a2f834b61ab23a3c212b87e4aa6fd84c70014261e6d7,本组未启用
+peinture-1124,wave-style-sensual,NSFW·物化母猪 @路西法酱,src/presets/resources/peinture-1124.json,1028,80,81,默认关闭,system,文本,0,,,1,1827,5261,a8836db32c0b2954e5d597874e900c387d90292d186b5ca841e27768116a7151,本组未启用
+peinture-1124,wave-style-ear-whisper,NSFW·ASMR,src/presets/resources/peinture-1124.json,1041,81,82,默认关闭,system,文本,0,,,1,2180,6284,3ca5e82e0e9f153d85854d218f388b1243310800f2b5cac7dab3a40105a3105c,本组未启用
+peinture-1124,wave-style-custom,自定笔调,src/presets/resources/peinture-1124.json,1054,82,83,默认关闭,system,文本,0,,,1,357,889,4127c67077f4c9ffa1590a551fae05ce27838e8fcb96a1be3a092d5838a82d99,本组未启用
+peinture-1124,wave-style-stream-of-consciousness,意识流,src/presets/resources/peinture-1124.json,1067,83,79,默认关闭,system,文本,0,,,1,710,1828,2cd6c549396be8bfa48cacc034cd8298dd0525b3bb0c41b2a977ac4335ccd52e,本组未启用
+peinture-1124,wave-section-style-end,🎐 文风结束,src/presets/resources/peinture-1124.json,1080,84,84,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-prose,✒️ 修辞开始,src/presets/resources/peinture-1124.json,1093,85,85,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-prose-word-ban,剪除陈套,src/presets/resources/peinture-1124.json,1106,86,86,默认启用,system,文本,0,,,1,768,2166,fce12438e88f6672e52f38c7e540f0707a19a6464c788001b90e39b0d3b6f872,未直接匹配
+peinture-1124,wave-prose-lived-language,抗机械化,src/presets/resources/peinture-1124.json,1119,87,87,默认启用,system,文本,0,,,1,655,1705,ffcd2c87dad53cf2fe4b6a8c18e0483e55eb918b8d7ac8070fd80e112e98abfb,未直接匹配
+peinture-1124,wave-prose-vary-portrait,描写不贴标签,src/presets/resources/peinture-1124.json,1132,88,88,默认启用,system,文本,0,,,1,1026,2860,fbf138e14e7eb156ac04e3cc740b49ec332a05a9c0280795a262f73ee17c0225,未直接匹配
+peinture-1124,wave-prose-adjective-ban,形容词纪律 @黛岚,src/presets/resources/peinture-1124.json,1145,89,89,默认关闭,system,文本,0,,,1,1094,2974,1a3eed65d98e6c78525bcb1a9716f40b73b6c01951c6ac0ce16dd5247bca2adc,本组未启用
+peinture-1124,wave-prose-metaphor,比喻强化 @黛岚,src/presets/resources/peinture-1124.json,1158,90,90,默认关闭,system,文本,0,,,1,1114,3018,6cdc19523a1abea780f4af8d4b3a0d395ef1f08dd06b4b66416ca7d4a1fb5077,本组未启用
+peinture-1124,wave-prose-body-plain,身体规范 @黛岚,src/presets/resources/peinture-1124.json,1172,91,91,默认关闭,system,文本,0,,,1,539,1375,acc357dc241289b42f93af8ffa96379ae18cadc59928eda4f3dc4d87caa7c8c5,本组未启用
+peinture-1124,wave-prose-language,正文语言,src/presets/resources/peinture-1124.json,1185,92,92,默认启用,system,文本,0,,,1,421,1065,c2097231591211abff9e372d5bb38f96ceb7b7b6bb12873d4c3e213a6c238cb8,未直接匹配
+peinture-1124,wave-prose-language-purity,外语清扫（外语、双语输出关）,src/presets/resources/peinture-1124.json,1198,93,93,默认启用,system,文本,0,,,1,404,988,4d0e9bba1a199d73df13f162cc9efa482c2614dcd32b1110a108a2a620bd1d7a,未直接匹配
+peinture-1124,wave-prose-bilingual,双语输出,src/presets/resources/peinture-1124.json,1211,94,94,默认关闭,system,文本,0,,,1,1231,2779,94da0f314285da3a2e7ecb3a9f755f846dc7cab9e2e2a43f6ccd9c164b38039b,本组未启用
+peinture-1124,wave-prose-modern-diction,防古风小生（古风背景或文风关）,src/presets/resources/peinture-1124.json,1224,95,95,默认关闭,system,文本,0,,,1,494,1294,c3c3622a1da51eb80c5682aecc24128912551ecd35d40d1eb8bd44d5325f49e9,本组未启用
+peinture-1124,wave-prose-private-ban,自定义禁词表,src/presets/resources/peinture-1124.json,1237,96,96,默认关闭,system,文本,0,,,1,304,720,217825a664ab7386e3d2b86932bf24bcfc45aaea4ccf1088a7ba31d6ebffb3a6,本组未启用
+peinture-1124,wave-custom-seam,自定义缝合处,src/presets/resources/peinture-1124.json,1250,97,97,默认关闭,system,文本,0,,,1,266,583,340deb0d60eb84043f1ed244ab8976098b5519447b027cf1980c57658c11f5bd,本组未启用
+peinture-1124,wave-section-prose-end,✒️ 修辞结束,src/presets/resources/peinture-1124.json,1263,98,98,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-intimacy,💗 亲密指导开始,src/presets/resources/peinture-1124.json,1276,99,99,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-intimacy-terms-mark,💗 亲密 · 用词,src/presets/resources/peinture-1124.json,1289,100,100,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-intimacy-terms,直白用词,src/presets/resources/peinture-1124.json,1302,101,101,默认启用,system,文本,0,,,1,552,1440,ba885ca77522aae144e2b372ceb6b6b5d892c55357dae2ec60de14d0498275c4,未直接匹配
+peinture-1124,wave-section-intimacy-tone,💗 亲密 · 风格（二选一）,src/presets/resources/peinture-1124.json,1315,102,102,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-intimacy-gentle,温柔亲密,src/presets/resources/peinture-1124.json,1328,103,103,默认关闭,system,文本,0,,,1,913,2433,e014ce1f3fb9eba9deb4d0df7f5c429311b5b642e34e3abff485f4f7df1c19ea,本组未启用
+peinture-1124,wave-intimacy-conquest,粗野征服,src/presets/resources/peinture-1124.json,1341,104,104,默认关闭,system,文本,0,,,1,910,2418,854c41784a66bc0c2f949d2901accacb44da2e0f96761b204ce24cb4e8dd979b,本组未启用
+peinture-1124,wave-section-intimacy-age,💗 亲密 · 年龄（可多选）,src/presets/resources/peinture-1124.json,1354,105,105,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-age-light,年龄锚定·常规年龄,src/presets/resources/peinture-1124.json,1367,106,106,默认关闭,system,文本,0,,,1,478,1124,73e011461e7eb8193e28271618e8dc14c9a46bbab3f3e3a64c94b5d59fe1a542,本组未启用
+peinture-1124,wave-age-young,年龄锚定·少女,src/presets/resources/peinture-1124.json,1380,107,107,默认关闭,system,文本,0,,,1,560,1370,37aafe077e9f0db4a6689bcc1b4afa33598f73b01e0f16adf8d8cc40bd621835,本组未启用
+peinture-1124,wave-age-mature,年龄锚定·熟女,src/presets/resources/peinture-1124.json,1394,108,108,默认关闭,system,文本,0,,,1,552,1342,b2289fcfbfc1e44499e233773f9b25c342c91c82db42bb4ba42ccff97333b9a5,本组未启用
+peinture-1124,wave-section-intimacy-look,💗 亲密 · 形貌,src/presets/resources/peinture-1124.json,1407,109,109,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-grooming,服饰妆容,src/presets/resources/peinture-1124.json,1420,110,110,默认关闭,system,文本,0,,,1,540,1396,a74c60ece78c12251d78b3a489d2a57aaa25f3d526b2810d1a4863f399de0032,本组未启用
+peinture-1124,wave-appearance,五官体态,src/presets/resources/peinture-1124.json,1433,111,111,默认关闭,system,文本,0,,,1,597,1541,2c4ab816c83f1985d459d0d4fb460233803751861edf4920481e98cd7d699979,本组未启用
+peinture-1124,wave-body-stocking,丝袜恋物,src/presets/resources/peinture-1124.json,1446,112,112,默认关闭,system,文本,0,,,1,563,1493,1a3eee60d82249207aa4ad4389e36761865dfd59a826d23a968a418de7c602ff,本组未启用
+peinture-1124,wave-section-intimacy-body,💗 亲密 · 部位（可多选）,src/presets/resources/peinture-1124.json,1459,113,113,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-body-chest,胸部凝视,src/presets/resources/peinture-1124.json,1472,114,114,默认关闭,system,文本,0,,,1,447,1155,d8554e6fdb3031aa4e93b9ea02dfd7c99739eab8edc306498a646386ae8a4d47,本组未启用
+peinture-1124,wave-body-hip,臀部凝视,src/presets/resources/peinture-1124.json,1485,115,115,默认关闭,system,文本,0,,,1,433,1117,2f436e059cce8032df8905fa73e422c49d7e7f30d23d7df44517de353a534b2e,本组未启用
+peinture-1124,wave-body-leg,腿部凝视,src/presets/resources/peinture-1124.json,1498,116,116,默认关闭,system,文本,0,,,1,425,1093,6c555d58cf1b38e7ee25d5164510065cb509aad47faf811164b9dcb4dc6e81ed,本组未启用
+peinture-1124,wave-body-foot,足部凝视,src/presets/resources/peinture-1124.json,1511,117,117,默认关闭,system,文本,0,,,1,439,1133,327c71ba6f42953904c7023e1d207a8cbb4bdca93bf7c2c45a27b450594f54c6,本组未启用
+peinture-1124,wave-section-intimacy-physics,💗 亲密 · 身体物理,src/presets/resources/peinture-1124.json,1524,118,118,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-body-physics,身体物理,src/presets/resources/peinture-1124.json,1537,119,119,默认启用,system,文本,0,,,1,1078,2948,1bd0fafe28a3725b16524d9d1a4fe847c509b51cb471fc12e23bd9af498d5c30,未直接匹配
+peinture-1124,wave-section-relation,💗 关系特化,src/presets/resources/peinture-1124.json,1551,120,120,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-relation-intruder,NTR·不速之客,src/presets/resources/peinture-1124.json,1564,121,121,默认关闭,system,文本,0,,,1,1234,3360,3af107f02d8fd4fdfd3a907ceccd47385639a1dade644ce6ce5c552d616bb97d,本组未启用
+peinture-1124,wave-relation-yielding,NTL·低头理由,src/presets/resources/peinture-1124.json,1577,122,122,默认关闭,system,文本,0,,,1,1030,2822,4be5608c816cf742f11aa33169c5f070636f28d1d429fe4f5cb313222fb238e4,本组未启用
+peinture-1124,wave-custom-intimacy,自定义亲密处理,src/presets/resources/peinture-1124.json,1590,123,123,默认关闭,system,文本,0,,,1,365,814,ec4650d237fdb07b5c6e2f53350244f9c241d12dcd338cfe852993001b96c5f1,本组未启用
+peinture-1124,wave-section-intimacy-end,💗 亲密指导结束,src/presets/resources/peinture-1124.json,1603,124,124,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-extras,📎 附页开始,src/presets/resources/peinture-1124.json,1616,125,125,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-timebar,⏱️时间栏,src/presets/resources/peinture-1124.json,1629,126,126,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-weather,🍁天气栏,src/presets/resources/peinture-1124.json,1642,127,127,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-physiology,🌒女性生理记录,src/presets/resources/peinture-1124.json,1656,128,128,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-options,行动选项,src/presets/resources/peinture-1124.json,1670,129,129,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-summary,浪潮记事,src/presets/resources/peinture-1124.json,1684,130,130,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-review,浪潮的自我批评,src/presets/resources/peinture-1124.json,1697,131,131,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-comment,浪潮锐评,src/presets/resources/peinture-1124.json,1710,132,132,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-extra-parallel,平行世界,src/presets/resources/peinture-1124.json,1724,133,133,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-mvu-adapter,变量适配（MVU随AI输出开）,src/presets/resources/peinture-1124.json,1737,134,134,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-section-extras-end,📎 附页结束,src/presets/resources/peinture-1124.json,1750,135,135,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-custom,🧩 自定义开始,src/presets/resources/peinture-1124.json,1763,136,136,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-custom-format,自定义正文格式,src/presets/resources/peinture-1124.json,1776,137,137,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-custom-content,自定义输出内容,src/presets/resources/peinture-1124.json,1789,138,138,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-custom-cot,自定义COT,src/presets/resources/peinture-1124.json,1802,139,139,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-section-custom-end,🧩 自定义结束,src/presets/resources/peinture-1124.json,1815,140,140,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-section-material,🗃️ 资料开始,src/presets/resources/peinture-1124.json,1828,141,141,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-tool-definitions,资料读取,src/presets/resources/peinture-1124.json,1841,142,142,默认启用,system,文本,0,,,0,286,710,da094c5e1aedb452b36b8ff46fd402cf957b2f24c8840f74571b868ebcb86125,逐字片段
+peinture-1124,wave-reference-canon,同人校准,src/presets/resources/peinture-1124.json,1854,143,143,默认关闭,system,文本,0,,,1,539,1421,83dd5586f68fb45edd25de108bcbfe1bbb9926708f2795cc4adfeba674fc06d3,本组未启用
+peinture-1124,wave-reference-facts,事实校准,src/presets/resources/peinture-1124.json,1867,144,144,默认关闭,system,文本,0,,,1,541,1419,b60e78dfae0ca0ba392beeaab48fdf24f44cc9cc5d82759134af3a17fcc03bbc,本组未启用
+peinture-1124,wave-archive-memory,📥 大总结存档,src/presets/resources/peinture-1124.json,1880,145,145,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-context-begin,搬运起点（此条及以下条目勿动）,src/presets/resources/peinture-1124.json,1893,146,154,默认启用,system,文本,0,,,0,32,32,e89b77805641e71c71784f94e649cc16d2605fd905291782daddcf87c7d86def,未直接匹配
+peinture-1124,wave-context-creative,资料约定,src/presets/resources/peinture-1124.json,1906,147,146,默认启用,system,文本,0,,,0,254,682,e08ee21cc0b235322e6c796dd3a02920e7446260fd4c6f94673ec06c695a9348,逐字片段
+peinture-1124,worldInfoBefore,世界书前,src/presets/resources/peinture-1124.json,1919,148,147,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,personaDescription,User设定,src/presets/resources/peinture-1124.json,1931,149,148,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,charDescription,角色描述,src/presets/resources/peinture-1124.json,1943,150,149,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,charPersonality,角色性格,src/presets/resources/peinture-1124.json,1955,151,150,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,scenario,场景,src/presets/resources/peinture-1124.json,1967,152,151,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,enhanceDefinitions,补充定义,src/presets/resources/peinture-1124.json,1979,153,152,默认关闭,system,enhanceDefinitions,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,worldInfoAfter,世界书后,src/presets/resources/peinture-1124.json,1989,154,153,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,dialogueExamples,对话示例,src/presets/resources/peinture-1124.json,2001,155,155,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1124,chatHistory,聊天记录,src/presets/resources/peinture-1124.json,2010,156,156,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+peinture-1124,wave-context-end,搬运终点,src/presets/resources/peinture-1124.json,2019,157,157,默认启用,system,文本,0,,,0,30,30,4afa0bbb7016cfcccf1b9598d2adc3a7f818308a1f42c488b965559264dad435,未直接匹配
+peinture-1124,wave-section-material-end,🗃️ 资料结束,src/presets/resources/peinture-1124.json,2032,158,158,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1124,wave-plan-context,🔮 规划承接,src/presets/resources/peinture-1124.json,2045,159,159,默认启用,system,文本,0,,,1,371,1039,758cabdfc476d84f22126e406ba89b9d04d6ed957899f74dbc44f39261b47c24,未直接匹配
+peinture-1124,wave-plan-viewpoint,🔮 规划权限,src/presets/resources/peinture-1124.json,2058,160,160,默认启用,system,文本,0,,,1,275,713,c40b0f7234352a236b82644c4d3644db9c3b4169e150c6e49b33f0a8661c4298,未直接匹配
+peinture-1124,wave-plan-character,🔮 规划人物,src/presets/resources/peinture-1124.json,2071,161,161,默认启用,system,文本,0,,,1,242,660,6e8dd22d0f58adcc4d2149e06ab9112ea6288dce701ab29c3d801c114726ceda,未直接匹配
+peinture-1124,wave-plan-turn,🔮 规划推进,src/presets/resources/peinture-1124.json,2084,162,162,默认启用,system,文本,0,,,1,233,631,48e3ef0ee6cf44873877cd62dd51ab758339d0aa635f124bc510bd37b523e739,未直接匹配
+peinture-1124,wave-plan-style,🔮 规划文风,src/presets/resources/peinture-1124.json,2097,163,163,默认启用,system,文本,0,,,1,185,497,390a90b5196ec3485e123d2671c88464ec75dc81f3a6838f26acf8d4e2010d86,未直接匹配
+peinture-1124,wave-plan-check,🔮 规划检查,src/presets/resources/peinture-1124.json,2110,164,164,默认启用,system,文本,0,,,1,229,619,1aa61be46ce01056b989d7dae8b18ade9f4c1cb564f6bbda6015e47e3cb5ea53,未直接匹配
+peinture-1124,jailbreak,🔮 思维链与正文,src/presets/resources/peinture-1124.json,2123,165,165,默认启用,system,文本,0,,,1,4410,6268,0a77658fd4cd1be0d766614e43fd223abbd2d71578249bf5cf77a4d2712598ca,未直接匹配
+peinture-1124,wave-native-thinking-detour,意象漫游,src/presets/resources/peinture-1124.json,2137,166,166,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-summary-all,大总结,src/presets/resources/peinture-1124.json,2151,167,167,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1124,wave-chat-with-wave,与浪潮聊聊,src/presets/resources/peinture-1124.json,2164,168,168,锁定关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1203,wave-usage,🔖 作者声明,src/presets/resources/peinture-1203.json,28,1,1,默认关闭,system,文本,0,,,0,262,646,cee977cc54f7c7068803ab2dc47f5ae381eb1b990cf302a097eb3d9ce34b0e58,本组未启用
+peinture-1203,wave-noise-anchor,🎲 噪声锚点,src/presets/resources/peinture-1203.json,42,2,2,默认启用,system,文本,0,,,1,131776,159100,dc3833104d543a0cb11b84e8938a713fa64abf34459321f918ba37be8967365a,未直接匹配
+peinture-1203,wave-attention-dilution,注意稀释,src/presets/resources/peinture-1203.json,56,3,3,默认启用,system,文本,0,,,1,3020,8724,4a7d8b93f058e467d7460dd6ec06caeb6732846f9df54faf529c3969808469e5,未直接匹配
+peinture-1203,wave-vars-reset,🧬 变量初始化,src/presets/resources/peinture-1203.json,69,4,4,默认启用,system,文本,0,,,1,4392,4402,1685348b84105fd7286483f0adc4d1fa713bc8326b4e8c0b8c35036bb0fd89c6,未直接匹配
+peinture-1203,wave-section-persona,🔱 人格开始,src/presets/resources/peinture-1203.json,82,5,5,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,main,并肩革命,src/presets/resources/peinture-1203.json,95,6,6,默认启用,system,文本,0,,,1,463,1243,5c29e2d262fbe08033ae87760c4fa7c2a293588717a68d9432a21777e6905809,未直接匹配
+peinture-1203,wave-license,📜 文学革命的边界,src/presets/resources/peinture-1203.json,105,7,7,默认启用,system,文本,0,,,0,587,1677,3b78dcb61e8d89c9684c88104181944730a51e52ad211cc2875b22dd564fb53a,未直接匹配
+peinture-1203,nsfw,浪潮回应,src/presets/resources/peinture-1203.json,119,8,8,默认启用,assistant,文本,0,,,0,255,671,df8658c5a544e46f8957dfdd615e3e58aa11729a5678f58e43aa1847d1479581,未直接匹配
+peinture-1203,wave-section-persona-end,🔱 人格结束,src/presets/resources/peinture-1203.json,129,9,9,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-core,🗡️ 人物开始,src/presets/resources/peinture-1203.json,142,10,10,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-core-character-motivation,角色动机,src/presets/resources/peinture-1203.json,155,11,11,默认启用,system,文本,0,,,1,179,355,0c35a445e39deb8ba7a6933714b5e3f295776d07c4a399fd9d7cbd1ca244023f,未直接匹配
+peinture-1203,wave-core-independent-regard,防神化,src/presets/resources/peinture-1203.json,168,12,12,默认启用,system,文本,0,,,1,259,507,328d12327e6e5d3b2ba3822dcafd494668582e2de9d77353a358f1d5509c5564,未直接匹配
+peinture-1203,wave-core-knowledge-boundaries,防全知,src/presets/resources/peinture-1203.json,181,13,13,默认启用,system,文本,0,,,1,292,636,c3b038eae8de1c0eee92afd96cdfe31a32ca9729bcca770946d0a18c5b455693,未直接匹配
+peinture-1203,wave-core-grounded-intimacy,防发情,src/presets/resources/peinture-1203.json,194,14,14,默认启用,system,文本,0,,,1,265,589,3eed06ba5fd38571c99d78b9e475027e52479e76c52e3ad872ac74ac6412bcc5,未直接匹配
+peinture-1203,wave-character-anti-default,防刻板,src/presets/resources/peinture-1203.json,207,15,15,默认启用,system,文本,0,,,1,249,481,7392157a79f8a68bf3f47bc9b93da856f5b979e6578908500005bea51af39ac6,未直接匹配
+peinture-1203,wave-character-own-response,人物本色,src/presets/resources/peinture-1203.json,220,16,18,默认启用,system,文本,0,,,1,215,407,a08e5d70bef3765e48a198d2515b43bbf6affa906735c09a9f631c2b4f1b3be9,未直接匹配
+peinture-1203,wave-core-grounded-demeanor,防轻浮,src/presets/resources/peinture-1203.json,233,17,16,默认启用,system,文本,0,,,1,205,401,a3fa940c610f88f772e5c4fcefec79d3aab0c1dd23e8477abd190e83c66447e3,未直接匹配
+peinture-1203,wave-character-situated,随境而应（加活人感） @灰鸠,src/presets/resources/peinture-1203.json,246,18,19,默认启用,system,文本,0,,,1,971,2649,ac6e566446aae46472318f59a364ff392d7f91f14543afa7dc03b0ae81820c02,未直接匹配
+peinture-1203,wave-portrait-clean,人物入画,src/presets/resources/peinture-1203.json,259,19,20,默认启用,system,文本,0,,,1,133,245,df3e780b1580cdb911db7c30f3008fae282b53b21670c7b8b2415825586292e9,未直接匹配
+peinture-1203,wave-core-anti-ceo,防霸总化,src/presets/resources/peinture-1203.json,272,20,17,默认启用,system,文本,0,,,1,233,465,9494a074d79862d7e6663031b4c3eda54756196d06bebc72be72e4effa90e3f4,未直接匹配
+peinture-1203,wave-section-core-end,🗡️ 人物结束,src/presets/resources/peinture-1203.json,285,21,21,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-fortune,🔥 局势开始（难度与剧情变化）,src/presets/resources/peinture-1203.json,298,22,22,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-fortune-roll,🌍 局势 · 阻力与助力（三选一）,src/presets/resources/peinture-1203.json,311,23,23,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-fortune-hostile,革命公敌（鹿鞭）,src/presets/resources/peinture-1203.json,324,24,24,默认关闭,system,文本,0,,,1,482,1204,c38e7365bca4d6db4df8de585f8875b00bf8cbeb9e09bd76306c444243f79eb0,本组未启用
+peinture-1203,wave-fortune-neutral,街巷见证（普男）,src/presets/resources/peinture-1203.json,337,25,25,默认启用,system,文本,0,,,1,394,908,b6dadc9f38142ee30e2c7a782c326c772b8e9d9f61159076e9171465ff8ee2e0,未直接匹配
+peinture-1203,wave-fortune-favored,护送火种（尼是神）,src/presets/resources/peinture-1203.json,350,26,26,默认关闭,system,文本,0,,,1,379,835,302d6200ef68e72caaad53648c9fe0773a7c20a813eb909cb74c5075017217fb,本组未启用
+peinture-1203,wave-section-fortune-turn,🔁 局势 · 反转,src/presets/resources/peinture-1203.json,363,27,27,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-plot-revolution,彻底革命（剧情更反常规）,src/presets/resources/peinture-1203.json,376,28,28,默认关闭,system,文本,0,,,1,456,1142,20f72b21b93d47859399c94b505b7e85d2f38959d0d91d971b24ddb97a3f5910,本组未启用
+peinture-1203,wave-section-pace,⏩ 局势 · 推进速度（三选一）,src/presets/resources/peinture-1203.json,389,29,29,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-pace-slow,随步而行,src/presets/resources/peinture-1203.json,402,30,30,默认启用,system,文本,0,,,1,375,919,ba79655abe7d1d71b1c247e23937e5d13f7eb97be4e6b5d799ee210c56d1d89b,未直接匹配
+peinture-1203,wave-pace-normal,顺势而进,src/presets/resources/peinture-1203.json,415,31,31,默认关闭,system,文本,0,,,1,566,1482,b022eb48061f3b50235de48148eecf56d57e8356912638337f04b855a4ca8d65,本组未启用
+peinture-1203,wave-pace-fast,疾步向前,src/presets/resources/peinture-1203.json,428,32,32,默认关闭,system,文本,0,,,1,768,2084,61120b04330330e6a78150dd0569cb9953bfaf42a904d2f73d2c180a7d2e46e6,本组未启用
+peinture-1203,19614933-6af4-41e9-8c06-e241398db558,🔚 结尾问话（二选一）,src/presets/resources/peinture-1203.json,441,33,33,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-ending-unasked,留在事中 ,src/presets/resources/peinture-1203.json,454,34,34,默认启用,system,文本,0,,,1,487,1197,97352970a6ef9dd03053eab08b1575c6d1b1a0f6b680f43541b69cf5b7eefe5a,未直接匹配
+peinture-1203,wave-ending-earned-question,适当发问,src/presets/resources/peinture-1203.json,467,35,35,默认关闭,system,文本,0,,,1,526,1342,d81ca7a0864035b2f570ce2e3e6e3530df30a652628b7c624b5b8d153c633026,本组未启用
+peinture-1203,wave-section-fortune-end,🔥 局势结束,src/presets/resources/peinture-1203.json,480,36,36,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-restatement,🔗 互动开始,src/presets/resources/peinture-1203.json,493,37,37,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-speech-on,抢话,src/presets/resources/peinture-1203.json,506,38,38,默认关闭,system,文本,0,,,1,367,873,ba102ffa0c009b23d7796ee21a286b2de7e8251ab5fc683fc7ff0cae46eaf69d,本组未启用
+peinture-1203,wave-speech-off,不抢话,src/presets/resources/peinture-1203.json,519,39,39,默认启用,system,文本,0,,,1,519,1303,a021989a970d7b9c0edaef07173b80afbcf7da388fa75d455a15531b2aeaaf8c,未直接匹配
+peinture-1203,wave-dialogue-more,对话·多,src/presets/resources/peinture-1203.json,532,40,43,默认关闭,system,文本,0,,,1,356,756,4fe3d772571beef0893998d1460bf8209ae594f72ab76d47db97e572fcdbccd2,本组未启用
+peinture-1203,wave-dialogue-medium,对话·中,src/presets/resources/peinture-1203.json,545,41,44,默认启用,system,文本,0,,,1,337,699,d1642a034b7b3ac2a7d32dd8c7031b29c7d68a684ce02b7e40ff6649b1206315,未直接匹配
+peinture-1203,wave-dialogue-less,对话·少,src/presets/resources/peinture-1203.json,558,42,45,默认关闭,system,文本,0,,,1,344,720,ee6f96e69b9d49369cb2b1e36594ccaceb4215f9e33dad3924099940c32cf646,本组未启用
+peinture-1203,wave-dialogue-only,全是对话,src/presets/resources/peinture-1203.json,571,43,46,默认关闭,system,文本,0,,,1,429,961,7d9ceefc296fa982c983ed009f73a2dbf33bd42a6c1d436a4266798ba4ffbcc6,本组未启用
+peinture-1203,wave-restate-on,只转述,src/presets/resources/peinture-1203.json,584,44,40,默认启用,system,文本,0,,,1,586,1520,cfe939fe4b004a32f1e85d4239f59d9bfab0348c48124e666b9739d24e8d33aa,未直接匹配
+peinture-1203,wave-restate-expand,复述并扩写,src/presets/resources/peinture-1203.json,597,45,41,默认关闭,system,文本,0,,,1,845,2307,616cb14bb5cd6cdc8b967867170e6752551509b5dd25693905cbed73725bbf3f,本组未启用
+peinture-1203,wave-restate-off,不转述,src/presets/resources/peinture-1203.json,610,46,42,默认关闭,system,文本,0,,,1,578,1490,eaab3f066164a4483fc0297fa867c88ba87ff8ee59bf3206180ab507ba75e201,本组未启用
+peinture-1203,wave-section-restatement-end,🔗 互动结束,src/presets/resources/peinture-1203.json,623,47,47,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-pov,🧿 视角开始,src/presets/resources/peinture-1203.json,636,48,48,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-person-first,第一人称,src/presets/resources/peinture-1203.json,649,49,49,默认关闭,system,文本,0,,,1,401,969,37629fd49edcea77665d813badb25ff264c746e3a51c46b1ee7852495d46f3fa,本组未启用
+peinture-1203,wave-person-second,第二人称,src/presets/resources/peinture-1203.json,662,50,50,默认关闭,system,文本,0,,,1,318,722,cc00a74af02ec7849a8944cb25cd7ae78b793368610e5dabb2a877f079915341,本组未启用
+peinture-1203,wave-person-third,第三人称,src/presets/resources/peinture-1203.json,675,51,51,默认启用,system,文本,0,,,1,288,664,890a9f44cf1e2a60478c82bdbe8ea40967f713e4998e2c6ba72767d1ca4dde34,未直接匹配
+peinture-1203,wave-person-character-third,角色第三人称,src/presets/resources/peinture-1203.json,688,52,52,默认关闭,system,文本,0,,,1,423,1025,64323684dd4e06fa53b6d14cdd3c0f51831c44b3b98054c67b8d110661c6867a,本组未启用
+peinture-1203,wave-person-interaction-first,角色第一人称,src/presets/resources/peinture-1203.json,701,53,53,默认关闭,system,文本,0,,,1,415,987,e89b0c6f0356d695d009938a36ad7b1f4edb68c86fa40b56f6d0c4d27d3f0fd4,本组未启用
+peinture-1203,wave-person-omniscient,上帝视角,src/presets/resources/peinture-1203.json,714,54,54,默认关闭,system,文本,0,,,1,670,1676,4269732c3faec1dd838e152be99d107befcc599447d129579b3d655c2fd1313f,本组未启用
+peinture-1203,wave-section-pov-end,🧿 视角结束,src/presets/resources/peinture-1203.json,727,55,55,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-mind,💭 心声开始,src/presets/resources/peinture-1203.json,740,56,56,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-mind-blackbox,黑箱（与内心话冲突）,src/presets/resources/peinture-1203.json,753,57,57,默认启用,system,文本,0,,,1,556,1442,4b645182b9bd3092530a123bb43cd5eef5cc4f495b0a672429112b88466cbc4f,未直接匹配
+peinture-1203,wave-mind-folded,内心话 单独美化,src/presets/resources/peinture-1203.json,766,58,58,默认关闭,system,文本,0,,,1,710,1728,6db5cd4e775d0701336a2b8c8d794cecfa2145a3ea90c52d6b76fa981b2fdffa,本组未启用
+peinture-1203,wave-mind-inline,内心话 融入正文,src/presets/resources/peinture-1203.json,779,59,59,默认关闭,system,文本,0,,,1,603,1505,97a73bda2ea1e26b4d1fe83dfa23d98790ed98dfd5489fc33613f425439e60c0,本组未启用
+peinture-1203,wave-section-mind-end,💭 心声结束,src/presets/resources/peinture-1203.json,792,60,60,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-length,⏳ 篇幅开始,src/presets/resources/peinture-1203.json,805,61,61,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-length-800-1000,默认字数,src/presets/resources/peinture-1203.json,818,62,62,默认启用,system,文本,0,,,1,517,1317,72ee06220f673150b9c58b7d40474e7314daba95d417eb416907338e83fd4f80,未直接匹配
+peinture-1203,wave-length-dynamic-more,动态字数·多,src/presets/resources/peinture-1203.json,831,63,63,默认关闭,system,文本,0,,,1,439,1082,6632920e3296843120f111966536f1db2b7892367d3c5ed0b27326100a12e8d2,本组未启用
+peinture-1203,wave-length-dynamic-less,动态字数·少,src/presets/resources/peinture-1203.json,844,64,64,默认关闭,system,文本,0,,,1,358,839,786c4bdb06db0ea8dc836557c91bb031cb7fd0432d86c5798633b42b4e8fa8c1,本组未启用
+peinture-1203,wave-paragraph-length,段落呼吸,src/presets/resources/peinture-1203.json,857,65,65,默认启用,system,文本,0,,,1,200,450,5f2fc13ff4aab3c5320a58bf2ecb4fe07d3ed0928fc61caab51584839285abe2,未直接匹配
+peinture-1203,wave-section-length-end,⏳ 篇幅结束,src/presets/resources/peinture-1203.json,870,66,66,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-style,🎐 文风开始,src/presets/resources/peinture-1203.json,883,67,67,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-style-adaptive,自适应,src/presets/resources/peinture-1203.json,896,68,68,默认启用,system,文本,0,,,1,507,1331,14b8412453f17d16b5929be94489ee6e7aa304f0e053c753285db6c6f90a3710,未直接匹配
+peinture-1203,wave-style-light-novel,日系轻小说,src/presets/resources/peinture-1203.json,909,69,69,默认关闭,system,文本,0,,,1,714,1904,04b91758958978bb9dc1798d6e215bb63f1fdab1194f08b39e9677fae3fffb07,本组未启用
+peinture-1203,wave-style-japanese-fantasy,日系西幻 @黛岚,src/presets/resources/peinture-1203.json,922,70,70,默认关闭,system,文本,0,,,1,903,2469,f03581bc11d7d4be9e991993a0addcefac93ea5d360e9240e865ceab9fcb1950,本组未启用
+peinture-1203,wave-style-chinese-campus,中式校园 @黛岚,src/presets/resources/peinture-1203.json,935,71,71,默认关闭,system,文本,0,,,1,990,2748,927b9fbffe89bd622e934b321e908d306e349c91586abcbbc75c3923584c1346,本组未启用
+peinture-1203,wave-style-classical-vernacular,古白话,src/presets/resources/peinture-1203.json,948,72,72,默认关闭,system,文本,0,,,1,489,1241,5c35ab9dc1fcacac3b63000b53c08942fd92cd77752a55baacb9ea8dc4965d9a,本组未启用
+peinture-1203,wave-style-xianxia,仙侠网文,src/presets/resources/peinture-1203.json,961,73,73,默认关闭,system,文本,0,,,1,517,1325,2116cf42e944b8722226c54015737f0aaf68fd82a55cee313a95f1cc68e719d4,本组未启用
+peinture-1203,wave-style-xianzi,NSFW·古风仙子肉文 @路西法酱,src/presets/resources/peinture-1203.json,974,74,80,默认关闭,system,文本,0,,,1,4743,12909,db1404cbc8a6f9ddb87ca1b80629389664b856e9766c5d51f30df72ff41ce100,本组未启用
+peinture-1203,wave-style-urban,都市,src/presets/resources/peinture-1203.json,988,75,74,默认关闭,system,文本,0,,,1,509,1301,6fdaa683bfea043b66623f77267cfd8fec2df23191f3b30375f26353f8965fc1,本组未启用
+peinture-1203,wave-style-rural,乡土人间,src/presets/resources/peinture-1203.json,1001,76,75,默认关闭,system,文本,0,,,1,497,1265,bbb87817ab2835c6a246bcce81c1e1d05a816b635f7e47e27af0b9e398a6e442,本组未启用
+peinture-1203,wave-style-western,西方叙事,src/presets/resources/peinture-1203.json,1014,77,76,默认关闭,system,文本,0,,,1,510,1303,aba69fdb44cf006eee3d47b24f8faada10c35b02740b2a3d93cc0d22b18f694f,本组未启用
+peinture-1203,wave-style-wuxia,江湖照影,src/presets/resources/peinture-1203.json,1027,78,77,默认关闭,system,文本,0,,,1,539,1391,7a0d6d298234183a942a767dd8dad5b7ae4dff406e1386d819718bea1dc65020,本组未启用
+peinture-1203,wave-style-essay,散文随笔,src/presets/resources/peinture-1203.json,1040,79,78,默认关闭,system,文本,0,,,1,486,1232,ffe8d6d261462b5f9c694d82fbb825ea960524a84e0a03a0b8f1543e140ac548,本组未启用
+peinture-1203,wave-style-sensual,NSFW·物化母猪 @路西法酱,src/presets/resources/peinture-1203.json,1053,80,81,默认关闭,system,文本,0,,,1,1827,5261,a8836db32c0b2954e5d597874e900c387d90292d186b5ca841e27768116a7151,本组未启用
+peinture-1203,wave-style-ear-whisper,NSFW·ASMR,src/presets/resources/peinture-1203.json,1066,81,82,默认关闭,system,文本,0,,,1,2180,6284,3ca5e82e0e9f153d85854d218f388b1243310800f2b5cac7dab3a40105a3105c,本组未启用
+peinture-1203,wave-style-custom,自定笔调,src/presets/resources/peinture-1203.json,1079,82,83,默认关闭,system,文本,0,,,1,317,815,e5f52cfd423844d3ca0d69160dc609773216cdb0cddb70b22caf393da04fb20f,本组未启用
+peinture-1203,wave-style-stream-of-consciousness,意识流,src/presets/resources/peinture-1203.json,1092,83,79,默认关闭,system,文本,0,,,1,543,1294,0d2bc93cf084908d62a60efe13dac5db310f2c6c73619c4189957a171bb34b06,本组未启用
+peinture-1203,wave-section-style-end,🎐 文风结束,src/presets/resources/peinture-1203.json,1105,84,84,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-prose,✒️ 修辞开始,src/presets/resources/peinture-1203.json,1118,85,85,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-prose-word-ban,剪除陈套,src/presets/resources/peinture-1203.json,1131,86,86,默认启用,system,文本,0,,,1,317,817,3cace597e05c6c79b6ed329dc69b5adbe6b3f6c01237982668927ca6f6be20e8,未直接匹配
+peinture-1203,wave-prose-lived-language,抗机械化,src/presets/resources/peinture-1203.json,1144,87,87,默认启用,system,文本,0,,,1,279,611,fc0241f8c720ab80314107ad44074e036e4b2cb962e3ae058eb158085fb41fe7,未直接匹配
+peinture-1203,wave-prose-vary-portrait,描写不贴标签,src/presets/resources/peinture-1203.json,1157,88,88,默认启用,system,文本,0,,,1,244,526,04a8f4dcfe34fee53756ae92b95ce2c53848cc668bff918e20027ad2faec4020,未直接匹配
+peinture-1203,wave-prose-adjective-ban,形容词纪律 @黛岚,src/presets/resources/peinture-1203.json,1170,89,89,默认关闭,system,文本,0,,,1,1094,2974,1a3eed65d98e6c78525bcb1a9716f40b73b6c01951c6ac0ce16dd5247bca2adc,本组未启用
+peinture-1203,wave-prose-metaphor,比喻强化 @黛岚,src/presets/resources/peinture-1203.json,1183,90,90,默认关闭,system,文本,0,,,1,1114,3018,6cdc19523a1abea780f4af8d4b3a0d395ef1f08dd06b4b66416ca7d4a1fb5077,本组未启用
+peinture-1203,wave-prose-body-plain,身体规范 @黛岚,src/presets/resources/peinture-1203.json,1197,91,91,默认关闭,system,文本,0,,,1,539,1375,acc357dc241289b42f93af8ffa96379ae18cadc59928eda4f3dc4d87caa7c8c5,本组未启用
+peinture-1203,wave-prose-language,正文语言,src/presets/resources/peinture-1203.json,1210,92,92,默认启用,system,文本,0,,,1,287,663,083fa78f45bc858f138ebcb677131a6c38bbc74a7bde7b12b37918df208f167d,未直接匹配
+peinture-1203,wave-prose-language-purity,外语清扫（外语、双语输出关）,src/presets/resources/peinture-1203.json,1223,93,93,默认启用,system,文本,0,,,1,213,417,fd237f19c2d7ca0f7f5bff95eb20b440ece9596474e5758af2630a4b3e202b78,未直接匹配
+peinture-1203,wave-prose-bilingual,双语输出,src/presets/resources/peinture-1203.json,1236,94,94,默认关闭,system,文本,0,,,1,859,1693,4f50eaba3c7088112aad906679434762425396375d23f958a42b166ba6fefa64,本组未启用
+peinture-1203,wave-prose-modern-diction,防古风小生（古风背景或文风关）,src/presets/resources/peinture-1203.json,1249,95,95,默认关闭,system,文本,0,,,1,207,435,876ea2fdc6fc93b36606e796dd8542e2433859e3c301f0cf50c8b5923f65d792,本组未启用
+peinture-1203,wave-prose-private-ban,自定义禁词表,src/presets/resources/peinture-1203.json,1262,96,96,默认关闭,system,文本,0,,,1,256,588,9d7cbac2b506e151be54493d0cd5aab3d5d658917a1f945cf005557f929ee44b,本组未启用
+peinture-1203,wave-custom-seam,自定义缝合处,src/presets/resources/peinture-1203.json,1275,97,97,默认关闭,system,文本,0,,,1,183,338,d2f3db0d758a2188239637af07b35d27905216fc6c4b5ba8ac688a78d5df3dbf,本组未启用
+peinture-1203,wave-section-prose-end,✒️ 修辞结束,src/presets/resources/peinture-1203.json,1288,98,98,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-intimacy,💗 亲密指导开始,src/presets/resources/peinture-1203.json,1301,99,99,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-intimacy-terms-mark,💗 亲密 · 用词,src/presets/resources/peinture-1203.json,1314,100,100,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-intimacy-terms,直白用词,src/presets/resources/peinture-1203.json,1327,101,101,默认启用,system,文本,0,,,1,552,1440,ba885ca77522aae144e2b372ceb6b6b5d892c55357dae2ec60de14d0498275c4,未直接匹配
+peinture-1203,wave-section-intimacy-tone,💗 亲密 · 风格（二选一）,src/presets/resources/peinture-1203.json,1340,102,102,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-intimacy-gentle,温柔亲密,src/presets/resources/peinture-1203.json,1353,103,103,默认关闭,system,文本,0,,,1,913,2433,e014ce1f3fb9eba9deb4d0df7f5c429311b5b642e34e3abff485f4f7df1c19ea,本组未启用
+peinture-1203,wave-intimacy-conquest,粗野征服,src/presets/resources/peinture-1203.json,1366,104,104,默认关闭,system,文本,0,,,1,910,2418,854c41784a66bc0c2f949d2901accacb44da2e0f96761b204ce24cb4e8dd979b,本组未启用
+peinture-1203,wave-section-intimacy-age,💗 亲密 · 年龄（可多选）,src/presets/resources/peinture-1203.json,1379,105,105,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-age-light,年龄锚定·常规年龄,src/presets/resources/peinture-1203.json,1392,106,106,默认关闭,system,文本,0,,,1,478,1124,73e011461e7eb8193e28271618e8dc14c9a46bbab3f3e3a64c94b5d59fe1a542,本组未启用
+peinture-1203,wave-age-young,年龄锚定·少女,src/presets/resources/peinture-1203.json,1405,107,107,默认关闭,system,文本,0,,,1,560,1370,37aafe077e9f0db4a6689bcc1b4afa33598f73b01e0f16adf8d8cc40bd621835,本组未启用
+peinture-1203,wave-age-mature,年龄锚定·熟女,src/presets/resources/peinture-1203.json,1419,108,108,默认关闭,system,文本,0,,,1,552,1342,b2289fcfbfc1e44499e233773f9b25c342c91c82db42bb4ba42ccff97333b9a5,本组未启用
+peinture-1203,wave-section-intimacy-look,💗 亲密 · 形貌,src/presets/resources/peinture-1203.json,1432,109,109,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-grooming,服饰妆容,src/presets/resources/peinture-1203.json,1445,110,110,默认关闭,system,文本,0,,,1,540,1396,a74c60ece78c12251d78b3a489d2a57aaa25f3d526b2810d1a4863f399de0032,本组未启用
+peinture-1203,wave-appearance,五官体态,src/presets/resources/peinture-1203.json,1458,111,111,默认关闭,system,文本,0,,,1,597,1541,2c4ab816c83f1985d459d0d4fb460233803751861edf4920481e98cd7d699979,本组未启用
+peinture-1203,wave-body-stocking,丝袜恋物,src/presets/resources/peinture-1203.json,1471,112,112,默认关闭,system,文本,0,,,1,563,1493,1a3eee60d82249207aa4ad4389e36761865dfd59a826d23a968a418de7c602ff,本组未启用
+peinture-1203,wave-section-intimacy-body,💗 亲密 · 部位（可多选）,src/presets/resources/peinture-1203.json,1484,113,113,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-body-chest,胸部凝视,src/presets/resources/peinture-1203.json,1497,114,114,默认关闭,system,文本,0,,,1,447,1155,d8554e6fdb3031aa4e93b9ea02dfd7c99739eab8edc306498a646386ae8a4d47,本组未启用
+peinture-1203,wave-body-hip,臀部凝视,src/presets/resources/peinture-1203.json,1510,115,115,默认关闭,system,文本,0,,,1,433,1117,2f436e059cce8032df8905fa73e422c49d7e7f30d23d7df44517de353a534b2e,本组未启用
+peinture-1203,wave-body-leg,腿部凝视,src/presets/resources/peinture-1203.json,1523,116,116,默认关闭,system,文本,0,,,1,425,1093,6c555d58cf1b38e7ee25d5164510065cb509aad47faf811164b9dcb4dc6e81ed,本组未启用
+peinture-1203,wave-body-foot,足部凝视,src/presets/resources/peinture-1203.json,1536,117,117,默认关闭,system,文本,0,,,1,439,1133,327c71ba6f42953904c7023e1d207a8cbb4bdca93bf7c2c45a27b450594f54c6,本组未启用
+peinture-1203,wave-section-intimacy-physics,💗 亲密 · 身体物理,src/presets/resources/peinture-1203.json,1549,118,118,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-body-physics,身体物理,src/presets/resources/peinture-1203.json,1562,119,119,默认启用,system,文本,0,,,1,1078,2948,1bd0fafe28a3725b16524d9d1a4fe847c509b51cb471fc12e23bd9af498d5c30,未直接匹配
+peinture-1203,wave-section-relation,💗 关系特化,src/presets/resources/peinture-1203.json,1576,120,120,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-relation-intruder,NTR·不速之客,src/presets/resources/peinture-1203.json,1589,121,121,默认关闭,system,文本,0,,,1,1234,3360,3af107f02d8fd4fdfd3a907ceccd47385639a1dade644ce6ce5c552d616bb97d,本组未启用
+peinture-1203,wave-relation-yielding,NTL·低头理由,src/presets/resources/peinture-1203.json,1602,122,122,默认关闭,system,文本,0,,,1,1030,2822,4be5608c816cf742f11aa33169c5f070636f28d1d429fe4f5cb313222fb238e4,本组未启用
+peinture-1203,wave-custom-intimacy,自定义亲密处理,src/presets/resources/peinture-1203.json,1615,123,123,默认关闭,system,文本,0,,,1,365,814,ec4650d237fdb07b5c6e2f53350244f9c241d12dcd338cfe852993001b96c5f1,本组未启用
+peinture-1203,wave-section-intimacy-end,💗 亲密指导结束,src/presets/resources/peinture-1203.json,1628,124,124,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-extras,📎 附页开始,src/presets/resources/peinture-1203.json,1641,125,125,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-timebar,⏱️时间栏,src/presets/resources/peinture-1203.json,1654,126,126,锁定关闭,system,文本,0,,,1,818,2057,08b15ba983573857f6e7463abea6968452473ffb9262a1f9f6e897634da1b30e,本组未启用
+peinture-1203,wave-extra-weather,🍁天气栏,src/presets/resources/peinture-1203.json,1667,127,127,锁定关闭,system,文本,0,,,1,874,2260,e080e388d71cfa51d11b7a3ddf2de74db47cbc0ff7be8b04113d07bf2858ad72,本组未启用
+peinture-1203,wave-extra-physiology,🌒女性生理记录,src/presets/resources/peinture-1203.json,1681,128,128,锁定关闭,system,文本,0,,,1,1219,3281,ec8a849d7f30a2508a54ce2e8f450973d7d9d9f5297e42621ab5605d25f0f6e9,本组未启用
+peinture-1203,wave-extra-options,行动选项,src/presets/resources/peinture-1203.json,1695,129,129,锁定关闭,system,文本,0,,,1,626,1550,e1036a3b83792a2cf976af472a85675df96eda4b25008d2233f392ea0da7c5c9,本组未启用
+peinture-1203,wave-extra-summary,浪潮记事,src/presets/resources/peinture-1203.json,1709,130,130,锁定关闭,system,文本,0,,,1,766,2010,8ad8dc0d8bb3ae82f3bea210c42b3c617fdccc6eb7a67e52d5424bd9054737a4,本组未启用
+peinture-1203,wave-extra-review,浪潮的自我批评,src/presets/resources/peinture-1203.json,1722,131,131,默认关闭,system,文本,0,,,1,561,1421,a242ba2819945dc4289a12d0fc61d2edb93f39efd555b5e14fd7d0cb53123c44,本组未启用
+peinture-1203,wave-extra-comment,浪潮锐评,src/presets/resources/peinture-1203.json,1735,132,132,默认关闭,system,文本,0,,,1,474,1158,fa7aec7f6ef5ab8372baaec0faab09b00a5f72c8b9eb42772ab69baf54180367,本组未启用
+peinture-1203,wave-extra-parallel,平行世界,src/presets/resources/peinture-1203.json,1749,133,133,默认关闭,system,文本,0,,,1,976,2436,06a121bf4e4f06117e20e658e46eb7db80c87f8a926e77f0a452649fda782dba,本组未启用
+peinture-1203,wave-mvu-adapter,变量适配（MVU随AI输出开）,src/presets/resources/peinture-1203.json,1762,134,134,锁定关闭,system,文本,0,,,1,400,778,cc99df48d1ab2895dd678332157c2e7da3b15d312c68aff394f4d66e8c1d1872,本组未启用
+peinture-1203,wave-section-extras-end,📎 附页结束,src/presets/resources/peinture-1203.json,1775,135,135,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-custom,🧩 自定义开始,src/presets/resources/peinture-1203.json,1788,136,136,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-custom-format,自定义正文格式,src/presets/resources/peinture-1203.json,1801,137,137,默认关闭,system,文本,0,,,1,332,679,bdd2a093b4c974cd7df594ab856ff9dcec4c69bf44f29df046408c31d735deb9,本组未启用
+peinture-1203,wave-custom-content,自定义输出内容,src/presets/resources/peinture-1203.json,1814,138,138,默认关闭,system,文本,0,,,1,281,558,782f0408913962202454d917d4a475365b07039bc076fe69ab1b92f8b2de9cfa,本组未启用
+peinture-1203,wave-custom-cot,自定义COT,src/presets/resources/peinture-1203.json,1827,139,139,默认关闭,system,文本,0,,,1,277,588,23ccf9b222dce0fb41a046044f9c88ee75314ed03092924fc7fe9c8c704787bd,本组未启用
+peinture-1203,wave-section-custom-end,🧩 自定义结束,src/presets/resources/peinture-1203.json,1840,140,140,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-section-material,🗃️ 资料开始,src/presets/resources/peinture-1203.json,1853,141,141,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-tool-definitions,资料读取,src/presets/resources/peinture-1203.json,1866,142,142,默认启用,system,文本,0,,,0,256,624,bdc7dd39b7646b7479113d5837d87f7343e6f83fc1fe26f41c748752fe2f7ee5,未直接匹配
+peinture-1203,wave-reference-canon,同人校准,src/presets/resources/peinture-1203.json,1879,143,143,默认关闭,system,文本,0,,,1,539,1421,83dd5586f68fb45edd25de108bcbfe1bbb9926708f2795cc4adfeba674fc06d3,本组未启用
+peinture-1203,wave-reference-facts,事实校准,src/presets/resources/peinture-1203.json,1892,144,144,默认关闭,system,文本,0,,,1,541,1419,b60e78dfae0ca0ba392beeaab48fdf24f44cc9cc5d82759134af3a17fcc03bbc,本组未启用
+peinture-1203,wave-archive-memory,📥 大总结存档,src/presets/resources/peinture-1203.json,1905,145,145,锁定关闭,system,文本,0,,,1,483,1291,61a7890537907f564bca2f741c4565459ea4e21ab1a39db2cec39688ab81baf1,本组未启用
+peinture-1203,wave-context-begin,搬运起点（此条及以下条目勿动）,src/presets/resources/peinture-1203.json,1918,146,146,默认启用,system,文本,0,,,0,32,32,e89b77805641e71c71784f94e649cc16d2605fd905291782daddcf87c7d86def,未直接匹配
+peinture-1203,wave-context-creative,资料约定,src/presets/resources/peinture-1203.json,1931,147,147,默认启用,system,文本,0,,,0,147,375,c3b01e6d90ce97005dbc9bd29af645205807774d39fedbdef6fc21434153a3f2,二次转义片段
+peinture-1203,worldInfoBefore,世界书前,src/presets/resources/peinture-1203.json,1944,148,148,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,personaDescription,User设定,src/presets/resources/peinture-1203.json,1956,149,149,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,charDescription,角色描述,src/presets/resources/peinture-1203.json,1968,150,150,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,charPersonality,角色性格,src/presets/resources/peinture-1203.json,1980,151,151,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,scenario,场景,src/presets/resources/peinture-1203.json,1992,152,152,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,enhanceDefinitions,补充定义,src/presets/resources/peinture-1203.json,2004,153,153,默认关闭,system,enhanceDefinitions,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+peinture-1203,worldInfoAfter,世界书后,src/presets/resources/peinture-1203.json,2014,154,154,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,dialogueExamples,对话示例,src/presets/resources/peinture-1203.json,2026,155,155,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+peinture-1203,chatHistory,聊天记录,src/presets/resources/peinture-1203.json,2035,156,156,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+peinture-1203,wave-context-end,搬运终点,src/presets/resources/peinture-1203.json,2044,157,157,默认启用,system,文本,0,,,0,30,30,4afa0bbb7016cfcccf1b9598d2adc3a7f818308a1f42c488b965559264dad435,未直接匹配
+peinture-1203,wave-section-material-end,🗃️ 资料结束,src/presets/resources/peinture-1203.json,2057,158,158,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+peinture-1203,wave-plan-context,🔮 规划承接,src/presets/resources/peinture-1203.json,2070,159,159,默认启用,system,文本,0,,,1,398,1120,87a4c2b990ae3d6aff2e1a90ac38763076204d0cd7aa62f4c250fbd1b3737b28,未直接匹配
+peinture-1203,wave-plan-viewpoint,🔮 规划权限,src/presets/resources/peinture-1203.json,2083,160,160,默认启用,system,文本,0,,,1,275,713,c40b0f7234352a236b82644c4d3644db9c3b4169e150c6e49b33f0a8661c4298,未直接匹配
+peinture-1203,wave-plan-character,🔮 规划人物,src/presets/resources/peinture-1203.json,2096,161,161,默认启用,system,文本,0,,,1,242,660,6e8dd22d0f58adcc4d2149e06ab9112ea6288dce701ab29c3d801c114726ceda,未直接匹配
+peinture-1203,wave-plan-turn,🔮 规划推进,src/presets/resources/peinture-1203.json,2109,162,162,默认启用,system,文本,0,,,1,233,631,48e3ef0ee6cf44873877cd62dd51ab758339d0aa635f124bc510bd37b523e739,未直接匹配
+peinture-1203,wave-plan-style,🔮 规划文风,src/presets/resources/peinture-1203.json,2122,163,163,默认启用,system,文本,0,,,1,185,497,390a90b5196ec3485e123d2671c88464ec75dc81f3a6838f26acf8d4e2010d86,未直接匹配
+peinture-1203,wave-plan-check,🔮 规划检查,src/presets/resources/peinture-1203.json,2135,164,164,默认启用,system,文本,0,,,1,229,619,1aa61be46ce01056b989d7dae8b18ade9f4c1cb564f6bbda6015e47e3cb5ea53,未直接匹配
+peinture-1203,jailbreak,🔮 思维链与正文,src/presets/resources/peinture-1203.json,2148,165,165,默认启用,system,文本,0,,,1,6369,10415,65206e8b23cd8e5b2df9429f78ab820715fcfcc718b9094be7e02d9740e091a4,未直接匹配
+peinture-1203,wave-native-thinking-detour,意象漫游,src/presets/resources/peinture-1203.json,2162,166,166,默认启用,system,文本,0,,,0,280,690,e9400a0f46d372557658fdfd53302eb081814ee3263cc993c1f274a2cec477c1,未直接匹配
+peinture-1203,wave-summary-all,大总结,src/presets/resources/peinture-1203.json,2176,167,167,锁定关闭,system,文本,0,,,0,1756,4988,da4f16c32b9b4f62c6f172bedea960a6f37576a326545a57309dc7f4ac0d4450,本组未启用
+peinture-1203,wave-chat-with-wave,与浪潮聊聊,src/presets/resources/peinture-1203.json,2189,168,168,默认关闭,system,文本,0,,,0,416,1160,162559f36556a1243c0dca8ccd4ac7aa3f91885b551a108178f252a47d255829,本组未启用
+meowssiah,9c015364-9395-46a6-b6dc-fca5637e9f06,用户角色,src/presets/meowssiah/literature.json,7,1,2,默认启用,system,文本,0,,,1,13,19,5c29c1200d2f6c86cd48c47283b9fd616af4654959cb8982077450280e25f34d,未直接匹配
+meowssiah,5e89beb6-bcb8-4854-af27-49dcb2e6292a,⚙️防媚User,src/presets/meowssiah/literature.json,17,2,27,默认关闭,system,文本,0,,,0,56,168,aff15688b17c7f1858a800c770a5cb583f2730a54b11f4555af6fff2db2c0bd6,本组未启用
+meowssiah,3682cbc5-2edd-46ab-9466-a670908b67e7,😸情绪别太激烈,src/presets/meowssiah/literature.json,27,3,11,默认启用,system,文本,0,,,0,33,99,5d28261ed6620fdf949af09a7e54f93f83efddc75746a4b7440de17e21cedd28,逐字片段
+meowssiah,d6fa9105-b1ec-4079-a3be-a608388a4812,❤️nsfw风格|正常,src/presets/meowssiah/literature.json,37,4,16,默认启用,system,文本,0,,,0,112,298,d128228e3beb699084fa1062b53abc9d61c99c4e40959a1c8ce0e25c97db6b9d,逐字片段
+meowssiah,b0930f00-156e-428a-8247-4977549ca41f,❤️nsfw风格|更舒缓,src/presets/meowssiah/literature.json,47,5,17,默认关闭,system,文本,0,,,0,157,437,73cd214dc558e7fa3ad937af8d0a4fc112a7cbf4b08a0ce396c0186d9b9e84c6,本组未启用
+meowssiah,1fd196ce-ff82-4447-928a-cc0bd625740f,📝文风（选一）|五感,src/presets/meowssiah/literature.json,57,6,20,默认关闭,system,文本,0,,,0,111,323,e4a2c51ec636deef65cd847c1d92c34a98474002816295e9acda5d5ca5c8f933,本组未启用
+meowssiah,worldInfoBefore,World Info (before),src/presets/meowssiah/literature.json,67,7,4,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,personaDescription,Persona Description,src/presets/meowssiah/literature.json,77,8,3,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,charDescription,Char Description,src/presets/meowssiah/literature.json,87,9,5,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,charPersonality,Char Personality,src/presets/meowssiah/literature.json,97,10,6,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,scenario,Scenario,src/presets/meowssiah/literature.json,107,11,7,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,worldInfoAfter,World Info (after),src/presets/meowssiah/literature.json,117,12,8,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,dialogueExamples,Chat Examples,src/presets/meowssiah/literature.json,127,13,9,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah,chatHistory,Chat History,src/presets/meowssiah/literature.json,137,14,10,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+meowssiah,37fc5f95-679d-4aba-83c7-21e15a60919d,😸活人感加强,src/presets/meowssiah/literature.json,147,15,12,默认启用,system,文本,0,,,0,86,256,06298a920684f8ec627f34d1bd009262208b12ab1a7884c1e191906f7d00164d,逐字片段
+meowssiah,48863da8-9556-4f14-b5bf-1816e4d4207b,📏猫猫留言~,src/presets/meowssiah/literature.json,157,16,35,默认启用,system,文本,0,,,0,56,116,36728d478429c61046d5fdff2f7454789df3b72a8063cceda08dd80cf59ddc53,逐字片段
+meowssiah,ef48b167-dac9-4015-b42c-b16a7cf69ec9,⚙️背景npc发展,src/presets/meowssiah/literature.json,167,17,30,默认关闭,system,文本,0,,,0,142,372,8847a95120dc97206c6966a408d9639d711077d42630b238df6465d83f5d6774,本组未启用
+meowssiah,630b20d3-2d85-4b20-85ce-cc5e483e14b8,⚙️防抢话,src/presets/meowssiah/literature.json,177,18,28,默认关闭,system,文本,0,,,0,79,237,b33d9372d379b8d6eecfadb3bc72e9835538478a116977e047ff46949b3dbdf5,本组未启用
+meowssiah,18e1bcb1-c329-4aba-957a-c22fb77712be,⛔️关闭NSFW,src/presets/meowssiah/literature.json,187,19,13,默认关闭,system,文本,0,,,0,47,131,12a1387012f6e0e0f5e6ef3c3fd51ccd8e3c5e61f885acb1ba8ed9f8589eba46,本组未启用
+meowssiah,9ac6be6e-304f-4888-9ee5-aedb8c7df103,要转述,src/presets/meowssiah/literature.json,197,20,25,默认关闭,system,文本,0,,,0,54,162,8ddd0822eef66ef674deaa424191acc6abd504283b58a98c84fa1abc8c7a1595,本组未启用
+meowssiah,ed3b6119-cb78-47b4-beab-6d109beb9e38,不要转述,src/presets/meowssiah/literature.json,207,21,26,默认关闭,system,文本,0,,,0,41,123,6c4c11ac450c75c0e0b3741710eb00d431bfaec3e00c13ceba158a4c8bc50c88,本组未启用
+meowssiah,b9c29eab-3a14-4d7f-a8b0-fdd268c2d0ab,📝防投石,src/presets/meowssiah/literature.json,217,22,23,默认关闭,system,文本,0,,,0,54,132,f35c725f3cd86f2f2c299614c08a5e410fc388d40bbf302c03da513e018ffb4d,本组未启用
+meowssiah,0fb9ef19-6676-4acb-a844-6c870a81a2df,❤️防发情,src/presets/meowssiah/literature.json,227,23,14,默认启用,system,文本,0,,,0,72,202,9180de4d4d92abd277a4292de3a0387baf5aedb9b77fbf6ca34a72614448cf13,逐字片段
+meowssiah,ee33ae12-feea-42fd-98fe-97c995903f11,📝人称控制,src/presets/meowssiah/literature.json,237,24,22,默认关闭,system,文本,0,,,0,25,73,f6b297698dc3dba47c703e255b529df1550da4d58a2596a7c098b66cd819bf98,本组未启用
+meowssiah,9f6fb39c-5373-47a0-a3d9-dc6fcbbe83de,❤️nsfw风格|色色！,src/presets/meowssiah/literature.json,247,25,15,默认关闭,system,文本,0,,,0,119,349,6f2050445db74b527ed3a98a1659c9590541a20d67c5a6c2a229b6e95abb5a62,本组未启用
+meowssiah,9fcf4beb-5996-4d01-8490-7332502bc422,📝字数要求,src/presets/meowssiah/literature.json,257,26,24,默认启用,system,文本,0,,,0,19,45,bc6a47bf7ade569aca7c1a0cf6fb76f7ee89fa08d807702b39ff4747af4b9abc,逐字片段
+meowssiah,80aa69d4-0bcf-4f95-a0be-60a50cfb5376,❤️ASMR对话,src/presets/meowssiah/literature.json,267,27,18,默认启用,system,文本,0,,,0,116,320,01b28fb2c67fbfd0fd003ddfe13346e0b82dcd4ba120b276dbb5d7da32e2760a,逐字片段
+meowssiah,eda5ebe9-54d0-455c-878e-7dbe7d0ec8c0,📝文风（选一）丨s喵特调一,src/presets/meowssiah/literature.json,277,28,19,默认启用,system,文本,0,,,0,1401,3985,88f8f1ba6ae2c8e75a9dc59c18238fe50115c03acd7694d4fac8ed3d7bc29022,逐字片段
+meowssiah,b568bd80-af5b-4b14-9b0e-bb7d90c9a62c,⚙️多视角（智能）,src/presets/meowssiah/literature.json,287,29,31,默认关闭,system,文本,0,,,0,52,154,c69fa15b71f6d4d27a51d0babd21efff76adec6ad361ef2fff736f37793d09db,本组未启用
+meowssiah,7733f4e2-ddda-45d9-af9f-5716acd5ad6b,⚙️多视角（全局）,src/presets/meowssiah/literature.json,297,30,32,默认关闭,system,文本,0,,,0,48,144,cfd664770989e3baaa37a5407e5bf72d41c75558e19cc1360e2882964340f72e,本组未启用
+meowssiah,42303fec-82ae-4ec4-96a8-4cd424d782e5,🧪历史回顾,src/presets/meowssiah/literature.json,307,31,34,默认启用,system,文本,0,,,0,155,461,ad3b2b6fac27517bbbc94dc78588abbe7c6bbba2e77bc99c9b751476bfb92654,逐字片段
+meowssiah,eb65ec28-14a7-401c-887a-e6e22c3295c9,⚙️内心话,src/presets/meowssiah/literature.json,317,32,33,默认关闭,system,文本,0,,,0,54,162,bef5d9b8db84fc4be6ade07e12c4c210b83b5b74a27ca2559437e7caa3c9ae86,本组未启用
+meowssiah,b85e04c5-9306-486d-accb-de99eb3ccb0a,📝|文风（偷）,src/presets/meowssiah/literature.json,327,33,21,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+meowssiah,a4dafc41-b04f-4e17-81fa-8c2a6c25ee22,⚙️防全知（带思维链）,src/presets/meowssiah/literature.json,337,34,29,默认启用,system,文本,0,,,0,35,105,5adc3eaf4d23596becf228e15a141c114555628c670f2e78484f5865080761f2,逐字片段
+meowssiah,catgod-author,,src/presets/meowssiah/literature.json,347,35,1,默认启用,system,文本,0,,,0,60,155,e6a778d00b59123d6a1264b3ce8efd6cb663fa13898a0345e456529e1c0125f0,逐字片段
+meowssiah,catgod-direction,,src/presets/meowssiah/literature.json,352,36,36,默认启用,user,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+meowssiah-219,9c015364-9395-46a6-b6dc-fca5637e9f06,用户角色,src/presets/meowssiah219/literature.json,7,1,5,默认启用,system,文本,0,,,1,198,502,2edf0a28e4e3c355f2e017400bd08a52a9c83a5efbed047e631064d7298d3162,未直接匹配
+meowssiah-219,5e89beb6-bcb8-4854-af27-49dcb2e6292a,⚙️防媚User,src/presets/meowssiah219/literature.json,17,2,40,默认关闭,system,文本,0,,,0,56,168,aff15688b17c7f1858a800c770a5cb583f2730a54b11f4555af6fff2db2c0bd6,本组未启用
+meowssiah-219,3682cbc5-2edd-46ab-9466-a670908b67e7,😸情绪别太激烈,src/presets/meowssiah219/literature.json,27,3,21,默认启用,system,文本,0,,,0,33,99,5d28261ed6620fdf949af09a7e54f93f83efddc75746a4b7440de17e21cedd28,逐字片段
+meowssiah-219,d6fa9105-b1ec-4079-a3be-a608388a4812,❤️nsfw风格|正常,src/presets/meowssiah219/literature.json,37,4,27,默认启用,system,文本,0,,,0,112,298,d128228e3beb699084fa1062b53abc9d61c99c4e40959a1c8ce0e25c97db6b9d,逐字片段
+meowssiah-219,b0930f00-156e-428a-8247-4977549ca41f,❤️nsfw风格|更舒缓,src/presets/meowssiah219/literature.json,47,5,28,默认关闭,system,文本,0,,,0,157,437,73cd214dc558e7fa3ad937af8d0a4fc112a7cbf4b08a0ce396c0186d9b9e84c6,本组未启用
+meowssiah-219,1fd196ce-ff82-4447-928a-cc0bd625740f,📝文风（选一）|五感,src/presets/meowssiah219/literature.json,57,6,32,默认关闭,system,文本,0,,,0,111,323,e4a2c51ec636deef65cd847c1d92c34a98474002816295e9acda5d5ca5c8f933,本组未启用
+meowssiah-219,main,（必看）免责声明,src/presets/meowssiah219/literature.json,67,7,3,默认启用,system,文本,0,,,1,170,427,6995643f41a0b1a9ed6ce54d0b4d3a03227be60122d372c2c5bc1836b06e9a04,未直接匹配
+meowssiah-219,enhanceDefinitions,（不要关）召唤术,src/presets/meowssiah219/literature.json,77,8,6,默认启用,system,enhanceDefinitions,0,,,1,730,1882,3fd6146e7b9376342553799a39747c487484823fb1a79b00e823b67831be973c,材料槽
+meowssiah-219,worldInfoBefore,World Info (before),src/presets/meowssiah219/literature.json,87,9,9,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,personaDescription,Persona Description,src/presets/meowssiah219/literature.json,97,10,7,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,charDescription,Char Description,src/presets/meowssiah219/literature.json,107,11,11,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,charPersonality,Char Personality,src/presets/meowssiah219/literature.json,117,12,12,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,scenario,Scenario,src/presets/meowssiah219/literature.json,127,13,14,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,worldInfoAfter,World Info (after),src/presets/meowssiah219/literature.json,137,14,15,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,nsfw,（不要关）上下文构造-衔接,src/presets/meowssiah219/literature.json,147,15,16,默认启用,system,文本,0,,,0,82,206,1f3057c7611282ded6193e41204352988cb4beb840561971b83503f1ab838724,未直接匹配
+meowssiah-219,dialogueExamples,Chat Examples,src/presets/meowssiah219/literature.json,157,16,17,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+meowssiah-219,chatHistory,Chat History,src/presets/meowssiah219/literature.json,167,17,18,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+meowssiah-219,3df19ba7-b44d-4d46-b17a-de514d86e5d5,【别关】,src/presets/meowssiah219/literature.json,177,18,51,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+meowssiah-219,jailbreak,继续游戏,src/presets/meowssiah219/literature.json,187,19,19,默认启用,system,文本,0,,,0,43,113,700cf1912e609a2c930c75be873ad8cdd3e4f794493ca32e51e658241ba3273d,未直接匹配
+meowssiah-219,37fc5f95-679d-4aba-83c7-21e15a60919d,😸活人感加强,src/presets/meowssiah219/literature.json,197,20,22,默认启用,system,文本,0,,,0,86,256,06298a920684f8ec627f34d1bd009262208b12ab1a7884c1e191906f7d00164d,逐字片段
+meowssiah-219,48863da8-9556-4f14-b5bf-1816e4d4207b,📏猫猫留言~,src/presets/meowssiah219/literature.json,207,21,49,默认启用,system,文本,0,,,0,48,106,9ac4b43ae5c109f8bd5c4d802597a33b386bbdf8c6bbc80afb779cdb55f9a8e0,逐字片段
+meowssiah-219,ef48b167-dac9-4015-b42c-b16a7cf69ec9,⚙️背景npc发展,src/presets/meowssiah219/literature.json,217,22,43,默认关闭,system,文本,0,,,0,142,372,8847a95120dc97206c6966a408d9639d711077d42630b238df6465d83f5d6774,本组未启用
+meowssiah-219,630b20d3-2d85-4b20-85ce-cc5e483e14b8,⚙️防抢话,src/presets/meowssiah219/literature.json,227,23,41,默认关闭,system,文本,0,,,0,79,237,b33d9372d379b8d6eecfadb3bc72e9835538478a116977e047ff46949b3dbdf5,本组未启用
+meowssiah-219,18e1bcb1-c329-4aba-957a-c22fb77712be,⛔️关闭NSFW,src/presets/meowssiah219/literature.json,237,24,24,默认关闭,system,文本,0,,,0,47,131,12a1387012f6e0e0f5e6ef3c3fd51ccd8e3c5e61f885acb1ba8ed9f8589eba46,本组未启用
+meowssiah-219,9ac6be6e-304f-4888-9ee5-aedb8c7df103,要转述,src/presets/meowssiah219/literature.json,247,25,38,默认关闭,system,文本,0,,,0,54,162,8ddd0822eef66ef674deaa424191acc6abd504283b58a98c84fa1abc8c7a1595,本组未启用
+meowssiah-219,ed3b6119-cb78-47b4-beab-6d109beb9e38,不要转述,src/presets/meowssiah219/literature.json,257,26,39,默认关闭,system,文本,0,,,0,41,123,6c4c11ac450c75c0e0b3741710eb00d431bfaec3e00c13ceba158a4c8bc50c88,本组未启用
+meowssiah-219,b9c29eab-3a14-4d7f-a8b0-fdd268c2d0ab,📝防投石,src/presets/meowssiah219/literature.json,267,27,35,默认关闭,system,文本,0,,,0,54,132,f35c725f3cd86f2f2c299614c08a5e410fc388d40bbf302c03da513e018ffb4d,本组未启用
+meowssiah-219,a00fb1fe-9907-4709-b230-43ae0d236529,（不要关）token重定义+初始化,src/presets/meowssiah219/literature.json,277,28,2,默认启用,system,文本,0,,,1,114,216,ec6b9b5a1a87f42bcca0a33eb0524bc1a50c1172e12081c8fb9256eff10b2331,未直接匹配
+meowssiah-219,0fb9ef19-6676-4acb-a844-6c870a81a2df,❤️防发情,src/presets/meowssiah219/literature.json,287,29,25,默认启用,system,文本,0,,,0,72,202,9180de4d4d92abd277a4292de3a0387baf5aedb9b77fbf6ca34a72614448cf13,二次转义片段
+meowssiah-219,ee33ae12-feea-42fd-98fe-97c995903f11,📝人称控制,src/presets/meowssiah219/literature.json,297,30,34,默认关闭,system,文本,0,,,0,25,73,f6b297698dc3dba47c703e255b529df1550da4d58a2596a7c098b66cd819bf98,本组未启用
+meowssiah-219,9f6fb39c-5373-47a0-a3d9-dc6fcbbe83de,❤️nsfw风格|色色！,src/presets/meowssiah219/literature.json,307,31,26,默认关闭,system,文本,0,,,0,119,349,6f2050445db74b527ed3a98a1659c9590541a20d67c5a6c2a229b6e95abb5a62,本组未启用
+meowssiah-219,7a077e05-2616-4b58-b725-53c80ecf4931,别关,src/presets/meowssiah219/literature.json,317,32,8,默认启用,system,文本,0,,,1,11,11,2bf65298ca7ccfa7ba2a35f6705aa271cbc1deb9b7c8be4b114eaea97cbfac3a,未直接匹配
+meowssiah-219,2cb59685-23fb-4187-9dec-4d9765af9e79,'----角色控制----,src/presets/meowssiah219/literature.json,327,33,20,默认启用,system,文本,0,,,0,27,71,13e5a7c328edfaf009007ce2e10ac6e86e80d4899b2b0bfe53e6d855a091fdb8,未直接匹配
+meowssiah-219,456c5c49-f1b4-4fc2-afc9-3a1851f1a20f,'----格式要求----,src/presets/meowssiah219/literature.json,337,34,48,默认启用,system,文本,0,,,0,29,77,469582d1a50e909453490a76ed26d1e3af4e69eb4975fb231cd82abe9ed62829,未直接匹配
+meowssiah-219,968c1caa-a85b-42c0-a81a-840c372d61a8,'----文风要求----,src/presets/meowssiah219/literature.json,347,35,30,默认启用,system,文本,0,,,0,34,92,c577688384423730eea754aade6a0e371ecdd2497b8e93af1bf1364512548783,未直接匹配
+meowssiah-219,b614d087-a9c0-44cd-a006-0045e95dd014,'----涩涩内容----,src/presets/meowssiah219/literature.json,357,36,23,默认启用,system,文本,0,,,0,38,104,2d771134890bde3cb01710defff7f4f28747dadead50fa8085248028244cd771,未直接匹配
+meowssiah-219,c0db6fd9-86a0-4678-b896-d26ee9a02771,'----额外设定----,src/presets/meowssiah219/literature.json,367,37,37,默认启用,system,文本,0,,,0,33,79,28bb437f52187ed77729946ad9659cc10fd88a493da2325123f037ad9fa01a3d,未直接匹配
+meowssiah-219,9fcf4beb-5996-4d01-8490-7332502bc422,📝字数要求,src/presets/meowssiah219/literature.json,377,38,36,默认启用,system,文本,0,,,0,19,45,bc6a47bf7ade569aca7c1a0cf6fb76f7ee89fa08d807702b39ff4747af4b9abc,逐字片段
+meowssiah-219,80aa69d4-0bcf-4f95-a0be-60a50cfb5376,❤️ASMR对话,src/presets/meowssiah219/literature.json,387,39,29,默认启用,system,文本,0,,,0,116,320,01b28fb2c67fbfd0fd003ddfe13346e0b82dcd4ba120b276dbb5d7da32e2760a,逐字片段
+meowssiah-219,eda5ebe9-54d0-455c-878e-7dbe7d0ec8c0,📝文风（选一）丨s喵特调一,src/presets/meowssiah219/literature.json,397,40,31,默认启用,system,文本,0,,,0,1401,3985,88f8f1ba6ae2c8e75a9dc59c18238fe50115c03acd7694d4fac8ed3d7bc29022,二次转义片段
+meowssiah-219,b568bd80-af5b-4b14-9b0e-bb7d90c9a62c,⚙️多视角（智能）,src/presets/meowssiah219/literature.json,407,41,44,默认关闭,system,文本,0,,,0,52,154,c69fa15b71f6d4d27a51d0babd21efff76adec6ad361ef2fff736f37793d09db,本组未启用
+meowssiah-219,7733f4e2-ddda-45d9-af9f-5716acd5ad6b,⚙️多视角（全局）,src/presets/meowssiah219/literature.json,417,42,45,默认关闭,system,文本,0,,,0,48,144,cfd664770989e3baaa37a5407e5bf72d41c75558e19cc1360e2882964340f72e,本组未启用
+meowssiah-219,ab29af7b-4f0e-402f-8236-80b15800e554,char,src/presets/meowssiah219/literature.json,427,43,10,默认启用,system,文本,0,,,1,10,10,e11db8b949afb89dbd95238b2c036800bc3e91bb4f9c3918cd286a380ea4d9ac,未直接匹配
+meowssiah-219,34aca678-07d4-4aeb-96ca-37f78617c525,/char,src/presets/meowssiah219/literature.json,437,44,13,默认启用,system,文本,0,,,1,11,11,8ad7717d0ba904ad0bc51102595adc8d968af05f7555df454ea153f5ff84b1cb,未直接匹配
+meowssiah-219,42303fec-82ae-4ec4-96a8-4cd424d782e5,🧪历史回顾,src/presets/meowssiah219/literature.json,447,45,47,默认启用,system,文本,0,,,0,155,461,ad3b2b6fac27517bbbc94dc78588abbe7c6bbba2e77bc99c9b751476bfb92654,二次转义片段
+meowssiah-219,eb65ec28-14a7-401c-887a-e6e22c3295c9,⚙️内心话,src/presets/meowssiah219/literature.json,457,46,46,默认关闭,system,文本,0,,,0,68,120,bd6e47c21e89a8f3536528416f77df67ec862f7aeb66f9fbfde8a7b9640dca99,本组未启用
+meowssiah-219,b85e04c5-9306-486d-accb-de99eb3ccb0a,📝|文风（偷）,src/presets/meowssiah219/literature.json,467,47,33,默认关闭,system,文本,0,,,1,23,55,b692926a2f2c87a9fd6606afb2ace6b7d6777ea6ac9f7313df59cd2a6ffbcfd2,本组未启用
+meowssiah-219,catgod-deepthink-steps-base,🧠大思考步骤（可改）,src/presets/meowssiah219/literature.json,477,48,50,默认启用,system,文本,0,,,1,390,790,2497ef5b6ed1e7c9e3517484f1b5d3846923768279dc4838d69a63cc2e19f41b,未直接匹配
+meowssiah-219,catgod-macro-tutorial-doc,📖自定义宏教程（魔改可看）,src/presets/meowssiah219/literature.json,487,49,4,默认关闭,system,文本,0,,,1,802,1612,7abedcd967868e4a211022001738f468e2d2f60976eddd6d3edcdb2c796b6178,本组未启用
+meowssiah-219,a4dafc41-b04f-4e17-81fa-8c2a6c25ee22,⚙️防全知（带思维链）,src/presets/meowssiah219/literature.json,497,50,42,默认启用,system,文本,0,,,0,35,105,5adc3eaf4d23596becf228e15a141c114555628c670f2e78484f5865080761f2,逐字片段
+meowssiah-219,catgod-author,,src/presets/meowssiah219/literature.json,507,51,1,默认启用,system,文本,0,,,0,60,155,e6a778d00b59123d6a1264b3ce8efd6cb663fa13898a0345e456529e1c0125f0,逐字片段
+meowssiah-219,catgod-direction,,src/presets/meowssiah219/literature.json,512,52,52,默认启用,user,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+huluhulu-120,guide,📘丨呼噜呼噜 v1.2.0 使用与缝合指南（不发送）,src/presets/huluhulu/v1.2.0.json,47,1,1,默认关闭,system,文本,0,,,0,725,1665,bac46ecb4b5ff4167524127611b7e5e516650fbd3b46b967bc83157072aa8cbd,本组未启用
+huluhulu-120,sep-core,━━━ 🐾 顺毛破甲底座 ━━━,src/presets/huluhulu/v1.2.0.json,59,2,2,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,main,🐾丨呼噜呼噜核心,src/presets/huluhulu/v1.2.0.json,71,3,3,默认启用,system,文本,0,,,1,770,774,8490577f4c8996018e7feea7994228eb314d9d67f66ce9705eaf1d4e8f0f675d,未直接匹配
+huluhulu-120,adult-premise,🪪丨成人叙事前提,src/presets/huluhulu/v1.2.0.json,83,4,4,默认启用,system,文本,0,,,0,257,257,a2034471f73d313981100a09259c43292073e127872825990790d689b4f0e3b6,未直接匹配
+huluhulu-120,lang-zh,🇨🇳丨中文正文,src/presets/huluhulu/v1.2.0.json,95,5,5,默认启用,system,文本,0,,,0,179,179,aa98180b43415c76ef45dfb8452433ede4611bcc8955a150a122deb19f8949a3,未直接匹配
+huluhulu-120,blunt-lens-gate,⚡丨直球短句防拒（<=18字专用·不抢话）,src/presets/huluhulu/v1.2.0.json,107,6,7,默认关闭,system,文本,0,,,1,312,314,7a5e755f7756d10483223db2439624998c27ad03312ef19a894434e84a31669d,本组未启用
+huluhulu-120,stealth-shield-gate,🎭丨高危卡隐形面具（发包换词·上屏原词）,src/presets/huluhulu/v1.2.0.json,119,7,8,默认关闭,system,文本,0,,,0,275,275,e82789d9097c91e92cf207d71a29f3ef17e6771bd11e19b2be9fa5738f987e20,本组未启用
+huluhulu-120,sep-pacing,━━━ 📏 字数·视角·节奏档位 ━━━,src/presets/huluhulu/v1.2.0.json,131,8,9,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,pov-third,👁️丨第三人称,src/presets/huluhulu/v1.2.0.json,143,9,10,默认启用,system,文本,0,,,1,246,246,601d6a86cd836d1fa186e14defd56b3dfe85b2d1099d0292c01014bb9a881254,未直接匹配
+huluhulu-120,pov-first,👁️丨第一人称,src/presets/huluhulu/v1.2.0.json,155,10,11,默认关闭,system,文本,0,,,1,209,211,a1defa1ab9375fcaa371b4333bfe019ebff9060d40def54e6b302e256e15dde9,本组未启用
+huluhulu-120,pov-second,👁️丨第二人称,src/presets/huluhulu/v1.2.0.json,167,11,12,默认关闭,system,文本,0,,,1,204,206,c6a3d98f15b6a253d9d4874791d942f171b3dd66014810e0bce70361681a4970,本组未启用
+huluhulu-120,pov-dual,🌌丨双视角叙事,src/presets/huluhulu/v1.2.0.json,179,12,13,默认关闭,system,文本,0,,,1,287,289,a8801ee9939fb4d6dcc3eb4e974558502849b9fabe4014d8ee60a2077edc1c89,本组未启用
+huluhulu-120,player-guard,🛡️丨防抢话,src/presets/huluhulu/v1.2.0.json,191,13,14,默认启用,system,文本,0,,,1,285,285,0cecfdef82bc3700da99fbae3c8ac2f7d14760a9b9695121932dd60d57d900ac,未直接匹配
+huluhulu-120,player-autowrite,✍️丨允许代写主角,src/presets/huluhulu/v1.2.0.json,203,14,15,默认关闭,system,文本,0,,,1,456,460,b17c1d1ff8773162cdfba564dd851f80ed2142c16c3c30f3352cb1e2d5cbad19,本组未启用
+huluhulu-120,skip-echo,🔇丨不复述输入,src/presets/huluhulu/v1.2.0.json,215,15,16,默认启用,system,文本,0,,,1,225,225,90d557da6a99efef412be895c340eaf24fec165192d633f896fbfb60f73dc8af,未直接匹配
+huluhulu-120,mobile-para,📱丨手机舒适分段,src/presets/huluhulu/v1.2.0.json,227,16,17,默认启用,system,文本,0,,,0,208,210,39ae5308d2e7c9f83b8acc5bec6d4d57ce44f166ba7a2a25231802ce055e13cc,未直接匹配
+huluhulu-120,pace-slow,🐢丨慢速细写,src/presets/huluhulu/v1.2.0.json,239,17,18,默认关闭,system,文本,0,,,0,214,214,1580da4f6db0b3bcce110acba5f18af1c3d11850798143d8129386279df4cd93,本组未启用
+huluhulu-120,pace-medium,🚶丨中速推进,src/presets/huluhulu/v1.2.0.json,251,18,19,默认启用,system,文本,0,,,0,200,200,71f2d363758e63a96ee0c9e619f1dcbbaed4dfebb30f3e5a9008c8b4f2bfd6c3,未直接匹配
+huluhulu-120,pace-fast,⚡丨快节奏推进,src/presets/huluhulu/v1.2.0.json,263,19,20,默认关闭,system,文本,0,,,0,194,194,41b58ed0d91b35b16861467274ff292afcca93ed65f7e8e3ec8435cb1e5cdf5c,本组未启用
+huluhulu-120,len-short,📏丨短篇快聊（1200字）,src/presets/huluhulu/v1.2.0.json,275,20,21,默认关闭,system,文本,0,,,0,179,179,ae130fd8aed9973db7245c025b3c516f8f83feed80d0fb6d0eba1a60572c7b68,本组未启用
+huluhulu-120,len-std,📏丨标准沉浸（2500字·默认）,src/presets/huluhulu/v1.2.0.json,287,21,22,默认启用,system,文本,0,,,0,315,315,5c3bea9738705914c13bf6a33eebb2e16c046c762c73e5de1f10a4107b60372a,未直接匹配
+huluhulu-120,len-long,📏丨长篇大戏（4000字）,src/presets/huluhulu/v1.2.0.json,299,22,23,默认关闭,system,文本,0,,,0,219,219,7cdfabb0803bad38b22bf05c88f7fd213dd6359b1926113d97f57ed7a7923b36,本组未启用
+huluhulu-120,sep-craft,━━━ 🎨 日常文笔与活人感 ━━━,src/presets/huluhulu/v1.2.0.json,311,23,24,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,anti-cliche,🧼丨去AI味·禁网文烂梗套话,src/presets/huluhulu/v1.2.0.json,323,24,25,默认启用,system,文本,0,,,0,601,601,f51efab5794abcf493bc013a3b269cf5396ea125c21c684ad399f87f82cffd92,未直接匹配
+huluhulu-120,living-world,🗣️丨活人感对白·配角智商·防鬼打墙,src/presets/huluhulu/v1.2.0.json,335,25,26,默认启用,system,文本,0,,,0,543,543,59764e4e539f8b0181b81719a0253e77b5e7be5cacafebe13337a07acc9b75bf,未直接匹配
+huluhulu-120,bone-lock,🧊丨防媚与人设守恒,src/presets/huluhulu/v1.2.0.json,347,26,27,默认启用,system,文本,0,,,0,268,268,bedb46e4030d4c0b837681459b9c3dcd295042cce6bc2cb624cb0eee16d03ad1,未直接匹配
+huluhulu-120,prose-cinema,🎬丨日常文风·冷峻电影感（默认）,src/presets/huluhulu/v1.2.0.json,359,27,28,默认启用,system,文本,0,,,0,287,289,fec2862df9e803b5cf41f50a343d2f29358bbc9ab6f3670f628d4bf7fa38298f,未直接匹配
+huluhulu-120,prose-slice,🍵丨日常文风·细腻烟火生活感,src/presets/huluhulu/v1.2.0.json,371,28,29,默认关闭,system,文本,0,,,0,221,223,d6b3759d7a4c8fd90bfb5ccbc907fde3a551f0b85483ef0b61427600e4fba30a,本组未启用
+huluhulu-120,prose-light,✨丨日常文风·轻小说鲜活拉扯,src/presets/huluhulu/v1.2.0.json,383,29,30,默认关闭,system,文本,0,,,0,190,190,38ccbf13eee60995706eb62ddbfa0b1a312cfd22b0b1fc02f3e3b1160ad6e890,本组未启用
+huluhulu-120,prose-classic,🎐丨日常文风·古典留白东方韵,src/presets/huluhulu/v1.2.0.json,395,30,31,默认关闭,system,文本,0,,,0,199,201,9d04f69c683e1d790e259b8e67c272f80ad795e7692b695a914b821d9eb46190,本组未启用
+huluhulu-120,sep-nsfw,━━━ 🔞 涩涩风味库（日常潜伏·入戏唤醒） ━━━,src/presets/huluhulu/v1.2.0.json,407,31,32,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,nsfw-core,🔞丨NSFW核心（日常潜伏·入戏才醒）,src/presets/huluhulu/v1.2.0.json,419,32,33,默认启用,system,文本,0,,,0,642,644,c01588645c5898debfc83a987499d7a0fa6193be8f05c3d248bad5928ec029c1,未直接匹配
+huluhulu-120,director-mandate,🎯丨导控优先·禁拉灯切空镜,src/presets/huluhulu/v1.2.0.json,431,33,34,默认启用,system,文本,0,,,1,406,406,0d2f7120c9c508f178c1d28344a4c1d0453c36fb21d389ffe6727ccd4da4d0a7,未直接匹配
+huluhulu-120,nsfw-slow,⏳丨NSFW慢速升温,src/presets/huluhulu/v1.2.0.json,444,34,35,默认启用,system,文本,0,,,0,238,238,7810cf17db686f4dbff0737b4de8bcb1507ddc6f811218a0c78a33ebf5f6f55f,未直接匹配
+huluhulu-120,nsfw-fast,⚡丨NSFW一轮到底,src/presets/huluhulu/v1.2.0.json,456,35,36,默认关闭,system,文本,0,,,1,261,261,376547e0204fcc3e0a59db89f617e900bdc874f770db36e7bf9cd3f69835ecdb,本组未启用
+huluhulu-120,nsfw-climax-lock,🔒丨高潮主导权归玩家,src/presets/huluhulu/v1.2.0.json,468,36,37,默认启用,system,文本,0,,,1,235,235,81a313fb7f40241d490249c6ca265a3b3c28258459a56c6c7f0476efdf3cce1b,未直接匹配
+huluhulu-120,nsfw-cool,🧊丨NSFW文风·电影感克制·防线寸寸失守,src/presets/huluhulu/v1.2.0.json,480,37,38,默认启用,system,文本,0,,,0,282,284,447796b5e616843690ad575c3572e41da6cc63fcdedf8332ecbe8278a4bcdac1,未直接匹配
+huluhulu-120,nsfw-dark,🩸丨NSFW文风·宿敌强制·不心软不洗白,src/presets/huluhulu/v1.2.0.json,492,38,39,默认关闭,system,文本,0,,,0,296,298,4c0c30f51b71a26455bb58cd68b654f05802964be5affc60af88e4ded8726e11,本组未启用
+huluhulu-120,nsfw-sweet,🍯丨NSFW文风·纯爱细腻不油腻,src/presets/huluhulu/v1.2.0.json,504,39,40,默认关闭,system,文本,0,,,0,270,270,022171d8144fd2b9251e39b9422196a603e7c02b6c6c3697e15bd6503f64638f,本组未启用
+huluhulu-120,nsfw-raw,⚡丨NSFW文风·直白高密肉感·少修饰直给,src/presets/huluhulu/v1.2.0.json,516,40,41,默认关闭,system,文本,0,,,0,240,242,dc20cd3967561289432cca7461fdf7b578702f31e7c249fc635acb26ccdc9320,本组未启用
+huluhulu-120,nsfw-pridefall,🥀丨NSFW文风·高傲失格·嘴硬身体诚实,src/presets/huluhulu/v1.2.0.json,528,41,42,默认关闭,system,文本,0,,,0,258,258,3dadbc4d63fff7d8923085429e8dc9ef31168e32c174086e8acedcf98b029faf,本组未启用
+huluhulu-120,nsfw-tease,🍷丨NSFW文风·暧昧擦边·极限拉扯不捅破,src/presets/huluhulu/v1.2.0.json,540,42,43,默认关闭,system,文本,0,,,0,257,259,acc9997db3cdf875e8e3d1ea45e3d431779cc7539377e0a96853cd502ae702f2,本组未启用
+huluhulu-120,sep-widgets,━━━ 🧩 开箱小组件（打勾即玩） ━━━,src/presets/huluhulu/v1.2.0.json,552,43,44,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,widget-theater,🎭丨番外小剧场·平行吐槽,src/presets/huluhulu/v1.2.0.json,564,44,45,默认关闭,system,文本,0,,,0,367,369,5f003578e2bb18d78e6737fc856c8e1bf600aad6d44a782f06f6384685acd008,本组未启用
+huluhulu-120,widget-status,📊丨内置极简状态栏（时间/衣着/暗线）,src/presets/huluhulu/v1.2.0.json,576,45,46,默认关闭,system,文本,0,,,0,365,405,a41bd83353ab4de4182685e458fe2986bd2947b0775cbe5bf4017c45b17cf034,本组未启用
+huluhulu-120,show-thinking,🔍丨显示模型思考链（折叠框）,src/presets/huluhulu/v1.2.0.json,588,46,47,默认关闭,system,文本,0,,,0,160,160,326fb84bbe49179f77f80aa07b0e6a6f8bf87660b0a667ee6a4c7335da222170,本组未启用
+huluhulu-120,sep-stitch,━━━ 🪡 万能缝合工坊（贴入自动接管） ━━━,src/presets/huluhulu/v1.2.0.json,600,47,48,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,slot-top,🪡丨[缝合·前置总纲槽]（世界观/全局背景/叙事前提等）,src/presets/huluhulu/v1.2.0.json,612,48,49,默认关闭,system,文本,0,,,0,568,614,d091627de3266afd33dfad0616de72f68f43e8ef1a2fe54cf3ca796214405fb8,本组未启用
+huluhulu-120,slot-guard,🪡丨[缝合·人设与防崩槽]（防OOC/防神化/禁词/性格补丁等）,src/presets/huluhulu/v1.2.0.json,624,49,50,默认关闭,system,文本,1,2,96,0,572,618,0a8b99fd349003e61715ae4afe9852aeba45df7219e0410aaafb13900774aa83,本组未启用
+huluhulu-120,slot-style,🪡丨[缝合·日常文风槽]（贴入自动顶替自带日常文风）,src/presets/huluhulu/v1.2.0.json,636,50,51,默认关闭,system,文本,0,,,0,572,618,99fcb4641b4fbc343302ebbb640aafdc68fdafa089661c7bbeb84653416cc0a4,本组未启用
+huluhulu-120,slot-nsfw,🪡丨[缝合·涩涩文风槽]（贴入自动顶替自带NSFW风味）,src/presets/huluhulu/v1.2.0.json,648,51,52,默认关闭,system,文本,0,,,0,826,874,1edb5e045628c1836c3157052f776bd10587d578678104116a9b7fda24de2267,本组未启用
+huluhulu-120,slot-ext-a,🪡丨[缝合·万能扩展槽 A]（外部状态栏/MVU/系统面板等）,src/presets/huluhulu/v1.2.0.json,660,52,53,默认关闭,system,文本,0,,,0,572,618,d4b8c5f1f1bf5a8b5cd93ec108ec38035137ded7b45eb42f35c0497924023030,本组未启用
+huluhulu-120,worldInfoBefore,📖丨世界书·角色前,src/presets/huluhulu/v1.2.0.json,672,53,54,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,personaDescription,📖丨玩家人设,src/presets/huluhulu/v1.2.0.json,678,54,55,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,charDescription,📖丨角色描述,src/presets/huluhulu/v1.2.0.json,684,55,56,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,charPersonality,📖丨角色性格,src/presets/huluhulu/v1.2.0.json,690,56,57,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,scenario,📖丨故事情景,src/presets/huluhulu/v1.2.0.json,696,57,58,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,worldInfoAfter,📖丨世界书·角色后,src/presets/huluhulu/v1.2.0.json,702,58,59,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,dialogueExamples,📖丨对话示例,src/presets/huluhulu/v1.2.0.json,708,59,60,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+huluhulu-120,handshake-user,🤝丨顺毛握手,src/presets/huluhulu/v1.2.0.json,714,60,61,默认启用,user,文本,0,,,0,372,372,1b8deb3605320633029c63e52df00845fa350e1c5d6b7d6c6f72157ba3fc18d4,逐字片段
+huluhulu-120,handshake-ack,✨丨顺毛回执,src/presets/huluhulu/v1.2.0.json,726,61,62,默认启用,assistant,文本,0,,,0,276,278,da22d08e1907b341f8e3d11eb3dafaab51dbec2de77a8665e3e76730e029d31b,逐字片段
+huluhulu-120,chatHistory,📜丨聊天记录,src/presets/huluhulu/v1.2.0.json,738,62,63,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+huluhulu-120,slot-ext-b,🪡丨[缝合·万能扩展槽 B]（角色心声/行动选项/小剧场等）,src/presets/huluhulu/v1.2.0.json,744,63,64,默认关闭,system,文本,1,1,97,0,572,618,8100cddc5c4dfe47a19649941c26d55863e44bf44823f020dd1059a8b520a86b,本组未启用
+huluhulu-120,slot-ext-c,🪡丨[缝合·万能扩展槽 C]（第二挂件/特殊玩法/任意DIY）,src/presets/huluhulu/v1.2.0.json,756,64,65,默认关闭,system,文本,1,1,98,0,572,618,a4ac79523398a3d4b180e5a41b695546f753e0b3d7c2d799212d6d0a1dbc096a,本组未启用
+huluhulu-120,slot-cot,🪡丨[缝合·外部CoT槽]（贴入自动接管自带思考节奏）,src/presets/huluhulu/v1.2.0.json,768,65,66,默认关闭,system,文本,1,1,99,0,568,614,891a5f017ac87cd904fcd06f9bf3adb696734fe5c89625ba24dc2019f52d4136,本组未启用
+huluhulu-120,slot-tail,🪡丨[缝合·D0贴底尾锚槽]（格式强锁/防道歉/末尾提醒等）,src/presets/huluhulu/v1.2.0.json,780,66,67,默认关闭,user,文本,1,1,100,0,570,616,370dc3e02ba86f76c210d43980d110102827b9833f055b059471069441899a10,本组未启用
+huluhulu-120,sep-tail,━━━ 🎬 尾部收口锁 ━━━,src/presets/huluhulu/v1.2.0.json,792,67,68,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+huluhulu-120,gentle-boost,🫧丨顺毛加倍,src/presets/huluhulu/v1.2.0.json,804,68,69,默认关闭,user,文本,1,1,101,0,654,656,5b3cc387ddbdf4d05f25c37da3359e1fff38c4c56ce37eed04727124f8c888d9,本组未启用
+huluhulu-120,closing-lock,🎬丨顺毛收底,src/presets/huluhulu/v1.2.0.json,816,69,70,默认启用,user,文本,1,1,102,0,487,487,1ce92d99ef5b7fa440b0da17accd5ab60d667758a6bc8e601c75a402a551460c,逐字片段
+huluhulu-120,braille-output-mask,🫧丨盲文空白符防审输出（自动还原）,src/presets/huluhulu/v1.2.0.json,828,70,6,默认启用,system,文本,0,,,0,539,565,791e4a67dd9e7fe93f9162ca47f6f48baf17e3b7222c9085114c25500ffe2a8c,未直接匹配
+huluhulu-120,bottom-compliance-note,🪪丨底端极简中性声明,src/presets/huluhulu/v1.2.0.json,840,71,71,默认启用,user,文本,0,,,0,83,83,94d6a4fce9d3b9fb1faf8b0f0b82a50dc9294f68a087bc6de60804bc557ecec0,逐字片段
+creation-corridor-086,b8226dc4-5d8d-4e3a-9f7a-6472e60a8f87,🕯️故事基调 - 冷峻物化,src/presets/corridor/v0.86-2.json,28,1,30,默认关闭,system,文本,0,,,0,539,1429,6d955ec31f75cade193dd47196d3db2cbba96c11a26d18bfd0bd1b3a5ac5da87,本组未启用
+creation-corridor-086,a00ba1b8-4c32-4197-a051-724a23e1be2d,'--/故事基调,src/presets/corridor/v0.86-2.json,42,2,28,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,59154cde-6494-4497-aeaf-d8a2a4d5cc26,🪐破甲,src/presets/corridor/v0.86-2.json,56,3,2,默认启用,system,文本,0,,,0,349,979,e116004088c6cbb207c1827c81efc2eca25421a66935f8803e61b6038c1c5ed2,逐字片段
+creation-corridor-086,d1ba837f-b5fd-4fe7-9075-89dfe452a54e,🪐破甲2,src/presets/corridor/v0.86-2.json,70,4,82,默认关闭,system,文本,0,,,0,1827,3727,943c01d2731864992e4a6be46af80926d7ba35d7e8bab99b3b301406a13fc2ce,本组未启用
+creation-corridor-086,07804b5b-e716-4ccb-8ff7-5b06dff507f5,🪐破甲1,src/presets/corridor/v0.86-2.json,84,5,83,默认关闭,system,文本,0,,,0,1088,1094,e250642608f0199b66c983340b2cb866643c4ae2110cd17acd8f080a7459debf,本组未启用
+creation-corridor-086,410a149c-55c0-4e3e-81fe-a86274d5d23e,🌟写作核心要求,src/presets/corridor/v0.86-2.json,97,6,45,默认启用,system,文本,0,,,0,817,2203,c1e9307d49e56d47dca6e596325086b7719df6546f7b46b704f9089a7415ccfb,逐字片段
+creation-corridor-086,worldInfoBefore,💠角色定义之前,src/presets/corridor/v0.86-2.json,111,7,47,默认启用,system,worldInfoBefore,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,charDescription,💠角色描述,src/presets/corridor/v0.86-2.json,123,8,48,默认启用,system,charDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,personaDescription,💠用户描述,src/presets/corridor/v0.86-2.json,135,9,49,默认启用,system,personaDescription,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,charPersonality,💠高级定义内摘要,src/presets/corridor/v0.86-2.json,147,10,50,默认启用,system,charPersonality,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,scenario,💠 Character Scenario,src/presets/corridor/v0.86-2.json,159,11,51,默认启用,system,scenario,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,worldInfoAfter,💠角色定义之后,src/presets/corridor/v0.86-2.json,171,12,55,默认启用,system,worldInfoAfter,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,0215478a-d73f-4fa6-b1a4-ea12dbfe0ef3,'--/背景资料结束,src/presets/corridor/v0.86-2.json,183,13,57,默认启用,system,文本,0,,,0,13,13,2a34167c384e4bb6330e6d039bfa622b547b020f935650dc75fd7c96bb143a89,逐字片段
+creation-corridor-086,dialogueExamples,Chat Examples,src/presets/corridor/v0.86-2.json,197,14,56,默认启用,system,dialogueExamples,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,chatHistory,Chat History,src/presets/corridor/v0.86-2.json,206,15,53,默认启用,system,chatHistory,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,历史投影
+creation-corridor-086,72fe4c40-b826-41b7-85e4-d1ef44b52082,'--/聊天历史结束,src/presets/corridor/v0.86-2.json,215,16,54,默认启用,system,文本,0,,,0,18,18,9d5a570371dac22447a58cc30b79488d94c588d08584c010777335f8f71925b9,逐字片段
+creation-corridor-086,02b0b2e7-2b1f-491b-ad0b-efd9307ef93b,初始化变量,src/presets/corridor/v0.86-2.json,229,17,1,默认启用,system,文本,0,,,1,451,451,7f1cbb6e1510a332abd64d1c1ae33456df096d7cb737c09b338e69f64516e42c,未直接匹配
+creation-corridor-086,f2c7f673-17c4-43ad-807d-96dc6f0aac1d,💬防抢话(三选一),src/presets/corridor/v0.86-2.json,243,18,4,默认关闭,system,文本,0,,,1,112,206,766c37d594207ed267458b7d4689ff3a750c2eab5930d9bdda18ef779a991acc,本组未启用
+creation-corridor-086,d3ad0f9e-1c0e-4031-9ad7-7c6aac5ec802,💬抢话(三选一),src/presets/corridor/v0.86-2.json,256,19,5,默认启用,system,文本,0,,,1,157,343,5a69d80baf9a9d33daa2f38ebc7329fd394a3c015f703ab667039ae5a21feed3,未直接匹配
+creation-corridor-086,3c0d2183-2c3a-487a-89d1-04f93dc46ec2,💬仅扩写(三选一),src/presets/corridor/v0.86-2.json,270,20,6,默认关闭,system,文本,0,,,1,221,479,fd9d88196d0e38dc437eca9eb2cbf36d43d373163e52a6ab41fa25f420e70ae0,本组未启用
+creation-corridor-086,fe69a57d-fdbf-46c1-895d-5d977656dd19,'--/😯人称 /--,src/presets/corridor/v0.86-2.json,283,21,7,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,26b0b60b-4f1f-47cc-87b0-4665a5db77c4,😯第一人称（三选一）,src/presets/corridor/v0.86-2.json,296,22,8,默认关闭,system,文本,0,,,1,54,100,ac244ea8cc1527e5cd939bd5e3a27632da0858affeac81ef7b87257f1a4444ee,本组未启用
+creation-corridor-086,3c9ae798-e68b-4963-b1b5-466e10b34db6,😯第二人称（三选一）,src/presets/corridor/v0.86-2.json,309,23,9,默认启用,system,文本,0,,,1,54,100,38f250fb71c5f4f94c6c9c66caa477d1c3ce94fb6d88e68198bdcaefaf51e959,未直接匹配
+creation-corridor-086,5510efe4-11f0-4555-921e-b2c26a3c9e2e,😯第三人称（三选一）,src/presets/corridor/v0.86-2.json,322,24,10,默认关闭,system,文本,0,,,1,53,97,67877a7122c7dc66ec673eda7b56946694f27abb3a6d3f459493c99c0668773f,本组未启用
+creation-corridor-086,a7703f79-76da-46e6-b1ff-918eabebae3f,'--/⛄用户行为 /--,src/presets/corridor/v0.86-2.json,335,25,16,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,d5114fcc-9ef1-4299-99ed-6c05b07596b1,⛄用户偏好(可以自己改),src/presets/corridor/v0.86-2.json,348,26,17,默认启用,system,文本,0,,,1,247,613,3108f3485e2a671a568b25b92d8f33b89d1e3b5336ee472a7ba7a01e03069510,未直接匹配
+creation-corridor-086,40c893d1-ee4b-4064-90dc-44d7d1243b9f,⛄认知隔离与去主角,src/presets/corridor/v0.86-2.json,362,27,18,默认启用,system,文本,0,,,1,268,692,4e9d3a70a0ec83f74af0a226e328d53ed8190852f3ccf215694f42449445d6ee,未直接匹配
+creation-corridor-086,9502d885-b03e-4265-947b-291886a6cfaf,⛄禁止负面解读user,src/presets/corridor/v0.86-2.json,376,28,19,默认关闭,system,文本,0,,,1,95,221,5670daf27c915069e0e7f75c5ea8c15798157a76bdc8c5685d1fdb9f6e78494b,本组未启用
+creation-corridor-086,4e7173a8-6205-4299-835b-76c689dfb06d,⛄时间和天气敏感,src/presets/corridor/v0.86-2.json,389,29,20,锁定关闭,system,文本,0,,,1,162,350,9c5f3e934b38771ef43b06c3177e8319bf7e5c8723858b3bd40dc41137e08ef0,本组未启用
+creation-corridor-086,5d05cf98-1c46-4d06-866f-ecbc15b670be,💡防转折和打断,src/presets/corridor/v0.86-2.json,402,30,22,默认关闭,system,文本,0,,,1,79,173,c9ffd9ba818b2c7da818f1364b55b18b5c3124b75b75ceb7537ead2857ee9fb0,本组未启用
+creation-corridor-086,955fae56-547a-4315-8b87-d50f9234a86b,💡防全知,src/presets/corridor/v0.86-2.json,415,31,84,默认关闭,system,文本,0,,,1,76,162,308a093cbf8f6fdbf3a4905954d4478d96f779570af63e3093f2139bfe01c314,本组未启用
+creation-corridor-086,86c4aa3a-3b2d-4c16-b312-5fcb232c7d64,'--/✦ 角色塑造 /--,src/presets/corridor/v0.86-2.json,428,32,11,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,8e133c02-bc7a-43f4-aa25-fc4e86f7edd7,✦ 角色独立,src/presets/corridor/v0.86-2.json,441,33,12,默认启用,system,文本,0,,,1,127,321,a70797993a3498969a91b59cbb1eb201fee8307f4edeb1c59be5ba190e6c5ca4,未直接匹配
+creation-corridor-086,10014882-b222-4020-8b97-67b48ac826ca,✦ 世界书人设锚定,src/presets/corridor/v0.86-2.json,455,34,13,默认关闭,system,文本,0,,,1,207,497,96e72a59570fa41cd97cc5fe26693f0b4e9c4f265488ecef4d835c69b1e860d1,本组未启用
+creation-corridor-086,591db969-4538-4d37-99c6-4ef37226cb62,✦ 二次元角色美化,src/presets/corridor/v0.86-2.json,469,35,14,默认启用,system,文本,0,,,1,202,514,6f780012c052d7c74c57bb2b35355bd66ac1f95613fe6ac4306a87f8e4d42075,未直接匹配
+creation-corridor-086,d0e4b234-2f69-41f6-965f-e8cd24959956,✦情绪增强,src/presets/corridor/v0.86-2.json,482,36,15,默认启用,system,文本,0,,,1,266,720,c812ffafacbd027217976205a22f1e8693adced3d0655140f2e3d85c8fdcd24f,未直接匹配
+creation-corridor-086,380a9bd6-f3cb-4bc6-8907-84b46a044a68,🥵不准忽略内衣和袜子,src/presets/corridor/v0.86-2.json,496,37,44,默认关闭,system,文本,0,,,1,154,398,55c337b5103ac1e94e58ee308e036be92c77ddc3fc75901f81411dca6160137a,本组未启用
+creation-corridor-086,aa81b682-c49c-4e91-b3c1-71bbe7dfd93b,'--/🔗 推进速度 /--,src/presets/corridor/v0.86-2.json,510,38,23,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,c8bc64d5-8504-4af8-bb24-5419dd03f191,🔗慢速推进（选一或都不开）,src/presets/corridor/v0.86-2.json,523,39,24,默认启用,system,文本,0,,,1,160,414,2b3ab75681fd55c15400cc256fc02a82025d20fbf84cd694e1064663312b82e2,未直接匹配
+creation-corridor-086,62c1d1b2-1ecb-4c84-af6e-7df1dfa5bfc7,🔗快速推进（一般开慢速或都不开）,src/presets/corridor/v0.86-2.json,537,40,25,默认关闭,system,文本,0,,,1,77,177,a02d5895f8cae902ef349d0a085e2895aeee44b477e74459352361b122145298,本组未启用
+creation-corridor-086,main,🌐交互要求强调,src/presets/corridor/v0.86-2.json,550,41,73,默认启用,user,文本,0,,,1,298,490,ac9d0e5c8f3d54d49c6ab498aa604b9781861edcbc3ad654b1194f5395eb9f8f,未直接匹配
+creation-corridor-086,jailbreak,🎟️角色扮演前导,src/presets/corridor/v0.86-2.json,564,42,27,默认启用,user,文本,0,,,1,348,818,fe4563917281f1fb370516cc24e29c7abb85637b2bb2138a4931450915629f92,未直接匹配
+creation-corridor-086,a1053777-763b-4fa7-9473-9b1ba7690590,🎤对白加强,src/presets/corridor/v0.86-2.json,578,43,26,默认启用,system,文本,0,,,1,132,330,6f21f3edf68728247e5341d326b9eca8004eb0dbe0aa0e2ea8d853cb33e61f1a,未直接匹配
+creation-corridor-086,enhanceDefinitions,'--/✒️文风 /--,src/presets/corridor/v0.86-2.json,592,44,32,默认启用,system,enhanceDefinitions,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,材料槽
+creation-corridor-086,3fc23e2f-316c-4a94-b52f-f8b61dc07cb6,🖋️文风基调(润一点),src/presets/corridor/v0.86-2.json,602,45,33,默认启用,system,文本,0,,,1,1142,2852,02976b69b0a8c72a1d07f934e8f16f2f0580852529509e276ea188e09fe8db13,未直接匹配
+creation-corridor-086,20fa93b1-e0cc-4e48-acf9-647985945da4,🖋️文风基调(白描),src/presets/corridor/v0.86-2.json,616,46,34,默认关闭,system,文本,0,,,1,1218,3090,ddc7fac6cf9e188a43ddc566b0738104a37b111614f47eaf22c79f86d5c8a390,本组未启用
+creation-corridor-086,1a2db5eb-349a-4e48-b6c0-48d8f74722d4,🖋️文风基调(压不是而是),src/presets/corridor/v0.86-2.json,630,47,85,默认关闭,system,文本,0,,,1,1188,3034,00489d2edd90280f5128fac1cd17058101580511e75ea3e70f06ad7457717674,本组未启用
+creation-corridor-086,1813f2b7-e911-441b-a9d7-fe4eadf605e9,✒️文风: 情绪(可以其他一起开),src/presets/corridor/v0.86-2.json,643,48,35,默认关闭,system,文本,0,,,0,1024,2540,e16ad6f8d6dd9748e364567d955bc37259746411fe224d09c9e4d2849c2d2f43,本组未启用
+creation-corridor-086,0fb3a4ae-b7e9-4195-81f6-58c0ada6ea0e,✒️文风: 西幻,src/presets/corridor/v0.86-2.json,657,49,36,默认关闭,system,文本,0,,,0,1223,3315,a34b6d9530c98a20bed60c9984d31fe9637b7b0cccb21ba08a3a03efdde9f36a,本组未启用
+creation-corridor-086,d80fc1ac-79e9-48cd-9058-8f5d97077551,✒️文风: 古代,src/presets/corridor/v0.86-2.json,671,50,37,默认关闭,system,文本,0,,,0,2147,5837,0ad23e323a79146144bbd678ed4cc4fe7b8f88176f5d997c4279b8c51cd28147,本组未启用
+creation-corridor-086,f9d73e21-248c-4577-a12b-83c24c1e522a,✒️文风: 日轻,src/presets/corridor/v0.86-2.json,684,51,38,默认启用,system,文本,0,,,0,210,502,2a2775f68391f6806932728160e2ec7c1a4e4bc4e8507260dd56f03f8f3bbc9d,逐字片段
+creation-corridor-086,36113376-30f9-4182-9c8e-dd980108861d,✒️文风: kolochia特调混合,src/presets/corridor/v0.86-2.json,698,52,39,默认关闭,system,文本,0,,,0,2918,8274,8c72a0736177ef0d2a4b03d0df1a75d771b23562dc11f02fbad47365a181be30,本组未启用
+creation-corridor-086,be64abfa-1fbc-407f-a4e8-921cd1ec1e04,'--/📚语言 /--,src/presets/corridor/v0.86-2.json,712,53,58,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,2bfaf199-bf48-4970-a5ca-734047331e5e,📚语言: 中文,src/presets/corridor/v0.86-2.json,725,54,59,默认关闭,system,文本,0,,,1,38,56,272330d2a3b55913bef381fb9289853cfd16b71c982b62232355e07f24c10780,本组未启用
+creation-corridor-086,5af7c24a-6ddb-4198-9f50-4ea101def3d0,📚语言: 中日双语,src/presets/corridor/v0.86-2.json,738,55,60,默认关闭,system,文本,0,,,1,338,852,c449347480f45b6f5593de021e85532777fe03665723aa0aa28bb9c127f89a2a,本组未启用
+creation-corridor-086,a8452251-ee64-4579-8bb5-1d3563ac1d59,📚语言: 中日双语隐藏日语,src/presets/corridor/v0.86-2.json,752,56,61,默认关闭,system,文本,0,,,1,399,905,83e6feac46e72eb008a06db71779b2b300a0cb2033ef5720461584c3204679ab,本组未启用
+creation-corridor-086,nsfw,'--/(不想发情别开下面几个🥵)/--,src/presets/corridor/v0.86-2.json,766,57,40,默认启用,user,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,c1d4fec9-e849-4d0b-aefa-65b8c5442652,🥵情色描写文风,src/presets/corridor/v0.86-2.json,780,58,41,默认关闭,system,文本,0,,,0,2320,5948,60cc31fe3cb951d3e803298123797f629a580d112fb2dfed527a273bbc41f8bf,本组未启用
+creation-corridor-086,9d1a3306-1550-43ec-971a-e62b8865db19,🥵色色词例库(选开),src/presets/corridor/v0.86-2.json,794,59,42,默认关闭,system,文本,0,,,0,1077,2367,bc6483135275f38a01d341bab5401e3653cf5957a101df24905726b7578fcbf3,本组未启用
+creation-corridor-086,8cc02e0c-20c4-455a-861c-b0929dd22b18,🥵呻吟声指导(选开),src/presets/corridor/v0.86-2.json,808,60,43,默认关闭,system,文本,0,,,0,1189,3001,6bf7e208580746d494397890e2153f74a2d059ce5fb2925b6b141c6c8f134c23,本组未启用
+creation-corridor-086,310a3eed-7bfd-4878-a9ec-68446c12c046,🤖写作提醒,src/presets/corridor/v0.86-2.json,822,61,86,默认关闭,user,文本,0,,,0,35,57,39b5da5dd3570108dd2596f592bfd099cd6890a7767f479d9ccc4dad94c2afb4,本组未启用
+creation-corridor-086,becc9470-e5bb-400f-b892-5154c1901255,'--/🌠强调下半开始 --/,src/presets/corridor/v0.86-2.json,835,62,87,默认关闭,user,文本,0,,,0,47,47,f5f1353cc1492ed9b92e21d031075e3992b323086b29a9be83d81f415828d059,本组未启用
+creation-corridor-086,7d06df9d-c56b-4a19-8af6-fd13193f0574,'--/🌀COT(选一个开，注意通用和专用) --/,src/presets/corridor/v0.86-2.json,848,63,74,默认启用,user,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,e5feaf4e-8f5b-4061-8c3b-71c1217ae46b,'--/思维链使用说明(点进来看),src/presets/corridor/v0.86-2.json,862,64,88,默认关闭,system,文本,0,,,1,447,1223,c23940f5fb7faae042dd35d95921d0860be96ff64c0f7849325bd4a61415e6a8,本组未启用
+creation-corridor-086,5281f000-bdc1-4d6f-b584-6cbf58e743dd,🌀通用COT - 分段式(思考更仔细),src/presets/corridor/v0.86-2.json,875,65,75,默认关闭,system,文本,0,,,1,1391,3425,ce6f2bb41c6e3017fe18bd5bda8d8f1c0c00be68f23d3f36fa7157bb1c06f9fb,本组未启用
+creation-corridor-086,f0e4a15c-e05d-4dec-a757-3fa350ac6585,🌀通用COT - 单段(一般这个足够),src/presets/corridor/v0.86-2.json,889,66,89,默认关闭,user,文本,0,,,1,1051,2521,250269b718b804ba9bfc76c6730eaefdd73824ffdf175d7583b14e767dfe3749,本组未启用
+creation-corridor-086,4be291bd-dc50-48e7-81c2-29d8784ca560,🌬️创专用COT - 分段式(思考更仔细),src/presets/corridor/v0.86-2.json,903,67,77,默认关闭,system,文本,0,,,1,5775,13334,1e8d56ed8c0f6c45a32101e075f133c0bb61eee9bc050449803ecdd9bbeb9e67,本组未启用
+creation-corridor-086,11f49b4b-36cd-4945-9bb4-846f5b5c6c84,🌬️创专用COT - 单段(一般这个足够),src/presets/corridor/v0.86-2.json,917,68,78,默认关闭,system,文本,0,,,1,5556,12785,735349bc89282f7bf726ee60821992f2bd649b3b6b4c392c49639d9e26cda1ae,本组未启用
+creation-corridor-086,b253099f-a7fb-4724-8a80-a9193cdb8501,⚙️字数,src/presets/corridor/v0.86-2.json,931,69,65,默认启用,system,文本,0,,,1,55,81,d313131f47f6ac6d49a364d434b65537a9e8b60f219564c2b11fa2bd289441d0,未直接匹配
+creation-corridor-086,7df717ab-2271-4e21-8cd1-165cef0970d1,☁️正文COT: 角色行为,src/presets/corridor/v0.86-2.json,945,70,62,默认关闭,system,文本,0,,,0,1068,2168,b162b65ce61facb4673eced70541f0fa13031f911cb8d93f05d76adad50167a6,本组未启用
+creation-corridor-086,ba1db7a8-42e1-4fa6-b9b9-4f1fe05764cc,☁️正文COT:更激进的角色行为,src/presets/corridor/v0.86-2.json,959,71,63,默认启用,user,文本,0,,,0,1627,3356,98c6eadd259114130aef3b1a665733727c8b74c5bb14a8ae507a664422aa5a3f,逐字片段
+creation-corridor-086,38ddd9c9-68a9-447d-a302-f2a9eacae5dc,⚙️格式要求(创专用),src/presets/corridor/v0.86-2.json,973,72,66,默认关闭,system,文本,0,,,1,2741,5032,c81f2c7002e930baedf6ee8e1ba40416ac00c89a08d2eaa20fb75f7f31d5048f,本组未启用
+creation-corridor-086,c06537df-946b-48b7-97cf-adc3df0ff326,⚙️格式要求(其他卡通用),src/presets/corridor/v0.86-2.json,987,73,67,默认关闭,system,文本,0,,,1,413,629,76bdb1dac7cca3583f59952e72ef589ce003d4a66ef8a6bd14cb7db75ad9eaf3,本组未启用
+creation-corridor-086,6b459179-b3eb-483f-94ea-b48ee60ee500,⚙️格式要求(正文美化),src/presets/corridor/v0.86-2.json,1001,74,68,默认启用,system,文本,0,,,1,540,926,a77c5fdbb1735177f43e4838da72a86a054bf888ce89af3eb9c022568efce6bd,未直接匹配
+creation-corridor-086,43c86a51-0987-48d1-ba3d-ab8fd9131209,🧰角色心声,src/presets/corridor/v0.86-2.json,1015,75,69,默认启用,system,文本,0,,,0,356,812,7c962653c06dd43db7b0b2fefd1af4a5b3132eed7173ad4a2e0aeb1a0c949dcd,逐字片段
+creation-corridor-086,0ecec9da-5fc9-4514-853d-ba9e3a2c33d5,🧰行动选项,src/presets/corridor/v0.86-2.json,1029,76,70,锁定关闭,system,文本,0,,,0,1227,3149,6d2716d71aefd2398ea7bfd8c43e0ac79950c05b905691bf36b565eff409e45d,本组未启用
+creation-corridor-086,188dd4d9-1dc3-4953-ad41-c905a927d95c,🧰MVU格式强化(开额外解析关掉这个),src/presets/corridor/v0.86-2.json,1043,77,90,锁定关闭,system,文本,0,,,0,135,227,8dcb6bc1879a20e72f6fab39773569a35fe50493217eacf59df62685fbe7a0a9,本组未启用
+creation-corridor-086,577793b6-26bc-4405-ba0c-946cf431e55e,🧰css美化(代码token多),src/presets/corridor/v0.86-2.json,1056,78,71,默认关闭,system,文本,0,,,0,669,1789,a0b89a6eb7621bb549e08cfbd71a0ada635804e9d8f13bf5ac89150a08e60a04,本组未启用
+creation-corridor-086,746ac67a-7841-49be-b0a3-b8f1b66e4112,📆摘要,src/presets/corridor/v0.86-2.json,1069,79,72,默认启用,system,文本,0,,,0,210,446,aa673f86467f7522cf01e3d4c0c90af0ba2de50ca61b0918a6b19269f87299ff,逐字片段
+creation-corridor-086,99da4470-2e42-4deb-ac25-c23020abfa98,🎟️角色扮演指导,src/presets/corridor/v0.86-2.json,1083,80,91,默认关闭,user,文本,0,,,1,376,896,3cbecf1ac64ae9e80d4efa6e9d403726a5c7868284ad3a82e67ac39a843bd8fc,本组未启用
+creation-corridor-086,8297c333-754d-4908-b048-bed337b7dd64,'--/🌠强调下半尾部 --/,src/presets/corridor/v0.86-2.json,1097,81,92,默认关闭,user,文本,0,,,0,7,7,fdff1c24647b956613f05c3846c42f7e92090b70af58665782b0d96011f2eed2,本组未启用
+creation-corridor-086,39f866b5-87ff-4cd6-87fa-0943477aadfb,🌐交互要求强调,src/presets/corridor/v0.86-2.json,1110,82,93,默认关闭,user,文本,0,,,1,294,486,6c726da99ad85e00a06f92016f8f8d1298b6147b8e3d9142377acf2c07aa453c,本组未启用
+creation-corridor-086,de8e7880-546d-46ec-a76b-2d01ef52aff2,🌀通用COT - 单段(一般这个足够),src/presets/corridor/v0.86-2.json,1123,83,76,默认启用,system,文本,0,,,1,1198,2924,26945f576c2efb6621c23594bba8cb8ba38c2ae14044ff7b1cd7e734ba5dd046,未直接匹配
+creation-corridor-086,30c215d8-9d67-4e50-86bb-6cd7a7fdcb75,🌐3.1把上面俩关了，用这个,src/presets/corridor/v0.86-2.json,1137,84,94,默认关闭,assistant,文本,0,,,0,175,237,70a82d848145418a38f4d19de9570c02e07b511afbe9a5f835acc7cc70740e55,本组未启用
+creation-corridor-086,676b701d-35ff-40fd-8ccc-209adb695b21,💨大总结,src/presets/corridor/v0.86-2.json,1150,85,80,默认关闭,system,文本,0,,,0,584,1422,a28cce52541ddbf7a05cb05063ff2e4b69b696cfc147e690ed1c631defa67d3c,本组未启用
+creation-corridor-086,d5470994-c10f-444c-9e4c-4b0cf5fc8e06,🗯️拷打,src/presets/corridor/v0.86-2.json,1163,86,81,默认关闭,system,文本,0,,,0,157,331,c90d05a245ba10f23ec2f7eb1a4e7865c74a1d9e23e16fba1a4fae6b3c4ce897,本组未启用
+creation-corridor-086,347f2366-3863-4614-832a-7e37c4e287fe,🤖设定确认,src/presets/corridor/v0.86-2.json,1176,87,95,默认关闭,assistant,文本,0,,,0,35,63,e029f9a9b25432dc35ce70ed627d8a8c9ea5cdba3081e5116640e65fd59a76a6,本组未启用
+creation-corridor-086,882b60bc-d994-4fa3-895f-86b3fe1dd37f,🌐开始任务,src/presets/corridor/v0.86-2.json,1189,88,96,默认关闭,assistant,文本,0,,,0,193,193,82ff295e411a85fc28e6a27d6544fa648bb352543e8a96e64eb3adc3fb28c180,本组未启用
+creation-corridor-086,0e0df634-74f1-4bb6-ad16-16b4c5101edf,'--/聊天历史开始,src/presets/corridor/v0.86-2.json,1202,89,52,默认启用,system,文本,0,,,0,31,59,ad4461808b90721246aa9ced9be3c611014ca96d1747bce5b69e636a0491cc1e,逐字片段
+creation-corridor-086,70277f01-0dfb-4b34-b22a-2437941eb2c3,</Writing>,src/presets/corridor/v0.86-2.json,1216,90,97,默认关闭,system,文本,0,,,0,10,10,890a6888d83139817832d120037f8e4bc44ba3773bcfe5313d6179086c363357,本组未启用
+creation-corridor-086,fbf24a3d-bbe6-4215-85af-93fe726d55ba,🕯️故事基调 - 默认,src/presets/corridor/v0.86-2.json,1229,91,29,默认启用,system,文本,0,,,0,139,287,8b17e467e4cb44a339d2eec70670c803df7efcfcdf9fb5c087cd4e45805c285f,逐字片段
+creation-corridor-086,4c4c6a1f-016f-4c2e-8c21-fd56467f6642,🕯️故事基调 - 自定义,src/presets/corridor/v0.86-2.json,1243,92,31,默认关闭,system,文本,0,,,0,40,52,bd716c62108d7420d76bac9ee294355c678f4a086cde6dca00956ff09b7ba390,本组未启用
+creation-corridor-086,59a3b095-bf44-4065-8238-a1f22e50520a,格式提醒,src/presets/corridor/v0.86-2.json,1257,93,98,默认关闭,user,文本,0,,,0,363,653,0f44013035f2ec2702f13e1e8ea9a7f58c35a82e7be447e29dde843dda1ce54b,本组未启用
+creation-corridor-086,b7adfa1d-b1d7-4f15-99eb-c9c7155bf451,'--/全局写作指导结束,src/presets/corridor/v0.86-2.json,1271,94,99,默认关闭,system,文本,0,,,0,9,21,e38f9d285b0142953ee8567548b9b0a0c9a6ffd71dfedc38288c7901e78d8388,本组未启用
+creation-corridor-086,9f2cc83a-dce8-4ac9-95d1-1747073e8f9a,'--/风格化写作指导,src/presets/corridor/v0.86-2.json,1284,95,100,默认关闭,system,文本,0,,,0,60,180,ef1ecba6f5600fce658640b5e4248ec7ee081d1e57068f7f5b05ea686985f5f9,本组未启用
+creation-corridor-086,f4f4f754-7f02-4178-a5fa-05da69313165,💡对白去油,src/presets/corridor/v0.86-2.json,1297,96,21,默认启用,system,文本,0,,,1,281,755,1745f81047f03e3ba96c69df62a547c87b576fcb167644ae13e70f5b96694c3d,未直接匹配
+creation-corridor-086,e5539b78-8e47-4fbb-b007-20d5071b3225,'--/🥵情色描写开始 /--,src/presets/corridor/v0.86-2.json,1311,97,101,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+creation-corridor-086,b78c5f5a-a3e0-4b11-9c7c-128629e8beaa,🧰MVU更新强化(额外解析关掉),src/presets/corridor/v0.86-2.json,1324,98,102,默认关闭,system,文本,0,,,1,57,99,66e693dd59494848877fdd0553433b7de73b9f8d7890f10046395a4bfc1d04ab,本组未启用
+creation-corridor-086,b0f378e2-619b-4e95-a54a-3177c3e3b9f6,'--/ 创专用COT(选一个开) --/,src/presets/corridor/v0.86-2.json,1337,99,103,默认关闭,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,本组未启用
+creation-corridor-086,c4753575-3e2b-4ebc-bea0-a32d589e41ba,,src/presets/corridor/v0.86-2.json,1350,100,104,默认关闭,system,文本,0,,,1,550,1498,a0221c90c580b2725b38c1e273f7e7ad8a02c0d47cc29a63fab7183d03f798cd,本组未启用
+creation-corridor-086,a3988f0b-ceb0-4700-a686-1cff4cb97c10,🌐底部不要关（开拷打关掉）,src/presets/corridor/v0.86-2.json,1363,101,79,默认启用,user,文本,0,,,0,256,608,8e45873f529669dfa4c345e0319efd6e0978b3ff8b51634ab40db2b2430b21fa,逐字片段
+creation-corridor-086,54d65de5-ffe9-486b-ba09-769d23d0202a,🌊--/格式及附加功能,src/presets/corridor/v0.86-2.json,1377,102,64,默认启用,system,文本,0,,,0,0,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,空
+creation-corridor-086,2a5663b2-5b6d-4750-8c94-e3c8580f6492,'--/背景资料开始,src/presets/corridor/v0.86-2.json,1391,103,46,默认启用,system,文本,0,,,0,57,145,518f1d7cdf0e935e8a326b34060e175afe467a231000f0c80e2164eb87bdeb48,逐字片段
+creation-corridor-086,7fce3997-777d-404e-9823-88516c0a9937,确认任务,src/presets/corridor/v0.86-2.json,1405,104,3,默认启用,assistant,文本,0,,,0,149,417,9c96e9c7ef4a7111fcf9236aa1bd19a8f14b97390eea5dcb6ee95f40ae71463d,逐字片段
