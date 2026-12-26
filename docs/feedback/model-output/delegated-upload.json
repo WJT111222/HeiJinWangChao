@@ -1,0 +1,64 @@
+{
+  "submission": {
+    "submissionId": "6333b714-a3c3-4f19-af8f-e96d46bcaa80",
+    "feedback": {
+      "version": "V1.5.0",
+      "build": "development",
+      "browser": "chrome",
+      "device": "desktop",
+      "kind": "error",
+      "source": "assistant",
+      "errors": [
+        {
+          "attachmentStatus": "attached",
+          "attachmentTime": "2026-12-26T12:25:09.045Z",
+          "ref": 1,
+          "time": "2026-12-26T12:25:09.045Z",
+          "stage": "story",
+          "code": "invalid_output",
+          "classification": "model",
+          "protocol": "openai",
+          "httpStatus": 200,
+          "storyRule": "tag_unclosed"
+        }
+      ],
+      "attachments": [
+        {
+          "errorRef": 1,
+          "content": "<正文>主角在街边观察，"
+        }
+      ]
+    }
+  },
+  "row": {
+    "id": "dd03e867-1aa7-40ef-94a2-daf311708c7b",
+    "payload": {
+      "version": "V1.5.0",
+      "build": "development",
+      "browser": "chrome",
+      "device": "desktop",
+      "kind": "error",
+      "source": "assistant",
+      "errors": [
+        {
+          "attachmentStatus": "attached",
+          "attachmentTime": "2026-12-26T12:25:09.045Z",
+          "ref": 1,
+          "time": "2026-12-26T12:25:09.045Z",
+          "stage": "story",
+          "code": "invalid_output",
+          "classification": "model",
+          "protocol": "openai",
+          "httpStatus": 200,
+          "storyRule": "tag_unclosed"
+        }
+      ],
+      "attachments": [
+        {
+          "errorRef": 1,
+          "content": "<正文>主角在街边观察，"
+        }
+      ]
+    }
+  }
+}

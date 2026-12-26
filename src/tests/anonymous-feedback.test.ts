@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { localFeedbackDatabase } from './fixtures/feedbackDatabase';
 import { parseConfigFileTextToJson } from 'typescript';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import worker from '../worker';
@@ -8,7 +9,7 @@ import { runtimeLogEvent } from '../ui/game/runtimeLog';
 import { prepareErrorPayload } from '../services/feedback/report';
 import { worldDraft, worldState } from './fixtures/world';
 import type { FeedbackDatabase } from '../feedback/database';
-import { feedbackPerMinute } from '../feedback/database';
+import { feedbackOverview, feedbackPerMinute } from '../feedback/database';
 import { feedbackAdminPath, feedbackBytes, feedbackPath } from '../services/feedback/contract';
 import type { FeedbackPayload } from '../services/feedback/contract';
 
@@ -46,25 +47,7 @@ function action(id: string, values: Record<string, string>, origin = base) {
 }
 
 beforeEach(() => {
-  sqlite = new DatabaseSync(':memory:');
-  d1BindCounts = [];
-  sqlite.exec(readFileSync(new URL('../../migrations/feedback/0001_feedback.sql', import.meta.url), 'utf8'));
-  sqlite.exec(readFileSync(new URL('../../migrations/feedback/0002_feedback_digest.sql', import.meta.url), 'utf8'));
-  db = { prepare(sql) {
-    const statement = sqlite.prepare(sql);
-    function bind(...args: Parameters<ReturnType<FeedbackDatabase['prepare']>['bind']>): ReturnType<FeedbackDatabase['prepare']> {
-      d1BindCounts.push(args.length);
-      // SQLite permits more variables than a D1 prepared statement.
-      if (args.length > 100) throw new Error(`D1 bind limit exceeded: ${args.length}`);
-      return {
-        bind,
-        first: async <T>() => (statement.get(...args) as T | undefined) ?? null,
-        all: async <T>() => ({ results: statement.all(...args) as T[] }),
-        run: async () => ({ meta: { changes: Number(statement.run(...args).changes) } }),
-      };
-    }
-    return bind();
-  } };
+  ({ sqlite, db, d1BindCounts } = localFeedbackDatabase());
   asset.mockClear();
 });
 afterEach(() => sqlite.close());
@@ -484,7 +467,7 @@ it('开局时间下钻只接收白名单字段，按实际原因统计且保留�
   expect(overview).toContain('opening_time_unavailable · simulation · 累计 4 次');
 });
 
-it.each(['automatic', 'assistant'])('%s 只接收白名单技术信息，拒绝附件、诊断样本与伪装为规则或错误码的文本', async source => {
+it.each(['automatic', 'assistant'])('%s 保留技术白名单，拒绝手动附件、诊断样本与伪装为规则或错误码的文本', async source => {
   const payload = { ...technical, source };
   for (const extra of [
     { attachments: report.attachments }, { text: '玩家聊天或剧情' }, { version: 'private' }, { build: 'custom' },
@@ -535,4 +518,81 @@ it('来源和版本兼容旧记录，故障分类与错误码匹配同一条日�
   expect(await query('source=assistant&classification=channel&code=timeout')).toContain(delegated);
   const detail = await (await adminRequest(feedbackAdminPath + '/' + delegated)).text();
   for (const label of ['浮生诊断摘要', '渠道异常', 'HTTP 504', '累计 2 次', '累计 1 次']) expect(detail).toContain(label);
+});
+
+it.each(['assistant', 'automatic'])('%s 服务端独立拒绝凭证、思考、隐私结构与不匹配的原文', async source => {
+  const row = { ...failure, attachmentStatus: 'attached', attachmentTime: failure.firstAt };
+  const model = { errorRef: 1, content: '格式错误的合成回复' };
+  const payload = { ...technical, source, errors: [row], attachments: [model] };
+  const invalid = [
+    'Authorization: Bearer synthetic-token', 'Cookie: session=secret', 'api_key="local-example"',
+    'https://example.invalid/chat?key=private', 'ya29.secret-access-token', '{"messages":[{"role":"user","content":"聊天"}]}',
+    '{"saveId":"模拟存档","protagonist":{}}', '{"worldbook":"世界书"}', '<think>公开思考</think>正文',
+    'API Key：synthetic-key', 'Cookie：session=synthetic-cookie', '{"oauthToken":"synthetic-oauth-value"}',
+    '{"clientSecret":"synthetic-client"}', '{"idToken":"synthetic-id"}', '{"parts":[{"thought":true,"text":"hidden"}]}',
+    '{"system_prompt":"private"}', '长'.repeat(30_001),
+  ];
+  for (const attachment of [
+    ...invalid.map(content => ({ ...model, content })),
+    { ...model, errorRef: 2 }, { ...model, reasoning: '思考' }, { ...model, prompt: '完整请求' }, { ...model, truncated: true },
+  ]) expect((await submit({ ...payload, attachments: [attachment] })).status).toBe(400);
+  for (const edit of [
+    { attachmentStatus: 'omitted' }, { attachmentStatus: 'unavailable' }, { attachmentTime: undefined },
+    { stage: 'storage' }, { attachmentTime: '2026-11-24T03:00:59.999Z' }, { attachmentTime: '2026-11-24T03:08:00.001Z' },
+  ]) expect((await submit({ ...payload, errors: [{ ...row, ...edit }] })).status).toBe(400);
+  expect((await submit({ ...payload, attachments: [model, model] })).status).toBe(400);
+  expect((await submit({ ...payload, attachments: undefined })).status).toBe(400);
+  expect(sqlite.prepare('SELECT count(*) AS n FROM feedback').get()?.n).toBe(0);
+
+  const submissionId = crypto.randomUUID();
+  const first = await submit(payload, submissionId);
+  expect(first.status).toBe(201);
+  const { id } = await first.json();
+  const repeat = await submit(payload, submissionId);
+  expect(repeat.status).toBe(200);
+  expect(await repeat.json()).toEqual({ id });
+  expect((await submit({ ...payload, attachments: [{ ...model, content: '被替换的合成回复' }] }, submissionId)).status).toBe(409);
+  const detail = await (await adminRequest(feedbackAdminPath + '/' + id)).text();
+  expect(detail).toContain('已附带原文');
+  expect(detail).toContain(model.content);
+  expect(detail).not.toContain('被替换的合成回复');
+  const overview = await feedbackOverview(db);
+  expect(overview.faults).toMatchObject([{ occurrences: 4 }]);
+  expect(JSON.stringify(overview)).not.toContain(model.content);
+});
+
+it('总览按日志聚合，带附件、多错、旧档与同名并列字段的四组分布均与原始 SQL 一致', async () => {
+  const content = '只在详情可见'.repeat(5_000);
+  const errors = [
+    { ...failure, attachmentStatus: 'attached', attachmentTime: failure.firstAt },
+    { ...failure, ref: 2, stage: 'variables', code: 'invalid_json', attachmentStatus: 'truncated', attachmentTime: failure.time },
+    { ...failure, ref: 3, stage: 'story', code: 'server', attachmentStatus: 'unavailable' },
+  ];
+  const attachments = [{ errorRef: 2, content, truncated: true }, { errorRef: 1, content }];
+  const payload = { ...technical, source: 'assistant', errors, attachments };
+  const response = await submit(payload);
+  expect(response.status).toBe(201);
+  const { id } = await response.json();
+  expect(JSON.parse(String(sqlite.prepare('SELECT payload FROM feedback WHERE id = ?').get(id)?.payload))).toEqual(payload);
+  expect((await submit({ ...payload, attachments: [...attachments, { errorRef: 3, content: '超' }],
+    errors: [...errors.slice(0, 2), { ...errors[2], attachmentStatus: 'attached', attachmentTime: failure.time }] })).status).toBe(400);
+  const omitted = await submit({ ...technical, source: 'assistant', errors: [{ ...failure, attachmentStatus: 'omitted' }] });
+  expect(omitted.status).toBe(201);
+  expect(await (await adminRequest(feedbackAdminPath + '/' + (await omitted.json()).id)).text()).toContain('玩家取消附带');
+  expect((await submit(report)).status).toBe(201);
+  expect((await submit({ ...report, errors: Array.from({ length: 12 }, (_, i) =>
+    ({ ...report.errors[0], ref: i + 1, code: 's_' + i, model: 'm_' + i })) })).status).toBe(201);
+  const overview = await feedbackOverview(db);
+  expect(overview.faults.find(row => row.code === 'tool_failed')?.occurrences).toBe(8);
+  expect(overview.groups).toEqual(['code', 'model', 'stage', 'memory.task'].map(field => sqlite.prepare(`
+    SELECT json_extract(err.value, '$.${field}') AS label, count(*) AS count
+    FROM feedback, json_each(feedback.payload, '$.errors') AS err
+    WHERE label IS NOT NULL GROUP BY label ORDER BY count DESC, label ASC LIMIT 10
+  `).all()));
+  expect(JSON.stringify(overview)).not.toContain('只在详情可见');
+  expect(await (await adminRequest(feedbackAdminPath + '/list')).text()).not.toContain('只在详情可见');
+  const send = mail();
+  sqlite.prepare('UPDATE feedback SET created_at = ?').run(end - 1);
+  await worker.scheduled({ scheduledTime: end }, configured(send));
+  expect(send.mock.calls[0][0].text).not.toContain('只在详情可见');
 });

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { SaveRepository } from '../../services/storage/saveRepository';
 import type { WorkflowView } from '../../assistant/readContext';
+import { FeedbackComposer } from './FeedbackReminder';
 import { Exchange } from './Exchange';
 import type { AssistantProfileState, AssistantScope } from '../../assistant/threads';
 import type { Settings } from '../settings/model';
@@ -108,7 +109,9 @@ function AssistantChat({ faultNotice, scope, settings, repository, workflow, act
 
   return <><Dialog title="智能助手" seal={custom ? '伴' : '浮'} className={'assistant-dialog ' + (desktop ? 'fs-desktop' : 'fs-phone') + (intro ? ' fs-welcome' : '')}
     mobileVariant="sheet" sheetFull fitVisualViewport headerAction={heading} closeLabel="关闭智能助手" onClose={onClose}>
-    {faultNotice}
+    <FeedbackComposer value={{ present: chat.presentFeedback, busy: chat.busy || !!chat.input }}>
+      {faultNotice}
+    </FeedbackComposer>
     <div className={intro ? 'fs-spread assistant-intro' : 'fs-spread'}>
       {desktop && (intro ? <Portrait custom={custom} /> : <Conversations chat={chat} />)}
       <section className="fs-page">

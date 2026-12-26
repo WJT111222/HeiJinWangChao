@@ -1,0 +1,53 @@
+[
+  {
+    "submissionId": "83ddda69-7594-464a-94ad-cc05938c21ba",
+    "feedback": {
+      "version": "V1.5.0",
+      "build": "development",
+      "browser": "chrome",
+      "device": "desktop",
+      "kind": "error",
+      "source": "automatic",
+      "errors": [
+        {
+          "ref": 1,
+          "time": "2026-12-26T12:24:46.811Z",
+          "stage": "variables",
+          "code": "invalid_output",
+          "classification": "model"
+        }
+      ]
+    }
+  },
+  {
+    "submissionId": "ba4b18a8-43a5-45c7-93b9-5dd582f2a5d9",
+    "feedback": {
+      "version": "V1.5.0",
+      "build": "development",
+      "browser": "chrome",
+      "device": "desktop",
+      "kind": "error",
+      "source": "automatic",
+      "errors": [
+        {
+          "attachmentStatus": "attached",
+          "attachmentTime": "2026-12-26T12:24:55.405Z",
+          "ref": 1,
+          "time": "2026-12-26T12:24:55.405Z",
+          "stage": "story",
+          "code": "invalid_output",
+          "classification": "model",
+          "protocol": "openai",
+          "httpStatus": 200,
+          "storyRule": "tag_unclosed"
+        }
+      ],
+      "attachments": [
+        {
+          "errorRef": 1,
+          "content": "<正文>主角在街边观察，"
+        }
+      ]
+    }
+  }
+]

@@ -1,3 +1,5 @@
+import { incidentFromLog, previewIncidents } from '../services/feedback/incidents';
+import { FeedbackCorrelation } from '../services/feedback/report';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSystemConfig, initializeSystem } from '../domain/systemFlow/templates';
@@ -91,6 +93,8 @@ it.each([['非 JSON 的真实回包', 'json'], ['{"products":[{"name":"字段不
     expect(error).toMatchObject({ code: 'invalid_output' });
     expect(readFailureDiagnostic(error)).toMatchObject({ systemShopStep: step, parseInputChars: text.length });
     const row = runtimeLogEvent(1, 'system-shop-refresh', 'failed', error, { saveRef: 'save-a', turnRef: 'open' });
+    new FeedbackCorrelation().record(row, before.state.saveId, before.draft?.turnId, error);
+    expect(previewIncidents([incidentFromLog(row)!]).attachments).toEqual([{ errorRef: 1, content: text }]);
     const raw = stageResponses.getSnapshot().find(record => record.id === runtimeLogResponseId(row));
     expect(raw).toMatchObject({ status: 'failed', text, stage: 'system-shop-refresh', wireState: 'complete' });
     expect(send).toHaveBeenCalledTimes(1);

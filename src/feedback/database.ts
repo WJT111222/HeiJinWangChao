@@ -119,14 +119,19 @@ export async function feedbackOverview(db: FeedbackDatabase) {
   const counts = db.prepare('SELECT status, count(*) AS count FROM feedback GROUP BY status')
     .all<{ status: FeedbackStatus; count: number }>();
   const recent = listFeedback(db, { type: '', q: '', model: '', code: '', order: 'newest', page: 1 });
-  const stats = Promise.all((['code', 'model', 'stage', 'memory.task'] as const).map(async field => {
-    const { results } = await db.prepare(`
-      SELECT json_extract(err.value, '$.${field}') AS label, count(*) AS count
-      FROM feedback, json_each(feedback.payload, '$.errors') AS err
-      WHERE label IS NOT NULL GROUP BY label ORDER BY count DESC, label ASC LIMIT 10
-    `).all<{ label: string; count: number }>();
-    return results;
-  }));
-  const [totals, newest, groups, faults] = await Promise.all([counts, recent, stats, frequentFaults(db)]);
+  // Scan the report JSON once for all four dimensions. Keep attachment text out of the projection.
+  const stats = db.prepare(`
+    WITH ranked AS (
+      SELECT field.key AS dimension, field.value AS label, count(*) AS count,
+        row_number() OVER (PARTITION BY field.key ORDER BY count(*) DESC, field.value ASC) AS rank
+      FROM feedback, json_each(payload, '$.errors') AS err,
+        json_each(json_extract(err.value, '$.code', '$.model', '$.stage', '$.memory.task')) AS field
+      WHERE kind = 'error' AND field.value IS NOT NULL GROUP BY field.key, field.value
+    )
+    SELECT dimension, label, count FROM ranked WHERE rank <= 10 ORDER BY dimension, rank
+  `).all<{ dimension: number; label: string; count: number }>();
+  const [totals, newest, distribution, faults] = await Promise.all([counts, recent, stats, frequentFaults(db)]);
+  const groups = [0, 1, 2, 3].map(index => distribution.results
+    .filter(row => row.dimension === index).map(({ label, count }) => ({ label, count })));
   return { totals: totals.results, newest: newest.rows.slice(0, 5), groups, faults };
 }

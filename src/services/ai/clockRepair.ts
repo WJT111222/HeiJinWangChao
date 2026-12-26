@@ -93,7 +93,7 @@ export async function parseSceneWithClockRepair(text: string, context: ClockRepa
       // Never escalate a failed single-field repair to a new paid full-stage attempt.
       const stopped = failure instanceof AiError ? failure : new AiError('variable_runtime');
       manualRetryOnly.add(stopped);
-      stageResponses.update(responseId, { status:'failed', error:safeAiError(stopped), notes:[note] }, secrets);
+      stageResponses.update(responseId, { status:'failed', error:safeAiError(stopped), notes:[note] }, secrets, stopped);
       throw stopped;
     }
   }

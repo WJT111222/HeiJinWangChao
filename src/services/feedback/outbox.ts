@@ -29,10 +29,12 @@ function automaticIncident(task: Task) {
   return feedback.errors[0] as Incident;
 }
 
-function collect(tasks: Task[], incident: Incident, now: number) {
-  const feedback = previewIncidents([incident]);
+function collect(tasks: Task[], incident: Incident, now: number, includeContent: boolean) {
+  const feedback = previewIncidents([incident], includeContent);
   feedback.source = 'automatic';
   const error = feedback.errors[0];
+  // A pre-upgrade grant keeps the original technical wire format.
+  if (!includeContent) delete error.attachmentStatus;
   const at = Date.parse(error.time);
   error.time = new Date(at).toISOString();
   const match = tasks.find(task => {
@@ -52,6 +54,13 @@ function collect(tasks: Task[], incident: Incident, now: number) {
     previous.count = count + 1;
     previous.firstAt = new Date(Math.min(Date.parse(previous.firstAt ?? previous.time), at)).toISOString();
     if (at > Date.parse(previous.time)) previous.time = error.time;
+    // Keep the first usable sample with its actual occurrence time, even for out-of-order events.
+    const aggregate = match.submission.feedback;
+    if (aggregate.kind === 'error' && !aggregate.attachments && feedback.attachments) {
+      aggregate.attachments = feedback.attachments;
+      aggregate.errors[0].attachmentTime = error.attachmentTime;
+      aggregate.errors[0].attachmentStatus = error.attachmentStatus;
+    }
     return;
   }
   if (tasks.length === maxTasks) return;
@@ -69,6 +78,13 @@ function finish(task: Task, now: number, retry: boolean) {
     return;
   }
   task.closed = true;
+  // Only technical fields are needed for cooldown. Retries above keep their exact body.
+  const { feedback } = task.submission;
+  if (feedback.kind === 'error' && feedback.attachments) {
+    delete feedback.attachments;
+    delete feedback.errors[0].attachmentStatus;
+    delete feedback.errors[0].attachmentTime;
+  }
   const type = automaticIncident(task)!.classification;
   task.expires = now + (type === 'channel' || type === 'configuration' ? 360 : 30) * minute;
 }
@@ -83,7 +99,7 @@ async function openOutbox() {
 
 // IDB read-write transactions serialize all tabs. Persist the claim before doing network I/O,
 // so a tab crash can resume the identical submission after the lease, never a second report.
-export async function advanceOutbox(grant: string, online: boolean, event?: Incident | Result) {
+export async function advanceOutbox(grant: string, online: boolean, event?: Incident | Result, includeContent = false) {
   const db = await openOutbox();
   try {
     return await transaction(db, ['queue'], 'readwrite', async tx => {
@@ -94,13 +110,15 @@ export async function advanceOutbox(grant: string, online: boolean, event?: Inci
       if (Array.isArray(stored)) for (const raw of stored.slice(0, maxTasks)) {
         const item = taskSchema.safeParse(raw).data;
         if (!item || item.expires <= now || !automaticIncident(item)) continue;
+        const { feedback } = item.submission;
+        if (!includeContent && feedback.kind === 'error' && feedback.attachments) continue;
         if (event && 'submissionId' in event && event.submissionId === item.submission.submissionId) {
           finish(item, now, event.retry);
         }
         if (!item.closed && item.attempts > retryDelays.length && item.due <= now) finish(item, now, false);
         tasks.push(item);
       }
-      if (event && 'stage' in event) collect(tasks, event, now);
+      if (event && 'stage' in event) collect(tasks, event, now, includeContent);
       const ready = tasks.filter(item => {
         if (item.closed) return false;
         const incident = automaticIncident(item)!;

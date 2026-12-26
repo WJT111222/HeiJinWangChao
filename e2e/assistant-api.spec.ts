@@ -1,5 +1,7 @@
+import { writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { calls } from './helpers/actionRecovery';
+import { calls, plan, send, setup, stopped } from './helpers/actionRecovery';
+import { localFeedback } from './helpers/feedbackServer';
 import { ask, chat, credential, open, prepare, type Wire } from './helpers/assistantActions';
 import { waitForCommittedTurn } from './helpers/gameLayout';
 import { expect, test } from './helpers/test';
@@ -179,4 +181,63 @@ test('测试游戏分配只发送短测试，清除专属配置后仍可使用�
   expect(await gameSettings(page)).toEqual(before);
   expect(posts).toHaveLength(0);
   expect(await calls(page)).toEqual([]);
+});
+
+test('自动上报旧授权仍只发技术报告，玩家确认新范围后发送真实故障原文', { tag: '@core' }, async ({ page, isMobile }, info) => {
+  const server = await localFeedback(page);
+  try {
+    await page.goto('/prompts/manifest.json');
+    await page.evaluate(() => localStorage.setItem('heijin.feedback.assistance.v1.automatic', crypto.randomUUID()));
+    await setup(page);
+    await open(page, isMobile);
+    await settings(page, isMobile);
+    const options = api(page).getByRole('region', { name: '故障协助' });
+    const approve = button(page, '确认新版上报范围');
+    await expect(options.getByLabel('自动错误上报')).toBeChecked();
+    await expect(options).toContainText('仍仅发送技术信息');
+    await expect(options).toContainText('原文可能包含游戏剧情及角色信息');
+    await expect(options.getByRole('checkbox')).toHaveCount(3);
+    await options.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    expect(await options.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath('automatic-upgrade.png') });
+    expect(await page.evaluate(async () => {
+      const { captureModelFailure } = await import('/src/tests/fixtures/automaticReport.ts' as string);
+      return captureModelFailure('variables', '旧范围不可发送此原文');
+    })).toBe('attached');
+    await expect.poll(() => server.rows().length).toBe(1);
+    expect(server.uploads[0].feedback).toMatchObject({ source: 'automatic', errors: [{ stage: 'variables', code: 'invalid_output' }] });
+    expect(server.rows()[0].payload).toEqual(server.uploads[0].feedback);
+    expect(JSON.stringify(server.uploads)).not.toMatch(/旧范围不可发送此原文|attachments|attachmentStatus/);
+    await approve.click();
+    await expect(approve).toHaveCount(0);
+    await options.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: info.outputPath('automatic-options.png') });
+    await page.getByLabel('关闭 API 设置').click();
+    await page.getByLabel('关闭智能助手').click();
+    await page.reload();
+    await waitForCommittedTurn(page, 1);
+    await plan(page, 'incomplete');
+    await send(page);
+    await stopped(page);
+    await expect.poll(() => server.rows().length).toBe(2);
+    expect(await calls(page)).toHaveLength(1);
+    expect(server.uploads).toHaveLength(2);
+    const { feedback } = server.uploads[1];
+    const text = '<正文>主角在街边观察，';
+    expect(feedback).toMatchObject({ source: 'automatic',
+      errors: [{ ref: 1, stage: 'story', code: 'invalid_output', attachmentStatus: 'attached' }],
+      attachments: [{ errorRef: 1, content: text }] });
+    expect(JSON.stringify(feedback)).not.toMatch(/按本轮行动继续|thinking|沿江走一走|synthetic|save-a|GAME_CONTEXT/);
+    const accepted = server.rows()[1];
+    expect(accepted.payload).toEqual(feedback);
+    await writeFile(info.outputPath('automatic-payload.json'), JSON.stringify(server.uploads, null, 2));
+    await page.goto('/admin/feedback/' + accepted.id);
+    const item = page.locator('#attachment-1');
+    await expect(item).toContainText('已附带原文');
+    await item.locator('summary').click();
+    await expect(item.locator('pre')).toHaveText(text);
+    await item.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: info.outputPath('automatic-admin.png') });
+  } finally { server.close(); }
 });

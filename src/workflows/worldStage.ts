@@ -152,7 +152,7 @@ export class WorldStage {
         attempt.check();
         return saved;
       } catch (error) {
-        if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', error: safeAiError(error) }, secrets);
+        if (responseInspectionId) stageResponses.update(responseInspectionId, { status: 'failed', error: safeAiError(error) }, secrets, error);
         try {
           attempt.check();
           const safe = safeAiError(error);

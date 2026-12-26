@@ -7,8 +7,11 @@ export interface DiagnosticSettings {
   reminders: boolean;
   automatic: boolean;
   deepAnalysis: boolean;
+  legacyGrant?: string;
 }
 const settingPrefix = 'heijin.feedback.assistance.v1.';
+const automaticKey = settingPrefix + 'automatic';
+const consentKey = settingPrefix + 'automaticModelOutput';
 const defaults: DiagnosticSettings = { reminders: true, automatic: false, deepAnalysis: false };
 let snapshot = defaults;
 const listeners = new Set<() => void>();
@@ -17,16 +20,19 @@ const listeners = new Set<() => void>();
 // A fresh local-only grant separates opt-ins. Off → on cannot revive earlier work.
 function preferences() {
   try {
-    const grant = submissionIdSchema.safeParse(localStorage.getItem(settingPrefix + 'automatic')).data;
+    const grant = submissionIdSchema.safeParse(localStorage.getItem(automaticKey)).data;
     return { reminders: localStorage.getItem(settingPrefix + 'reminders') !== 'false',
-      deepAnalysis: localStorage.getItem(settingPrefix + 'deepAnalysis') === 'true', grant };
-  } catch { return { reminders: true, deepAnalysis: false, grant: undefined }; }
+      deepAnalysis: localStorage.getItem(settingPrefix + 'deepAnalysis') === 'true', grant,
+      includeContent: !!grant && localStorage.getItem(consentKey) === grant };
+  } catch { return { reminders: true, deepAnalysis: false, grant: undefined, includeContent: false }; }
 }
 
 export function readDiagnosticSettings(): DiagnosticSettings {
-  const { reminders, deepAnalysis, grant } = preferences();
-  if (snapshot.reminders !== reminders || snapshot.deepAnalysis !== deepAnalysis || snapshot.automatic !== Boolean(grant))
-    snapshot = { reminders, deepAnalysis, automatic: Boolean(grant) };
+  const { reminders, deepAnalysis, grant, includeContent } = preferences();
+  const legacyGrant = includeContent ? undefined : grant;
+  if (snapshot.reminders !== reminders || snapshot.deepAnalysis !== deepAnalysis ||
+    snapshot.automatic !== Boolean(grant) || snapshot.legacyGrant !== legacyGrant)
+    snapshot = { reminders, deepAnalysis, automatic: Boolean(grant), legacyGrant };
   return snapshot;
 }
 
@@ -35,12 +41,30 @@ export function subscribeDiagnosticSettings(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function updateDiagnosticSettings(changes: Partial<DiagnosticSettings>): boolean {
+// Consent is bound to one opt-in. A stale upgrade button can never turn reporting on.
+export function acceptAutomaticScope(grant: string): boolean {
+  try {
+    if (preferences().grant !== grant) return false;
+    localStorage.setItem(consentKey, grant);
+    return true;
+  } catch { return false; }
+  finally { changed(); }
+}
+
+export function updateDiagnosticSettings(changes: Partial<Omit<DiagnosticSettings, 'legacyGrant'>>): boolean {
   try {
     if (changes.automatic !== undefined) {
       const { grant } = preferences();
-      localStorage.setItem(settingPrefix + 'automatic', changes.automatic ? grant ?? crypto.randomUUID() : '');
-      if (grant && !changes.automatic && grant !== activeGrant) void clearOutbox(grant).catch(() => {});
+      if (changes.automatic && !grant) {
+        // Keep the old grant key authoritative, including for revocation by an older tab.
+        // Write consent first so a failed second write never enables reporting.
+        const next = crypto.randomUUID();
+        localStorage.setItem(consentKey, next);
+        localStorage.setItem(automaticKey, next);
+      } else if (!changes.automatic) {
+        localStorage.setItem(automaticKey, '');
+        if (grant && grant !== activeGrant) void clearOutbox(grant).catch(() => {});
+      }
     }
     for (const key of ['reminders', 'deepAnalysis'] as const)
       if (changes[key] !== undefined) localStorage.setItem(settingPrefix + key, String(changes[key]));
@@ -54,9 +78,11 @@ let activeGrant: string | undefined;
 const sending = new Map<AbortController, string>();
 
 async function processQueue(grant: string, event?: Incident | Result) {
-  if (preferences().grant !== grant) return;
-  const { submission, wake } = await advanceOutbox(grant, navigator.onLine !== false, event);
-  if (preferences().grant !== grant) {
+  const scope = preferences();
+  if (scope.grant !== grant) return;
+  const { submission, wake } = await advanceOutbox(grant, navigator.onLine !== false, event, scope.includeContent);
+  const current = preferences();
+  if (current.grant !== grant || (!current.includeContent && submission?.feedback.kind === 'error' && submission.feedback.attachments)) {
     await clearOutbox(grant);
     return;
   }

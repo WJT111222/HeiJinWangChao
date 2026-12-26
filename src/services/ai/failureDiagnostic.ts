@@ -15,6 +15,7 @@ import { manualRetryOnly, AiError, programFailureCodes } from './errors';
 import type { AiErrorCode } from './errors';
 import { redactInspection, requestInspections } from './inspection';
 import { secretFor, type RequestSnapshot } from './snapshot';
+import { failureResponseId, linkFailureResponse } from '../feedback/responseLink';
 import { cleanFeedbackText, containsPrivateDump } from '../feedback/textSafety';
 import { diagnosticSource, redactDiagnosticLinks } from './diagnosticSource';
 import { responseErrorFields } from './responseContent';
@@ -345,6 +346,8 @@ function rememberDiagnostic(error: object, diagnostic: FailureDiagnostic) {
 }
 
 export function carryFailureDiagnostic(from: unknown, to: unknown) {
+  const responseId = failureResponseId(from);
+  if (responseId) linkFailureResponse(to, responseId);
   const diagnostic = readFailureDiagnostic(from);
   if (!diagnostic || typeof to !== 'object' || to === null || to === from) return;
   if (!readFailureDiagnostic(to)) rememberDiagnostic(to, diagnostic);
