@@ -5,7 +5,9 @@
 
 根目录 `prompts/` 保存按模块 ID 注册的完整默认稿。`manifest.ts` 校验注册元数据，`loader.ts` 通过 Vite raw import 延迟读取 Markdown，核对 SHA-256 和 Unicode 码点数。
 
-冒险模式未覆盖的正文规划在原模块内选择 [开局](adventurePlanning/opening.md) 或 [普通回合](adventurePlanning/regular.md) 整稿。探索模式、编辑器默认原文和恢复入口仍使用原资源。玩家等值覆盖仍优先，文学预设仍跳过这两份规划。维护方法与完整请求对照见 [第二阶段 5/8](../../docs/refactor-round2/phase2/05-adventure-story-explicit.md)。
+正文规划的四份完整稿均为离线生成物。请只编辑 [共同模板及模式参数](../../scripts/prompt-fragments/planning/)，开局用 `opening.md`、普通回合用 `regular.md`，模式差异集中在 `modes.json` 的 A01 和 A02。运行 `node scripts/sync-command-catalog-fragment.mjs --planning --sync` 生成，用 `--check` 替换最后的 `--sync` 可只读核对。
+
+探索模式和编辑器默认原文仍读 [基础稿](../../prompts/planning/)。冒险模式未覆盖时按原 ID 选择 [冒险稿](adventurePlanning/)。玩家等值覆盖仍优先，恢复默认后重新按玩法选择。文学预设仍跳过两份规划。详见 [第二阶段 5/8](../../docs/refactor-round2/phase2/05-adventure-story-explicit.md)。
 
 `composePrompt()` 读取调用者提供的正式状态快照、严格 V1 设置和相符的 M1 草稿，根据阶段、opening/regular、七项设置、相关变量域和单一记忆任务选择资源。固定身份/双世界书/输出/常驻模块不能排序，可移动模块只允许同组已有槽位置换。所有必需占位符替换后仍有 `{{...}}` 会阻止请求。
 
