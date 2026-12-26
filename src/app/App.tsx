@@ -1,3 +1,6 @@
+import { FaultNotice } from '../ui/assistant/FaultNotice';
+import { FaultContext, useFaultInbox } from '../ui/assistant/faultInbox';
+import type { ReadHost } from '../assistant/session';
 import { AssistantEntry } from '../ui/assistant/AssistantEntry';
 import { ActiveAssistant, useAssistantProfile } from '../ui/assistant/useAssistantProfile';
 import { MusicProvider } from '../ui/music/MusicProvider';
@@ -184,6 +187,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     /** 读档时的存档实例身份（导入备份后才有），人物管理据此证明操作的是同一条时间线。 */
     instance?: string;
   }>();
+  const faults = useFaultInbox(JSON.stringify([route, loaded?.state.createdAt, loaded?.instance, loaded?.undoGeneration]), settings);
+  const storageFailure = useEffectEvent((failure: unknown) => faults.failure('storage', failure));
   const [error, setError] = useState(initial.warning);
   useEffect(() => {
     if (!initial.legacyDraft) return;
@@ -282,8 +287,9 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       setListAuthorization(authorization);
       setListError('');
       setError(current => [listFailure, loadFailure, staleListDelete].includes(current) ? '' : current);
-    } catch {
+    } catch (failure) {
       if (request !== listRequest.current) return;
+      storageFailure(failure);
       setListError(listFailure);
       if (showAlert) setError(listFailure);
     } finally {
@@ -315,6 +321,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       }
     }).catch(failure => {
       if (signal.aborted) return;
+      storageFailure(failure);
       setDatabaseOpenError(saveDatabaseOpenMessage(failure, lastOpenFailure?.upgrade));
       setLoading(false);
     });
@@ -377,8 +384,9 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
             setLoading(false);
           }
         })
-        .catch(() => {
+        .catch(failure => {
           if (!disposed) {
+            storageFailure(failure);
             setLoaded(undefined);
             setError(loadFailure);
             setLoading(false);
@@ -523,6 +531,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
         }
       }
     } catch (e) {
+      faults.failure('storage', e);
       setError(e instanceof Error ? e.message : '保存失败，请重试。');
     } finally {
       lock.current = false;
@@ -564,6 +573,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
       // Deletion has committed. A later refresh failure must not claim it rolled back.
       if (window.location.hash === route) await querySaveList(repository, true);
     } catch (error) {
+      if (!signal.aborted) faults.failure('storage', error);
       if (signal.aborted) setDeleteError('删除期间开始重新读取存档列表，本次未删除数据。');
       else setDeleteError(error instanceof DataError && ['HISTORY_RECOVERY_REQUIRED', 'THEATER_RECOVERY_REQUIRED','IMAGE_RECOVERY_REQUIRED'].includes(error.code)
         ? error.message : '删除失败，存档可能已更新或存储不可用。请刷新列表后重试；本次未删除数据。');
@@ -665,7 +675,16 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
         onLocalDirtyChange={setLocalSettingsDirty} onAiDirtyChange={setAiSettingsDirty} onSummaryDirtyChange={setSummarySettingsDirty} onOpenNotice={notices.open} />
     </ArchivePanel>
   );
+  const assistantActions: NonNullable<ReadHost['actions']> = {
+    onVariablesSaved: result => flushSync(() => variablesSaved(result)),
+    saveSettings: (next, base) => flushSync(() => saveSettings(next, base)),
+  };
+  const faultNotice = <FaultNotice host={{
+    scope: gameRoute && loaded ? { saveId: loaded.state.saveId, createdAt: loaded.state.createdAt, instance: loaded.instance } : null,
+    actions: assistantActions, repository, get workflow() { return workflowView.current; }, settings: () => settings,
+  }} />;
   return (
+    <FaultContext value={faults}>
     <ActiveAssistant value={assistantProfile.profile.active ? assistantProfile.profile.custom : undefined}>
     <MusicProvider save={loaded && route === `#game/${loaded.state.saveId}` ? loaded.state : undefined}>
     <div ref={shell} data-immersive={gameRoute && immersive || undefined} className={gameRoute ? 'app-shell app-shell-game' : route === '#create' ? 'app-shell' : 'app-shell app-shell-home'}>
@@ -740,7 +759,7 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
               immersive={immersive}
               onExitReading={leaveReading}
               openingStart={openingStart.current}
-              assistantRuntime={assistantVisible ? workflowView : undefined}
+              assistantRuntime={workflowView}
               onOpenAssistant={openAssistant}
               onOpenSettings={() => settingsOpen?requestSettingsClose():openSettings()}
               theaterLeave={theaterLeave}
@@ -825,12 +844,10 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
           </>}
         </HomeScreen>
       )}
-      {panel && assistantVisible && <AssistantHost launch={panel.launch} controller={assistantProfile}
+      {!assistantVisible && faultNotice}
+      {panel && assistantVisible && <AssistantHost faultNotice={faultNotice} launch={panel.launch} controller={assistantProfile}
         key={JSON.stringify(assistant)} scope={panel.scope} repository={repository}
-        actions={{
-          onVariablesSaved: result => flushSync(() => variablesSaved(result)),
-          saveSettings: (next, base) => flushSync(() => saveSettings(next, base)),
-        }}
+        actions={assistantActions}
         workflow={workflowView} settings={settings} onClose={() => setAssistant(undefined)} />}
       {saveReportOpen && <Dialog paperPalette tone="paper" title="上报读档问题" small mobileVariant="sheet" onClose={() => setSaveReportOpen(false)}>
         {persistence !== undefined && <SaveDatabaseOpenDiagnostics persistence={persistence}/>}
@@ -902,5 +919,6 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     </div>
     </MusicProvider>
     </ActiveAssistant>
+    </FaultContext>
   );
 }

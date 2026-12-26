@@ -96,7 +96,6 @@
   flex-direction: column;
   align-items: start;
   justify-content: center;
-  min-height: 100%;
   padding: 20px;
   overflow-wrap: anywhere;
   color: var(--muted);

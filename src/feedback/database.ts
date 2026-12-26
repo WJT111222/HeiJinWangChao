@@ -1,6 +1,6 @@
 import { feedbackSchema } from '../services/feedback/contract';
 import type { SummaryKind } from '../domain/memories/configuration';
-import type { FeedbackPayload, FeedbackStatus, feedbackErrorStages } from '../services/feedback/contract';
+import type { FeedbackClassification, FeedbackPayload, FeedbackSource, FeedbackStatus, feedbackErrorStages } from '../services/feedback/contract';
 
 type SqlValue = string | number | null;
 interface Statement {
@@ -54,24 +54,28 @@ export async function deleteFeedback(db: FeedbackDatabase, id: string) {
 
 export interface FeedbackFilters {
   q: string; type: string; model: string; code: string; stage?: keyof typeof feedbackErrorStages; memoryTask?: SummaryKind; order: 'newest' | 'oldest'; page: number;
+  source?: FeedbackSource; classification?: FeedbackClassification; version?: string;
 }
 export interface ListRow {
   id: string; created_at: number; status: FeedbackStatus; kind: 'suggestion' | 'error';
-  category: string | null; excerpt: string | null;
+  category: string | null; excerpt: string | null; source: FeedbackSource; version: string;
 }
+const sourceSql = "coalesce(json_extract(payload, '$.source'), 'manual')";
 export const pageSize = 25;
 export async function listFeedback(db: FeedbackDatabase, filter: FeedbackFilters) {
   const conditions: string[] = [];
   const params: SqlValue[] = [];
   if (filter.type === 'error') conditions.push("kind = 'error'");
   else if (filter.type) { conditions.push('category = ?'); params.push(filter.type); }
+  if (filter.source) { conditions.push(`${sourceSql} = ?`); params.push(filter.source); }
+  if (filter.version) { conditions.push("json_extract(payload, '$.version') = ?"); params.push(filter.version); }
   if (filter.q) {
     conditions.push("instr(lower(coalesce(json_extract(payload, '$.text'), '')), lower(?)) > 0");
     params.push(filter.q);
   }
   const logs = [];
   for (const [field, value] of [['model', filter.model], ['code', filter.code],
-    ['stage', filter.stage], ['memory.task', filter.memoryTask]] as const) {
+    ['stage', filter.stage], ['memory.task', filter.memoryTask], ['classification', filter.classification]] as const) {
     if (!value) continue;
     logs.push(`json_extract(value, '$.${field}') = ?`);
     params.push(value);
@@ -80,10 +84,34 @@ export async function listFeedback(db: FeedbackDatabase, filter: FeedbackFilters
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   const order = filter.order === 'oldest' ? 'ASC' : 'DESC';
   const { results } = await db.prepare(`
-    SELECT id, created_at, status, kind, category, substr(json_extract(payload, '$.text'), 1, 120) AS excerpt
+    SELECT id, created_at, status, kind, category, substr(json_extract(payload, '$.text'), 1, 120) AS excerpt,
+      ${sourceSql} AS source, json_extract(payload, '$.version') AS version
     FROM feedback ${where} ORDER BY created_at ${order}, id ${order} LIMIT ? OFFSET ?
   `).bind(...params, pageSize + 1, (filter.page - 1) * pageSize).all<ListRow>();
   return { rows: results.slice(0, pageSize), more: results.length > pageSize };
+}
+
+// Aggregate occurrences, not receipts. Legacy logs lack count/firstAt and represent a single occurrence.
+async function frequentFaults(db: FeedbackDatabase) {
+  const { results } = await db.prepare(`
+    SELECT json_extract(payload, '$.version') AS version, json_extract(err.value, '$.stage') AS stage,
+      json_extract(err.value, '$.code') AS code, json_extract(err.value, '$.classification') AS classification,
+      json_extract(err.value, '$.protocol') AS protocol, json_extract(err.value, '$.httpStatus') AS httpStatus,
+      json_extract(err.value, '$.domainRule') AS domainRule, json_extract(err.value, '$.storyRule') AS storyRule,
+      json_extract(err.value, '$.worldRule') AS worldRule, json_extract(err.value, '$.variableStep') AS variableStep,
+      sum(coalesce(json_extract(err.value, '$.count'), 1)) AS occurrences,
+      min(strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(json_extract(err.value, '$.firstAt'), json_extract(err.value, '$.time')))) AS firstAt,
+      max(strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(err.value, '$.time'))) AS lastAt
+    FROM feedback, json_each(payload, '$.errors') AS err
+    GROUP BY version, stage, code, classification, protocol, httpStatus, domainRule, storyRule, worldRule, variableStep
+    ORDER BY occurrences DESC, lastAt DESC LIMIT 10
+  `).all<{
+    version: string; stage: keyof typeof feedbackErrorStages; code: string; classification: FeedbackClassification | null;
+    protocol: string | null; httpStatus: number | null; domainRule: string | null;
+    storyRule: string | null; worldRule: string | null; variableStep: string | null;
+    occurrences: number; firstAt: string; lastAt: string;
+  }>();
+  return results;
 }
 
 export async function feedbackOverview(db: FeedbackDatabase) {
@@ -98,6 +126,6 @@ export async function feedbackOverview(db: FeedbackDatabase) {
     `).all<{ label: string; count: number }>();
     return results;
   }));
-  const [totals, newest, groups] = await Promise.all([counts, recent, stats]);
-  return { totals: totals.results, newest: newest.rows.slice(0, 5), groups };
+  const [totals, newest, groups, faults] = await Promise.all([counts, recent, stats, frequentFaults(db)]);
+  return { totals: totals.results, newest: newest.rows.slice(0, 5), groups, faults };
 }

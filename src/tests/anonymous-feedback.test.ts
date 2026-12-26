@@ -441,3 +441,60 @@ it('预览和缺少配置时不读取 D1，公开路径不能触发发信', asyn
   for (const field of ['d1_databases', 'send_email', 'triggers']) expect(parsed.config.previews).not.toHaveProperty(field);
   expect(parsed.config.vars).not.toHaveProperty('FEEDBACK_DIGEST_TO');
 });
+
+const failure = { ref: 1, stage: 'assistant', code: 'tool_failed', classification: 'program', count: 4,
+  firstAt: '2026-11-24T03:01:00.000Z', time: '2026-11-24T03:08:00.000Z' } as const;
+const technical = { ...runtime, version: 'V1.5.0', kind: 'error', source: 'automatic', errors: [failure] } as const;
+
+it.each(['automatic', 'assistant'])('%s 只接收白名单技术信息，拒绝附件、诊断样本与伪装为规则或错误码的文本', async source => {
+  const payload = { ...technical, source };
+  for (const extra of [
+    { attachments: report.attachments }, { text: '玩家聊天或剧情' }, { version: 'private' }, { build: 'custom' },
+    ...[{ model: 'my-private-model' }, { fieldPath: 'private' }, { code: 'private' }, { diagnostic: {} },
+      { storyRule: 'private' }, { domainRule: 'private' }, { variableStep: 'private' }, { worldRule: 'private' },
+      { classification: undefined }, { count: 0 }, { firstAt: '2026-11-25T03:08:00.000Z' }]
+      .map(fields => ({ errors: [{ ...failure, ...fields }] })),
+  ]) expect((await submit({ ...payload, ...extra })).status).toBe(400);
+  expect(sqlite.prepare('SELECT * FROM feedback').all()).toHaveLength(0);
+  const errors = [
+    { ...failure, stage: 'memory', code: 'MEMORY_TIMELINE_CHANGED' },
+    { ...failure, ref: 2, stage: 'storage', code: 'storage' },
+    { ...failure, ref: 3, stage: 'variables', code: 'data_integrity', domainRule: 'missing_person', variableStep: 'simulation' },
+    { ...failure, ref: 4, stage: 'story', code: 'invalid_output', storyRule: 'tag_missing' },
+    { ...failure, ref: 5, stage: 'world', code: 'data_integrity', worldRule: 'location_reference' },
+  ];
+  expect((await submit({ ...payload, errors })).status).toBe(201);
+  expect((await submit({ ...payload, source: 'manual', errors })).status).toBe(400);
+});
+
+it('来源和版本兼容旧记录，故障分类与错误码匹配同一条日志，重发不重复累计', async () => {
+  const token = crypto.randomUUID();
+  const automatic = await submit(technical, token);
+  expect(automatic.status).toBe(201);
+  const { id } = await automatic.json();
+  const duplicate = await submit(technical, token);
+  expect(duplicate.status).toBe(200);
+  expect(await duplicate.json()).toEqual({ id });
+  const latest = '2026-11-24T03:15:00.000Z';
+  const { id: delegated } = await (await submit({ ...technical, source: 'assistant', errors: [
+    { ...failure, firstAt: failure.time, time: latest, count: 2 },
+    { ref: 2, stage: 'entities', code: 'timeout', classification: 'channel', httpStatus: 504, time: latest },
+  ] })).json();
+  const { id: legacy } = await (await submit(report)).json();
+  const overview = await (await adminRequest()).text();
+  for (const label of ['玩家手动提交', '系统自动上报', '浮生受托提交', '累计 6 次', failure.firstAt, latest])
+    expect(overview).toContain(label);
+  const query = (value: string) => adminRequest(feedbackAdminPath + '/list?' + value).then(result => result.text());
+  const old = await query('source=manual&version=V1.0');
+  expect(old).toContain(legacy);
+  expect(old).not.toContain(id);
+  expect(await query('version=V1.5.0')).not.toContain(legacy);
+  expect(await query('version=' + encodeURIComponent("' OR 1=1 --"))).not.toContain(id);
+  const automaticList = await query('source=automatic&classification=program&code=tool_failed');
+  expect(automaticList).toContain(id);
+  expect(automaticList).not.toContain(delegated);
+  expect(await query('source=assistant&classification=channel&code=tool_failed')).not.toContain(delegated);
+  expect(await query('source=assistant&classification=channel&code=timeout')).toContain(delegated);
+  const detail = await (await adminRequest(feedbackAdminPath + '/' + delegated)).text();
+  for (const label of ['浮生诊断摘要', '渠道异常', 'HTTP 504', '累计 2 次', '累计 1 次']) expect(detail).toContain(label);
+});

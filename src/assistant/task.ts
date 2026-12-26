@@ -55,6 +55,7 @@ export interface AssistantTask {
   secrets: readonly string[];
   signal: AbortSignal;
   update(turn: Turn): void;
+  onFailure?(failure: unknown): void;
   beforeModel?(): Promise<void>;
   refresh?(): Promise<void>;
   previousRun?: Turn;
@@ -92,6 +93,7 @@ async function dispatch(calls: ToolCall[], task: AssistantTask, publish: (receip
     const writing = action(call);
     if (writing) milestone(index, 'pending', '等待业务结果。');
     let output;
+    let threw = false;
     try {
       output = tool ? await tool.run(call.args, signal) : unavailable('此能力当前不可调用。');
       if (!tool && (candidate?.capability.kind === 'action' || task.knownAction?.(call.name))) {
@@ -105,10 +107,15 @@ async function dispatch(calls: ToolCall[], task: AssistantTask, publish: (receip
         if (writing) milestone(index, 'skipped', '存档实例或时间线已变，已停止。');
         throw error;
       }
+      threw = true;
       output = writing ? operation(call.name, 'unknown', [], '未能核实操作结果，请重新查询。')
         : unavailable('查询失败，当前无法取得依据。');
     }
     if (!writing) signal.throwIfAborted();
+    const status = output.evidence.operation?.status;
+    if (!signal.aborted && call.name !== 'feedback_submit' &&
+      (threw || !tool && !task.knownAction?.(call.name) || status === 'failed' || status === 'unknown'))
+      task.onFailure?.({ code: 'tool_failed' });
     const ref = refFor(index);
     const { evidence, data } = protectData(output, secrets);
     publish({ ref, tool: cleanText(call.name, secrets), evidence });
@@ -217,6 +224,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       update({ status: 'stopped', answer: '', error: '存档实例或时间线数据已变化，请在最新存档中重新提问。' });
       return turn;
     }
+    task.onFailure?.(error);
     const failure = safeAiError(error);
     const hint = native && ['unsupported', 'rejected', 'invalid_output'].includes(failure.code)
       ? ' 可改用兼容文本后重新生成。' : '';

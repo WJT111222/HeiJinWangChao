@@ -1,3 +1,4 @@
+import { FaultContext } from '../assistant/faultInbox';
 import { AssistantEntry } from '../assistant/AssistantEntry';
 import { inspectDraft, inspectSettlement, type WorkflowInspection } from '../../domain/updateInspection';
 import { formatBirthDate, personAge } from '../../domain/birthdays';
@@ -60,7 +61,7 @@ import { needsOpeningStoryReroll, openingTimeUnresolved, openingTimeSelection } 
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { WorkflowView as AssistantRuntime } from '../../assistant/readContext';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GameState } from '../../domain/state';
@@ -287,10 +288,12 @@ export function GameScreen({
   const [undoNotice, setUndoNotice] = useState('');
   const submitLock = useRef(false),
     submitToken = useRef(0);
+  const faults = useContext(FaultContext);
   const [runtimeEntries, setRuntimeLogs] = useState<RuntimeLogEntry[]>([]);
   const diagnosticSaveRef = useRef(crypto.randomUUID());
   const diagnosticScope = useMemo(() => ({ saveRef: diagnosticSaveRef.current, turnRef: crypto.randomUUID() }), [draft?.turnId]);
   const runtimeLogs = currentRuntimeLogs(runtimeEntries, diagnosticScope);
+  function clearLogs() { setRuntimeLogs([]); faults?.clear(); }
   const runtimeLogId = useRef(0);
   const feedbackCorrelation = useMemo(() => new FeedbackCorrelation(), [diagnosticScope]);
   // 失败事件序号：用于判断错误横幅是否是「新的一次失败」；清空日志不回退。
@@ -299,9 +302,10 @@ export function GameScreen({
     // The callback captures the request's turn, not whatever turn is current when it finishes.
     const entry = runtimeLogEvent(++runtimeLogId.current, stage, kind, failure, diagnosticScope, options);
     feedbackCorrelation.record(entry, state.saveId, turnId);
+    faults?.log(entry, turnId);
     setRuntimeLogs((current) => [...markRecoveredFailures(current, entry).slice(-49), entry]);
     if (entry.kind === 'failed' && !isAuxiliaryModelOperation(stage)) setFailureSeq((current) => current + 1);
-  }, [diagnosticScope, feedbackCorrelation, state.saveId, draft?.turnId]);
+  }, [diagnosticScope, feedbackCorrelation, state.saveId, draft?.turnId, faults]);
   useEffect(
     () => () => {
       submitToken.current++;
@@ -335,8 +339,9 @@ export function GameScreen({
   const reportMemoryFailure = useCallback((failure: MemoryFailureObservation) => {
     const entry = memoryRuntimeLogEvent(++runtimeLogId.current, diagnosticSaveRef.current, failure);
     linkMemoryFeedback(entry, failure.responseId);
+    faults?.log(entry);
     setRuntimeLogs(current => [...current.slice(-49), entry]);
-  }, []);
+  }, [faults]);
   const memory = useMemoryMaintenance(repository, state.saveId, settings, onMemorySaved, onSettings, reportMemoryFailure);
   const summaryFailure = memory.popup;
   const memoryState = memory.snapshot.state;
@@ -1168,7 +1173,7 @@ export function GameScreen({
                         runtimeLogs={runtimeLogs}
                         feedbackLogs={layout === 'desktop' ? runtimeEntries : undefined}
                         recovery={diagnosticRecovery}
-                        onClearLogs={() => setRuntimeLogs([])}
+                        onClearLogs={clearLogs}
                       />
   );
   const systemEntry = state.system && <SystemFlowEntry system={state.system} clock={state.worldClock}
@@ -1530,7 +1535,7 @@ export function GameScreen({
             if (!busy) void generate(selection);
           }} />
       )}
-      {compactSidebars&&<MobileDiagnostics saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={()=>setRuntimeLogs([])} open={diagnosticsOpen} onOpen={()=>{ if (!immersive) setDiagnosticsOpen(true); }} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
+      {compactSidebars&&<MobileDiagnostics saveId={state.saveId} turnId={rawTurnId} draft={draft} entries={runtimeLogs} feedbackLogs={runtimeEntries} recovery={diagnosticRecovery} onClear={clearLogs} open={diagnosticsOpen} onOpen={()=>{ if (!immersive) setDiagnosticsOpen(true); }} onClose={()=>setDiagnosticsOpen(false)} retrying={Boolean(retryNotice)}/>}
       {compactSidebars && mobileStatusOpen && <Dialog title="此时此地" mobileVariant="sheet" sheetExpandable seal={mobileCitySeal(state)} eyebrow="NOW · HERE" className="mobile-status-sheet" onClose={()=>setMobileStatusOpen(false)} returnFocus={()=>document.querySelector<HTMLElement>('[data-mobile-status]')??mobileReturnFocus('hero')}>
         <MobileStatus state={state} equipment={equipment} onProfile={()=>{setMobileStatusOpen(false);setPanel('人物档案');}} onEconomy={()=>{setMobileStatusOpen(false);setPanel('经济与资产');}}/>
       </Dialog>}

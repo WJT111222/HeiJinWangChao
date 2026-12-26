@@ -63,7 +63,7 @@ export function linkMemoryFeedback(entry: RuntimeLogEntry, responseId?: string) 
   if (record) links.set(entry, { id: record.id });
 }
 
-function runtimeInfo(userAgent = globalThis.navigator?.userAgent ?? '') {
+export function runtimeInfo(userAgent = globalThis.navigator?.userAgent ?? '') {
   const browser = /Edg(?:e|A|iOS)?\//i.test(userAgent) ? 'edge' : /(?:Firefox|FxiOS)\//i.test(userAgent) ? 'firefox'
     : /(?:Chrome|CriOS)\//i.test(userAgent) ? 'chrome' : /Safari\//i.test(userAgent) ? 'safari' : 'other';
   const device = /iPad|Tablet|Android(?!.*Mobile)/i.test(userAgent) ? 'tablet'

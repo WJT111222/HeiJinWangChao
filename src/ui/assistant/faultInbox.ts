@@ -1,0 +1,103 @@
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { queueAutomaticReport, readDiagnosticSettings, startAutomaticReports, subscribeDiagnosticSettings } from '../../services/feedback/automatic';
+import { incidentFromError, incidentFromLog, incidentKey, type Incident } from '../../services/feedback/incidents';
+import type { RuntimeLogEntry } from '../game/runtimeLog';
+import type { Settings } from '../settings/model';
+
+export interface Fault {
+  incident: Incident;
+  // Page-only references for local inspection and the original, separately opted-in attachment form.
+  entry?: RuntimeLogEntry;
+  turnId?: string;
+  assistantId?: string;
+}
+
+type Snapshot = { latest?: Fault; visible?: Fault; analysis?: string };
+export function createInbox() {
+  const listeners = new Set<() => void>();
+  const history: Fault[] = [];
+  const recentlySeen = new Map<string, number>();
+  let state: Snapshot = {};
+  let analysis: AbortController | undefined;
+  let runtime: (() => Settings['runtime']) | undefined;
+  let nextReminder = 0;
+  function publish(changes: Partial<Snapshot>) {
+    state = { ...state, ...changes };
+    listeners.forEach(listener => listener());
+  }
+  function capture(fault: Fault) {
+    if (!runtime) return;
+    history.push(fault);
+    if (history.length > 50) history.shift();
+    const { incident, entry } = fault;
+    const preferences = readDiagnosticSettings();
+    // A retained attempt may still be recovered by the game's own retry.
+    if (entry?.diagnostic?.retry?.scheduled) return;
+    if (preferences.automatic) queueAutomaticReport(incident);
+    const now = Date.now();
+    for (const [key, until] of recentlySeen) if (now >= until) recentlySeen.delete(key);
+    const key = incidentKey(incident);
+    if (now < nextReminder || recentlySeen.has(key)) return;
+    recentlySeen.set(key, now + 120_000);
+    nextReminder = now + 15_000;
+    analysis?.abort();
+    const analyze = preferences.deepAnalysis && incident.stage !== 'assistant';
+    publish({ latest: fault, visible: preferences.reminders && !state.visible ? fault : state.visible,
+      analysis: analyze ? '正在请助手分析…' : undefined });
+    if (!analyze) return;
+    const { signal } = analysis = new AbortController();
+    void import('../../assistant/faultAnalysis').then(async module => {
+      if (!runtime || signal.aborted || !readDiagnosticSettings().deepAnalysis) return;
+      const result = await module.analyzeFault(incident, runtime(), signal);
+      if (!signal.aborted) publish({ analysis: result });
+    }).catch(() => {
+      // No recursive assistant failure events, retries or automatic repairs.
+      if (!signal.aborted) publish({ analysis: '深度分析暂不可用，仍可使用本地检查和匿名反馈。' });
+    });
+  }
+  return {
+    attach(getRuntime: () => Settings['runtime']) {
+      runtime = getRuntime;
+      const unsubscribe = subscribeDiagnosticSettings(() => {
+        const { reminders, deepAnalysis } = readDiagnosticSettings();
+        if (!deepAnalysis) analysis?.abort();
+        publish({ ...(!reminders && { visible: undefined }), ...(!deepAnalysis && { analysis: undefined }) });
+      });
+      return () => { runtime = undefined; analysis?.abort(); unsubscribe(); };
+    },
+    snapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    incidents(assistantId?: string) {
+      return history.filter(row => (row.incident.stage !== 'assistant' || row.assistantId === assistantId)
+        && !row.entry?.diagnostic?.retry?.recovered).map(row => row.incident);
+    },
+    log(entry: RuntimeLogEntry, turnId?: string) {
+      const incident = incidentFromLog(entry);
+      if (incident) capture({ incident, entry, turnId });
+    },
+    failure(stage: 'assistant' | 'storage', failure: unknown, assistantId?: string) {
+      const incident = incidentFromError(stage, failure);
+      if (incident) capture({ incident, assistantId });
+    },
+    dismiss() { publish({ visible: undefined }); },
+    clear() {
+      analysis?.abort();
+      history.length = 0;
+      publish({ latest: undefined, visible: undefined, analysis: undefined });
+    },
+  };
+}
+
+export const FaultContext = createContext<ReturnType<typeof createInbox> | undefined>(undefined);
+
+export function useFaultInbox(owner: string, settings: Settings) {
+  const latest = useRef(settings);
+  useLayoutEffect(() => { latest.current = settings; }, [settings]);
+  const inbox = useMemo(() => createInbox(), [owner]);
+  useLayoutEffect(() => inbox.attach(() => latest.current.runtime), [inbox]);
+  useEffect(() => startAutomaticReports(), []);
+  return inbox;
+}

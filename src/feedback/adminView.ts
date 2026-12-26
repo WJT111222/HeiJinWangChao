@@ -1,7 +1,8 @@
 import { summaryNames } from '../domain/memories/configuration';
 import { memoryFailureReasons, memorySteps } from '../domain/memories/diagnostics';
-import { feedbackAdminPath, feedbackCategories, feedbackStatuses, feedbackErrorStages } from '../services/feedback/contract';
-import type { FeedbackStatus } from '../services/feedback/contract';
+import { feedbackAdminPath, feedbackCategories, feedbackClassifications, feedbackSources, feedbackStatuses,
+  feedbackErrorStages } from '../services/feedback/contract';
+import type { FeedbackClassification, FeedbackStatus } from '../services/feedback/contract';
 import type { FeedbackFilters, ListRow, feedbackOverview, getFeedback } from './database';
 import { feedbackHeaders } from './http';
 
@@ -48,13 +49,26 @@ export function adminMessage(title: string, message: string, status: number, hea
 }
 function cards(rows: ListRow[]) {
   return rows.length ? rows.map(row => `<article class="card"><h3><a href="${feedbackAdminPath}/${e(row.id)}">${typeName(row.kind, row.category)}</a>
-<span class="badge">${feedbackStatuses[row.status]}</span></h3><time>${time(row.created_at)}</time>${row.excerpt ? `<p class="text">${e(row.excerpt)}</p>` : ''}</article>`).join('') : '<p>暂无匹配的反馈。</p>';
+<span class="badge">${feedbackStatuses[row.status]}</span></h3><p class="muted">${e(labelFor(feedbackSources, row.source))} · ${e(row.version)} · <time>${time(row.created_at)}</time></p>${row.excerpt ? `<p class="text">${e(row.excerpt)}</p>` : ''}</article>`).join('') : '<p>暂无匹配的反馈。</p>';
+}
+function faultSummary(log: {
+  stage: string; code: string; classification?: FeedbackClassification | null; protocol?: string | null;
+  httpStatus?: number | null; domainRule?: string | null; storyRule?: string | null;
+  worldRule?: string | null; variableStep?: string | null;
+}, occurrences: number, first: string, last: string) {
+  const labels = [log.classification ? labelFor(feedbackClassifications, log.classification) : '未分类',
+    labelFor(stages, log.stage), log.code, log.protocol, log.httpStatus && `HTTP ${log.httpStatus}`,
+    log.storyRule, log.domainRule, log.worldRule, log.variableStep];
+  return `${e(labels.filter(Boolean).join(' · '))} · 累计 ${occurrences} 次<br>
+<span class="muted">首次 <time>${e(first)}</time> · 最近 <time>${e(last)}</time></span>`;
 }
 export function overviewView(data: Awaited<ReturnType<typeof feedbackOverview>>) {
   const count = (status: FeedbackStatus) => data.totals.find(row => row.status === status)?.count ?? 0;
   const metrics = [['反馈总数', data.totals.reduce((total, row) => total + row.count, 0)],
     ['待处理', count('pending')], ['处理中', count('reviewing')], ['已处理', count('fixed') + count('closed')]];
+  const faults = data.faults.map(fault => `<li>${e(fault.version)} · ${faultSummary(fault, fault.occurrences, fault.firstAt, fault.lastAt)}</li>`);
   return adminPage('总览', `<h2>总览</h2><div class="grid counts">${metrics.map(([label, number]) => `<section><div>${label}</div><strong class="number">${number}</strong></section>`).join('')}</div>
+${faults.length ? `<section><h2>常见故障</h2><p class="muted">按报告中的发生次数汇总前十项，时间取自玩家设备。</p><ul>${faults.join('')}</ul></section>` : ''}
 <h2>错误分布</h2><div class="grid">${['错误代码', '模型', '失败阶段', '记忆总结任务'].map((label, i) =>
   `<section><h3>${label}</h3>${data.groups[i].length ? `<ul>${data.groups[i].map(row => `<li>${e(i === 2 ? labelFor(stages, row.label) : i === 3 ? labelFor(summaryNames, row.label) : row.label)} · ${row.count}</li>`).join('')}</ul>` : '<p class="muted">暂无记录</p>'}</section>`).join('')}</div>
 <h2>最近收到的反馈</h2>${cards(data.newest)}`);
@@ -65,11 +79,15 @@ export function listView(filter: FeedbackFilters, rows: ListRow[], more: boolean
     .map(([value, label]) => `<option value="${e(value)}"${value === selected ? ' selected' : ''}>${e(label)}</option>`).join('');
   const nav = (page: number) => {
     const params = new URLSearchParams({ q: filter.q, type: filter.type, model: filter.model, code: filter.code, stage: filter.stage ?? '', memoryTask: filter.memoryTask ?? '', order: filter.order, page: String(page) });
+    for (const key of ['source', 'classification', 'version'] as const) if (filter[key]) params.set(key, filter[key]);
     return `${feedbackAdminPath}/list?${e(params.toString())}`;
   };
   return adminPage('反馈列表', `<h2>反馈列表</h2><section><form method="get" action="${feedbackAdminPath}/list">
 <div class="grid"><label>搜索反馈内容<input name="q" value="${e(filter.q)}" maxlength="150"></label>
 <label>反馈类型<select name="type">${options.map(([value, label]) => `<option value="${value}"${filter.type === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+<label>提交来源<select name="source">${select(feedbackSources, filter.source)}</select></label>
+<label>故障分类<select name="classification">${select(feedbackClassifications, filter.classification)}</select></label>
+<label>产品版本<input name="version" value="${e(filter.version)}" placeholder="如 V1.5.0" maxlength="40"></label>
 <label>模型<input name="model" value="${e(filter.model)}" maxlength="200"></label>
 <label>错误代码<input name="code" value="${e(filter.code)}" maxlength="64"></label>
 <label>失败阶段<select name="stage">${select(stages, filter.stage)}</select></label>
@@ -80,9 +98,12 @@ export function listView(filter: FeedbackFilters, rows: ListRow[], more: boolean
 }
 export function detailView(row: NonNullable<Awaited<ReturnType<typeof getFeedback>>>, updated: boolean) {
   const payload = row.payload, path = `${feedbackAdminPath}/${e(row.id)}`;
-  const diagnostic = { id: row.id, receivedAt: new Date(row.created_at).toISOString(), version: payload.version,
+  const source = payload.kind === 'error' ? payload.source ?? 'manual' : 'manual';
+  const diagnostic = { id: row.id, receivedAt: new Date(row.created_at).toISOString(), version: payload.version, source,
     build: payload.build, browser: payload.browser, device: payload.device, ...(payload.kind === 'error' ? { errors: payload.errors } : { category: payload.category }) };
   const pretty = (value: unknown) => e(JSON.stringify(value, null, 2));
+  const summary = payload.kind === 'error' && source !== 'manual' ? payload.errors.map(log =>
+    `<li>${faultSummary(log, log.count ?? 1, log.firstAt ?? log.time, log.time)}</li>`).join('') : '';
   const memory = payload.kind === 'error' ? payload.errors.flatMap(log => log.memory ?
     [`<li>错误 ${log.ref} · ${e(summaryNames[log.memory.task])} · ${e(memorySteps[log.memory.step])} · ${e(memoryFailureReasons[log.memory.reason])}</li>`] : []) : [];
   const attachments = payload.kind === 'error' && payload.attachments?.map(item => `<section><h3>错误 ${item.errorRef} 的附件</h3>
@@ -90,9 +111,10 @@ ${item.truncated ? '<p class="muted">部分内容已截短。</p>' : ''}
 ${item.content ? `<details><summary>模型原文</summary><pre>${e(item.content)}</pre></details>` : ''}
 ${item.reasoning ? `<details><summary>公开思考</summary><pre>${e(item.reasoning)}</pre></details>` : ''}</section>`).join('');
   return adminPage('反馈详情', `<h2>${typeName(payload.kind, payload.kind === 'suggestion' ? payload.category : null)} · ${feedbackStatuses[row.status]}</h2>
-<p class="muted">编号 ${e(row.id)} · <time>${time(row.created_at)}</time></p>
+<p class="muted">${feedbackSources[source]} · 编号 ${e(row.id)} · <time>${time(row.created_at)}</time></p>
 ${updated ? '<p role="status">处理状态和备注已保存。</p>' : ''}
-<section><h3>玩家反馈</h3><p class="text">${e(payload.text || '没有补充说明。')}</p></section>
+${summary ? `<section><h3>${source === 'assistant' ? '浮生诊断摘要' : '自动诊断摘要'}</h3><ul>${summary}</ul></section>` :
+    `<section><h3>玩家反馈</h3><p class="text">${e(payload.text || '没有补充说明。')}</p></section>`}
 ${payload.kind === 'error' ? `<section><h3>错误日志 · ${payload.errors.length} 条</h3>${memory.length ? `<ul>${memory.join('')}</ul>` : ''}<pre>${pretty(payload.errors)}</pre></section>` : ''}
 ${attachments || ''}
 <section><h3>技术诊断</h3>

@@ -1,6 +1,8 @@
 import type { Turn } from './chatTypes';
+import type { Incident } from '../services/feedback/incidents';
 import { conversationTool } from './conversation';
 import { diagnosticTools } from './diagnosticTools';
+import { feedbackTool } from './feedback';
 import { knowledgeTools } from './knowledgeTools';
 import { createLibrary } from './library';
 import { saveTools } from './saveTools';
@@ -18,6 +20,8 @@ import { requestedSources } from './requestedSources';
 export { requestedSources };
 export type ReadHost = Pick<ReadContext, 'scope' | 'repository' | 'settings' | 'workflow'> & {
   actions?: ActionHost;
+  readonly incidents?: readonly Incident[];
+  isCurrent?(): Promise<boolean>;
 };
 
 /** One task owns all caches. Parallel tools share a readonly transaction, never a live transaction across model calls. */
@@ -129,6 +133,7 @@ export function readSession(host: ReadHost, previous: readonly Turn[], question:
     }, permission);
   }
   const writes = host.actions ? actions(host.actions) : [];
+  const report = feedbackTool(question, host);
   const extensions = [
     cached(conversationTool(previous, secrets), fixed),
     ...(scope ? [...saveTools(ctx), ...storyTools(ctx)].map(tool => cached(tool, gameCache)) : []),
@@ -136,6 +141,7 @@ export function readSession(host: ReadHost, previous: readonly Turn[], question:
     ...[...settingsTools(ctx), ...worldbookTools(ctx), ...(scope ? diagnosticTools(ctx) : [])]
       .map(tool => cached(tool, volatile)),
     ...writes,
+    ...(report ? [report] : []),
   ];
   return {
     tools: knowledgeTools(library, extensions, tool => cached(tool, fixed)),

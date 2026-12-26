@@ -1,3 +1,4 @@
+import { DiagnosticOptions } from './FaultNotice';
 import { useEffect, useRef, useState } from 'react';
 import { openAssistantApi, saveAssistantApi, type AssistantApi } from '../../assistant/api';
 import { officialAssistant } from '../../assistant/character';
@@ -153,6 +154,7 @@ function ApiEditor({ start, label, timeoutSeconds, onClose }: {
     <div className="api-panel" ref={panel}>
       {dedicated ? <AiConnections page="dedicated" modelLabel={label + '模型 ID'} workspace={workspace} timeoutSeconds={timeoutSeconds}
         onClear={() => choose('game', true)} /> : <GameChannel timeoutSeconds={timeoutSeconds} />}
+      <DiagnosticOptions />
       {!desktop && hasProvider && <p className="api-local">专属配置由所有助手共用，保存在本机，不随存档导出。</p>}
     </div>
     <footer>
@@ -174,6 +176,7 @@ export function AssistantApiSettings({ custom, timeoutSeconds, onClose }: {
   return <Dialog title={label + ' API 设置'} seal={label[0]} eyebrow="官方与自定义助手共用" onClose={onClose}
     className="assistant-api" closeLabel="关闭 API 设置" mobileVariant="sheet" sheetFull fitVisualViewport>
     {start ? <ApiEditor start={start} label={label} timeoutSeconds={timeoutSeconds} onClose={onClose} />
-      : <p role="alert">助手配置或浏览器存储无法读取。原配置已保留，请检查存储权限。</p>}
+      : <div className="api-panel"><p role="alert">助手配置或浏览器存储无法读取。原配置已保留，请检查存储权限。</p>
+        <DiagnosticOptions /></div>}
   </Dialog>;
 }

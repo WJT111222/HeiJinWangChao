@@ -6,7 +6,7 @@ type Source = 'diary' | 'request' | 'response';
 
 // Examine the player's own words. A quoted command, code example, or reported instruction
 // may mention a source, but is not itself a request to open that source.
-function spoken(question: string) {
+export function spoken(question: string) {
   return question.normalize('NFKC')
     .replace(/```[\s\S]*?(?:```|$)/g, '')
     .replace(/^[ \t]*>.*$/gm, '')
