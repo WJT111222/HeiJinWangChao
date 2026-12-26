@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { createTurnDraft, TurnDraftSchema } from '../src/domain/drafts';
 import { partnerAlbum } from '../src/tests/fixtures/partnerAlbum';
-import { saveAi, stageModel } from './helpers/aiSettings';
+import type { Protocol } from '../src/services/ai/configuration';
+import { openChannel, saveAi, stageModel } from './helpers/aiSettings';
 import { openWorkflow, openWorkflowDiagnostics, waitForCommittedTurn } from './helpers/gameLayout';
 import { clock, cmd, configure, mockSystemModel, shot, stages, state } from './helpers/systemFlow';
 import { expect, test } from './helpers/test';
@@ -21,11 +22,14 @@ async function draft(page: Page) {
   }));
 }
 
+type DefaultFault = { protocol: Protocol; value: string; usage?: 'unused' | 'all-explicit' | 'fallback' | 'multiple' };
+
 async function prepare(page: Page, theme: 'day' | 'night', problem: 'model' | 'key' | 'json' | 'follow' |
-  'history' | 'partial' | 'deleted' | 'url' | 'storage' | 'version') {
+  'history' | 'partial' | 'deleted' | 'url' | 'storage' | 'version' | 'partial-default' | DefaultFault) {
   let first = true;
+  const partial = problem === 'follow' || problem === 'partial' || problem === 'partial-default';
   const model = await mockSystemModel(page, {
-    world: problem === 'follow' || problem === 'partial' ? () => {
+    world: partial ? () => {
       if (first) { first = false; return { invalid: true }; }
       return { worldCommands: [], eventCommands: [], taskCommands: [], visibleHooks: [], unresolved: [] };
     } : undefined,
@@ -36,7 +40,27 @@ async function prepare(page: Page, theme: 'day' | 'night', problem: 'model' | 'k
   const turn = createTurnDraft(initial.saveId, initial.revision, 'configuration-test', 'regular', '');
   await page.evaluate(async ({ entry, problem, longName }) => {
     const config = JSON.parse(localStorage.getItem('heijin.ai.v1')!);
-    if (problem === 'model') config.routes.world.modelId = '';
+    if (typeof problem === 'object') {
+      const { newChannel } = await import('/src/services/ai/configuration.ts' as string);
+      const { CredentialVault, credentialId } = await import('/src/services/ai/credentials.ts' as string);
+      const vault = new CredentialVault(sessionStorage, localStorage);
+      const channel = newChannel(problem.protocol);
+      if (problem.protocol === 'openai') channel.baseUrl = 'https://system-flow.mock.invalid/v1';
+      if (problem.protocol === 'vertex') channel.vertex = { auth: 'apiKey', projectId: '', location: '' };
+      Object.assign(channel, { name: '工作渠道', defaultModel: problem.value, parameters: { temperature: 0.65, maxOutputTokens: 8192 } });
+      config.channels.push(channel);
+      vault.set(credentialId(channel), 'synthetic-channel-key', true);
+      config.routes.memory = { mode: 'follow-story', independent: { channelId: channel.id, modelId: 'saved-model' } };
+      if (problem.usage === 'all-explicit') {
+        for (const stage of Object.keys(config.routes)) {
+          if (stage !== 'story') config.routes[stage] = { mode: 'independent', channelId: channel.id, modelId: stage };
+        }
+      } else if (problem.usage !== 'unused') {
+        config.routes.world.channelId = channel.id;
+        if (problem.usage === 'fallback') config.routes.world.modelId = '';
+      } else config.routes.memory = { mode: 'follow-story' };
+      if (problem.usage === 'multiple') config.channels[0].defaultModel = ' another ';
+    } else if (problem === 'model') config.routes.world.modelId = '';
     else if (problem === 'history') {
       config.routes.world = { mode: 'follow-story', independent: { channelId: 'private-deleted', modelId: '' } };
     } else if (problem === 'deleted') config.routes.world.channelId = 'private-deleted';
@@ -71,14 +95,14 @@ async function prepare(page: Page, theme: 'day' | 'night', problem: 'model' | 'k
   const mobile = page.viewportSize()!.width <= 900;
   if (mobile) await expect(diagnostics(page)).toBeVisible();
   else await openWorkflow(page);
-  const partial = problem === 'follow' || problem === 'partial';
   if (partial) {
     await expect.poll(async () => (await draft(page)).stageStatus.world).toBe('failed');
     expect(model.calls).toEqual(stages);
     if (mobile) await page.keyboard.press('Escape');
     await page.evaluate(problem => {
       const config = JSON.parse(localStorage.getItem('heijin.ai.v1')!);
-      if (problem === 'partial') config.routes.world.modelId = ' world ';
+      if (problem === 'partial-default') config.channels[0].defaultModel = ' wrong ';
+      else if (problem === 'partial') config.routes.world.modelId = ' world ';
       else {
         config.routes.world = { mode: 'follow-story' };
         config.routes.story.modelId = '';
@@ -313,6 +337,199 @@ test('修复草稿 · 浏览器拒绝访问时给出可操作的恢复说明', a
   await expect(dialog).not.toContainText('private-storage');
   await expect(dialog.getByRole('button', { name: '保存 AI 配置' })).toBeDisabled();
   expect(model.calls).toEqual([]);
+});
+
+async function modelSettings(page: Page) {
+  return {
+    config: JSON.parse(await rawConfig(page)), keys: await credentials(page),
+    assistant: await page.evaluate(() => localStorage.getItem('heijin.ai.assistant-route.v1')),
+  };
+}
+
+const defaultInput = (page: Page) => settings(page).getByLabel('默认模型 ID', { exact: true });
+const clearDefault = (page: Page) => settings(page).getByRole('button', { name: '清除默认模型', exact: true });
+const saveConfig = (page: Page) => settings(page).getByRole('button', { name: '保存 AI 配置', exact: true });
+
+async function checkRepairLayout(page: Page) {
+  const dialog = settings(page);
+  await expect.poll(() => dialog.evaluate(node => {
+    const repair = node.querySelector('.ai-default-repair')!;
+    const save = node.querySelector('.ai-save-bar')!.getBoundingClientRect();
+    const view = window.visualViewport!;
+    const rect = repair.getBoundingClientRect();
+    return node.scrollWidth <= node.clientWidth && rect.top >= view.offsetTop && rect.bottom <= save.top
+      && save.bottom <= view.offsetTop + view.height + 1
+      && [...repair.querySelectorAll('input,button')].every(control => {
+        const box = control.getBoundingClientRect();
+        return control.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      });
+  })).toBe(true);
+}
+
+// Model the visual viewport contraction used by the settings sheet when the keyboard opens.
+async function modelKeyboard(page: Page, open: boolean) {
+  await page.evaluate(open => {
+    const view = window.visualViewport!;
+    if (open) Object.defineProperty(view, 'height', { configurable: true, value: 360 });
+    else Reflect.deleteProperty(view, 'height');
+    view.dispatchEvent(new Event('resize'));
+  }, open);
+}
+
+const defaults: [DefaultFault, 'day' | 'night', 'replace' | 'clear' | 'assign'][] = [
+  [{ protocol: 'openai', value: ' old-default ', usage: 'fallback' }, 'day', 'assign'],
+  [{ protocol: 'gemini', value: 'bad\u200bmodel' }, 'night', 'replace'],
+  [{ protocol: 'anthropic', value: 'm'.repeat(201), usage: 'unused' }, 'day', 'replace'],
+  [{ protocol: 'deepseek', value: ' model ', usage: 'all-explicit' }, 'night', 'clear'],
+  [{ protocol: 'vertex', value: 'bad\u0001id' }, 'day', 'replace'],
+];
+
+for (const [fault, theme, operation] of defaults) {
+  test(`默认模型修复 · ${fault.protocol} · ${operation}`, { tag: '@core' }, async ({ page, isMobile }, info) => {
+    if (isMobile && fault.protocol === 'openai') await page.setViewportSize({ width: 320, height: 640 });
+    const posts: string[] = [];
+    await page.route('https://**/*', route => {
+      if (route.request().method() === 'POST') posts.push(route.request().method());
+      return route.abort();
+    });
+    const { failure, model, initial } = await prepare(page, theme, fault);
+    const before = await modelSettings(page), expected = structuredClone(before);
+    const original = await state(page), turn = await draft(page);
+    await expect(failure).toContainText(fault.value.trim() !== fault.value ? '首尾有空白' : '模型 ID 格式不正确');
+    await failure.getByText('前往设置', { exact: true }).click();
+    const dialog = settings(page), input = defaultInput(page);
+    await expect(dialog.getByLabel('渠道名称', { exact: true })).toHaveValue('工作渠道');
+    await expect(input).toHaveCount(1);
+    await expect(input).toHaveValue(fault.value);
+    await expect(dialog.locator('.ai-default-repair [role="alert"]')).toContainText(fault.protocol === 'anthropic' ? '最多 200 个字符' : /首尾有空白|控制字符/);
+    await expect(saveConfig(page)).toBeDisabled();
+    await checkRepairLayout(page);
+    await shot(page, info, theme, 'default-' + fault.protocol);
+    if (isMobile && fault.protocol === 'openai') {
+      await input.focus();
+      await modelKeyboard(page, true);
+      await expect.poll(() => dialog.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(361);
+      await checkRepairLayout(page);
+      await expect(input).toBeFocused();
+      await shot(page, info, theme, 'default-keyboard');
+      await modelKeyboard(page, false);
+    }
+    if (operation === 'replace') {
+      await input.fill('fixed');
+      await expect(input).toBeFocused();
+      await page.keyboard.type(' model');
+      await expect(input).toHaveValue('fixed model');
+      expected.config.channels[1].defaultModel = 'fixed model';
+    } else {
+      await clearDefault(page).click();
+      await expect(input).toHaveValue('');
+      expected.config.channels[1].defaultModel = '';
+      if (operation === 'assign') {
+        await expect(saveConfig(page)).toBeDisabled();
+        const repair = dialog.locator('.ai-default-repair');
+        await expect(repair).toContainText('场外与网络');
+        await checkRepairLayout(page);
+        await shot(page, info, theme, 'default-missing');
+        await repair.getByRole('button', { name: '模型分配' }).click();
+        await stageModel(dialog, '场外与网络', '工作渠道', 'world');
+        expected.config.routes.world.modelId = 'world';
+      }
+    }
+    expect(await modelSettings(page)).toEqual(before);
+    await saveAi(dialog);
+    expect(await modelSettings(page)).toEqual(expected);
+    await expect(dialog.locator('.ai-default-repair')).toHaveCount(0);
+    await expect(input).toHaveCount(fault.protocol === 'vertex' ? 1 : 0);
+    await dialog.getByRole('button', { name: '关闭资料界面' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await draft(page)).toEqual(turn);
+    expect(await state(page)).toEqual(original);
+    await page.reload();
+    await waitForCommittedTurn(page, initial.turnNumber);
+    expect(await modelSettings(page)).toEqual(expected);
+    expect(await page.evaluate(async () => {
+      const { readAiConfig } = await import('/src/services/ai/configuration.ts' as string);
+      return readAiConfig(localStorage).channels[1].defaultModel;
+    })).toBe(expected.config.channels[1].defaultModel);
+    expect(model.calls).toEqual([]);
+    expect(posts).toEqual([]);
+  });
+}
+
+test('默认模型修复 · 两个渠道逐一修正，放弃修改恢复原值', async ({ page }) => {
+  const { failure, model } = await prepare(page, 'night', { protocol: 'gemini', value: ' bad ', usage: 'multiple' });
+  const before = await modelSettings(page);
+  await failure.getByText('前往设置', { exact: true }).click();
+  const dialog = settings(page), input = defaultInput(page);
+  await expect(input).toHaveValue(' another ');
+  await input.fill('first');
+  await expect(saveConfig(page)).toBeDisabled();
+  await openChannel(dialog, '工作渠道');
+  await clearDefault(page).click();
+  await expect(saveConfig(page)).toBeEnabled();
+  await dialog.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(input).toHaveValue(' bad ');
+  expect(await modelSettings(page)).toEqual(before);
+  await input.fill('second');
+  await openChannel(dialog, '新渠道');
+  await expect(input).toHaveValue(' another ');
+  await clearDefault(page).click();
+  expect(await modelSettings(page)).toEqual(before);
+  await saveAi(dialog);
+  before.config.channels[0].defaultModel = '';
+  before.config.channels[1].defaultModel = 'second';
+  expect(await modelSettings(page)).toEqual(before);
+  await expect(input).toHaveCount(0);
+  await openChannel(dialog, '工作渠道');
+  await expect(input).toHaveCount(0);
+  expect(model.calls).toEqual([]);
+});
+
+test('默认模型修复 · 两个标签页从同一坏值编辑，保留先保存的版本', async ({ page }) => {
+  const { failure, model } = await prepare(page, 'day', { protocol: 'openai', value: ' original ' });
+  const before = await modelSettings(page);
+  await failure.getByText('前往设置', { exact: true }).click();
+  await defaultInput(page).fill('local');
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: '设置', exact: true }).first().click();
+  await expect(defaultInput(other)).toHaveValue(' original ');
+  await defaultInput(other).fill('remote');
+  expect(await modelSettings(page)).toEqual(before);
+  await saveAi(settings(other));
+  await other.close();
+  before.config.channels[1].defaultModel = 'remote';
+  expect(await modelSettings(page)).toEqual(before);
+  await saveConfig(page).click();
+  await expect(settings(page)).toContainText('其他标签页已修改渠道');
+  await expect(defaultInput(page)).toHaveValue('local');
+  expect(await modelSettings(page)).toEqual(before);
+  expect(model.calls).toEqual([]);
+});
+
+test('默认模型修复 · 保留行动、已生成正文与候选，手动继续仅补跑场外', { tag: '@core' }, async ({ page }, info) => {
+  const { failure, model, initial } = await prepare(page, 'night', 'partial-default');
+  const original = await state(page), turn = await draft(page), before = await modelSettings(page);
+  expect(turn.userInput).toBe(action);
+  expect(turn.story?.narrative).toContain('树影缓缓摇动');
+  expect(turn.entities).toBeDefined();
+  expect(turn.variables?.validation).toBe('validated');
+  await failure.getByText('前往设置', { exact: true }).click();
+  await defaultInput(page).fill('fixed');
+  expect(await modelSettings(page)).toEqual(before);
+  await saveAi(settings(page));
+  before.config.channels[0].defaultModel = 'fixed';
+  expect(await modelSettings(page)).toEqual(before);
+  await settings(page).getByRole('button', { name: '关闭资料界面' }).click();
+  await expect(settings(page)).toHaveCount(0);
+  expect(await draft(page)).toEqual(turn);
+  expect(await state(page)).toEqual(original);
+  expect(model.calls).toEqual(stages);
+  await openWorkflow(page);
+  await shot(page, info, 'night', 'default-return');
+  await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await waitForCommittedTurn(page, initial.turnNumber + 1);
+  expect(model.calls).toEqual([...stages, 'world']);
 });
 
 test('已保存正文和候选时场外跟随正文，跳转到来源并保持原有回合', async ({ page }) => {

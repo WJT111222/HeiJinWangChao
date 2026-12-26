@@ -228,3 +228,6 @@
 .ai-conn.is-mobile .ai-use:has(.ai-repair) {scroll-margin-bottom:8rem}
 .ai-conn .ai-repair {display:grid;gap:.4rem;justify-items:start;overflow-wrap:anywhere}
 .ai-conn .ai-repair button {min-height:44px;white-space:normal}
+.ai-conn .ai-default-repair .ai-show {min-width:44px;min-height:44px}
+.ai-conn.is-mobile .ai-default-repair, .ai-conn.is-mobile .ai-default-repair input {scroll-margin-bottom:8rem}
+.ai-conn.is-mobile:has(.ai-default-repair input:focus) .ai-save-bar[data-draft] .ai-save-msg {display:none}

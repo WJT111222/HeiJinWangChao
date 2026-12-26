@@ -118,6 +118,52 @@ test('修复草稿 · 自动开局遇到多级跟随的历史引用，手动保�
   expect(calls).toEqual(['story', 'entities', 'variables', 'world']);
 });
 
+test('默认模型修复 · 开局从诊断进入渠道，补回场外依赖的默认模型后手动继续', { tag: '@ui-webkit' }, async ({ page, isMobile }) => {
+  await seed(page);
+  const { calls } = await mock(page);
+  const before = await stored(page);
+  await page.evaluate(() => {
+    const config = JSON.parse(localStorage.getItem('heijin.ai.v1')!);
+    config.channels[0].defaultModel = ' world ';
+    config.routes.world.modelId = '';
+    localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
+  });
+  const settings = () => page.evaluate(() => ({
+    config: JSON.parse(localStorage.getItem('heijin.ai.v1')!),
+    credentials: [localStorage, sessionStorage].map(store =>
+      Object.fromEntries(Object.entries(store).filter(([key]) => key.startsWith('heijin.credential.v1:')))),
+  }));
+  const original = await settings();
+  await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+  const failure = isMobile ? page.getByRole('dialog', { name: '重试与变更详情' }) : page.locator('.workflow-errors');
+  await expect(failure).toContainText('模型 ID 首尾有空白');
+  await failure.getByText('前往设置', { exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+  const input = dialog.getByLabel('默认模型 ID', { exact: true });
+  const save = dialog.getByRole('button', { name: '保存 AI 配置', exact: true });
+  await expect(input).toBeInViewport();
+  await expect(input).toHaveValue(' world ');
+  await dialog.getByRole('button', { name: '清除默认模型', exact: true }).click();
+  await expect(input).toHaveValue('');
+  await expect(save).toBeDisabled();
+  await expect(dialog).toContainText('场外与网络');
+  await input.fill('world');
+  await expect(input).toBeFocused();
+  expect(await settings()).toEqual(original);
+  await save.click();
+  await expect(dialog.locator('.ai-save-bar')).toContainText('已保存');
+  await dialog.getByRole('button', { name: '关闭资料界面' }).click();
+  await expect(dialog).toHaveCount(0);
+  const [channel] = original.config.channels;
+  expect(await settings()).toEqual({ ...original, config: { ...original.config, channels: [{ ...channel, defaultModel: 'world' }] } });
+  expect(await stored(page)).toEqual(before);
+  expect(calls).toEqual([]);
+  await openGameTools(page);
+  await page.getByRole('button', { name: '继续未完成阶段', exact: true }).click();
+  await waitForCommittedTurn(page, 1);
+  expect(calls).toEqual(['story', 'entities', 'variables', 'world']);
+});
+
 test('世界书预算为零，World 说明和命令只有开标签时，开局仍一次结算', { tag: '@core' }, async ({ page }) => {
   await seed(page, false, false, undefined, false, false);
   const foundation = '必留旧港资料' + '潮'.repeat(1800);

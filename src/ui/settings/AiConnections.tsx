@@ -3,12 +3,13 @@ import { classifyAiAddress, isDirectOnlyAiAddress } from '../../services/ai/addr
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AiConfigSchema, captureAiConfigUndo, configIssue,
-  defaultAiConfig, defaultMaxOutputTokens,
+  defaultAiConfig, defaultMaxOutputTokens, modelIdSchema, modelIssue,
   newChannel,
   readAiConfigForEditing,
   saveAiConfig,
   setModelRouteFollow, removeChannel, routeDefaults, followTargets, isOpenAiCompatible,
 } from '../../services/ai/configuration';
+import { configRules } from '../../services/ai/configDiagnostic';
 import type { SettingsPage } from './settingsPages';
 import type { ModelRoute, Channel, Protocol } from '../../services/ai/configuration';
 import { CredentialVault, credentialId } from '../../services/ai/credentials';
@@ -153,6 +154,20 @@ export function AiConnections(props: {
   const { config } = draft;
   const repairs = useMemo(() => workspace.repair ? AiConfigSchema.safeParse(config).error?.issues : undefined, [workspace.repair, config]);
   const channel = config.channels.find((item) => item.id === selectedId);
+  // Keep the field mounted while editing, even after the first valid keystroke.
+  const savedModel = !dedicated && saved.config.channels.find(item => item.id === selectedId)?.defaultModel;
+  const repairingDefault = Boolean(savedModel && !modelIdSchema.safeParse(savedModel).success);
+  const repairField = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const field = repairField.current;
+    const body = field?.closest('.modal-body');
+    if (desktop || !field || !body) return;
+    const observer = new ResizeObserver(() => {
+      if (field.matches(':focus-within')) field.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [desktop, page, selectedId, editing, repairingDefault]);
   useEffect(() => { onChannelName?.(channel?.name || '新渠道'); }, [channel?.name, onChannelName]);
   function setNotice(message: string, level: FeedbackLevel = 'err') { setNoticeText(message); setNoticeLevel(level); }
 
@@ -583,6 +598,11 @@ export function AiConnections(props: {
     if (!channel) return <section className="ai-card ai-editor"><p className="ai-hint">还没有渠道。点「＋ 添加渠道」开始。</p></section>;
     const issue = repairs?.find(item => item.path[0] === 'channels' && item.path[1] === config.channels.indexOf(channel));
     const preset = draft.presets[channel.id];
+    const defaultIssue = repairingDefault && channel.defaultModel ? modelIdSchema.safeParse(channel.defaultModel).error?.issues[0] : undefined;
+    const dependent = repairingDefault ? stages.filter(([stage]) => {
+      const route = config.routes[stage];
+      return 'channelId' in route && route.channelId === channel.id && !route.modelId;
+    }).map(([, label]) => label) : [];
     const vertex = channel.protocol === 'vertex' ? channel.vertex ?? defaultVertex : undefined;
     const keyLabel = vertex?.auth === 'oauth' ? credentialLabel(channel) : 'API 密钥';
     const chosen = preset ? presetById(preset) : undefined;
@@ -597,6 +617,24 @@ export function AiConnections(props: {
     const origin = globalThis.location;
     const canRouteThroughSite = urlOk && isOpenAiCompatible(channel.protocol) && origin && /^https?:$/.test(origin.protocol)
       && relayTarget(compatibleBase(channel.baseUrl) + '/chat/completions', origin.origin, 'POST');
+    const modelField = <div ref={repairingDefault ? repairField : undefined} className={repairingDefault ? 'ai-default-repair' : undefined}>
+      <div className="ai-lbl">{modelLabel}</div>
+      <div className={`ai-field${defaultIssue ? ' is-bad' : ''}`}>
+        <input aria-label={modelLabel} aria-invalid={defaultIssue ? true : undefined} value={channel.defaultModel} spellCheck={false}
+          placeholder={vertex ? '例如 gemini-2.5-flash' : '重新填写或清除'}
+          onChange={event => patchChannel(channel.id, { defaultModel: repairingDefault ? event.target.value : event.target.value.trim() })} />
+        {repairingDefault && <button type="button" className="ai-show" aria-label="清除默认模型" disabled={!channel.defaultModel}
+          onClick={() => patchChannel(channel.id, { defaultModel: '' })}>清除</button>}
+      </div>
+      {defaultIssue && <p role="alert" className="ai-hint err">{defaultIssue.code === 'too_big'
+        ? `模型 ID 过长，最多 ${defaultIssue.maximum} 个字符。`
+        : modelIssue(channel.defaultModel) === 'model_whitespace' ? configRules.model_whitespace : '请移除模型 ID 中的控制字符或不可见字符。'}</p>}
+      {repairingDefault ? <p className="ai-hint">{dependent.length
+        ? channel.defaultModel ? `清除后需为${dependent.join('、')}单独指定模型。`
+          : <>请在<button type="button" className="ai-link" onClick={() => navigate?.('routing')}>模型分配</button>中为{dependent.join('、')}选择模型。</>
+        : '可重新填写或清除，不影响各任务已指定的模型。'}</p>
+        : <p className="ai-hint">填写可用的模型 ID。{!dedicated && '各任务也可在「模型分配」中单独指定。'}</p>}
+    </div>;
     return <section className="ai-card ai-editor" aria-label={`编辑渠道：${channel.name || '未命名渠道'}`}>
       <div className="ai-ed-hd">
         <input className="ai-name" aria-label="渠道名称" value={channel.name} onChange={(event) => patchChannel(channel.id, { name: event.target.value })} />
@@ -604,7 +642,7 @@ export function AiConnections(props: {
           ? <button type="button" className="ai-del" onClick={props.onClear}>清除专属配置</button>
           : <button type="button" className="ai-del" onClick={() => setConfirm({ kind: 'delete', id: channel.id })}>删除渠道</button>}
       </div>
-      {issue && <p className="ai-hint warn" role="alert">{configIssue(config, issue).message.split('\n')[0]}
+      {issue && issue.path[2] !== 'defaultModel' && <p className="ai-hint warn" role="alert">{configIssue(config, issue).message.split('\n')[0]}
         {issue.path[2] === 'baseUrl' && '更换服务地址后可能需要重新填写密钥。'}</p>}
       <div className="ai-lbl">服务商 <em>选好后地址和接口格式自动填写</em></div>
       <div className="ai-presets" role="group" aria-label="服务商">
@@ -616,13 +654,9 @@ export function AiConnections(props: {
       </div>
       {!preset ? <p className="ai-first">先选一个服务商。用中转站或其他第三方服务，选「OpenAI 兼容」。</p> : <>
         {vertex && <VertexAuth config={vertex} patch={values => patchVertex(channel, values)} />}
+        {!vertex && repairingDefault && modelField}
         <div className="ai-grid2">
-          {vertex ? <div>
-            <div className="ai-lbl">{modelLabel}</div>
-            <div className="ai-field"><input aria-label={modelLabel} value={channel.defaultModel} spellCheck={false}
-              placeholder="例如 gemini-2.5-flash" onChange={event => patchChannel(channel.id, { defaultModel: event.target.value.trim() })} /></div>
-            <p className="ai-hint">填写可用的模型 ID。{!dedicated && '各任务也可在「模型分配」中单独指定。'}</p>
-          </div> : <div>
+          {vertex ? modelField : <div>
             <div className="ai-lbl">服务地址</div>
             <div className={`ai-field ${channel.baseUrl && !urlOk ? 'is-bad' : ''}`}>
               <input aria-label="服务地址" type="url" value={channel.baseUrl} readOnly={locked} spellCheck={false}
@@ -735,7 +769,7 @@ export function AiConnections(props: {
       <h4>AI 配置暂时只读</h4>
       <p className="ai-hint warn" role="alert">{start.notice}</p>
     </section>
-    <div className="ai-save-bar"><button type="button" className="primary" disabled>保存 AI 配置</button></div>
+    <div className="ai-save-bar" data-draft={!notice && !reloadReason || undefined}><button type="button" className="primary" disabled>保存 AI 配置</button></div>
   </div>;
   const usage = new Map<string, { model: string; count: number }>();
   for (const [stage] of stages) {
@@ -744,7 +778,8 @@ export function AiConnections(props: {
     const key = JSON.stringify([route.channelId, model]);
     usage.set(key, { model, count: (usage.get(key)?.count ?? 0) + 1 });
   }
-  const blocked = repairs?.length ? configIssue(config, repairs[0]).message : problems[0];
+  const blocked = repairs?.[0]?.path[2] === 'defaultModel' ? '渠道默认模型 ID 仍需修正'
+    : repairs?.length ? configIssue(config, repairs[0]).message : problems[0];
   const confirmChannel = confirm ? config.channels.find((item) => item.id === confirm.id) : undefined;
   return (
     <div inert={saving || undefined} className={`ai-conn ${desktop ? 'is-desktop' : 'is-mobile'} ${!desktop && editing ? 'is-editing' : ''}`}>
@@ -783,7 +818,7 @@ export function AiConnections(props: {
       </div>
       <p className="field-hint">每项任务用哪个渠道和模型，在 <button type="button" className="ai-link" onClick={() => navigate?.('routing')}>模型分配</button> 里设置。AI 配置单独保存。</p></>}
       </fieldset>
-      {!dedicated && <div className="ai-save-bar">
+      {!dedicated && <div className="ai-save-bar" data-draft={!notice && !reloadReason || undefined}>
         <Feedback role="status" level={reloadReason ? 'err' : notice ? noticeLevel : dirty ? 'warn' : 'info'} className="ai-save-msg" mobileAs="p">
           {reloadReason || notice || (!dirty && repairs?.length ? '当前为修复草稿，修正后请保存。' : dirty ? `有 ${changeCount} 处修改尚未保存${blocked ? `；${blocked}` : ''}` : desktop ? '设置本身不会发起生成请求。' : '')}
         </Feedback>
