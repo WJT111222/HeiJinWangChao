@@ -24,6 +24,10 @@ function skipSpace(text: string, i: number) {
   return i;
 }
 
+function bareArrayCall(keys: Set<string>) {
+  return keys.has('arrayToolName') && keys.has('args') && !keys.has('extraField');
+}
+
 // Track sibling keys, never match a word in a JSON value or combine unrelated
 // objects. Leave validation (including duplicates, names and depth) to the parser.
 function jsonSpan(text: string, start: number) {
@@ -47,7 +51,7 @@ function jsonSpan(text: string, start: number) {
       if (keys?.has('name')) {
         if (keys.has('callee')) fields.at(-1)?.add('namedFunction');
         if (keys.has('arguments') && !keys.has('data') || keys.has('toolType') ||
-          keys.has('args') && keys.has('id') || keys.has('wrapped')) tool = true;
+          keys.has('args') && keys.has('id') || bareArrayCall(keys) || keys.has('wrapped')) tool = true;
       }
       if (keys?.has('namedFunction') && (keys.has('id') && keys.has('type') || keys.has('wrapped'))) tool = true;
       depth--;
@@ -71,6 +75,12 @@ function jsonSpan(text: string, start: number) {
       }
       if (depth > maxJsonDepth || tool) continue;
       const keys = fields[depth - 1];
+      // Without an ID or wrapper, only classify a direct {name, args} array
+      // entry with a snake_case tool name. Preserve ordinary records and nested data.
+      if (depth === 2 && text[start] === '[') {
+        if (key === 'name' && /^["'][a-z][a-z0-9]*(?:_[a-z0-9]+)+["']/u.test(value)) keys.add('arrayToolName');
+        if (key !== 'name' && key !== 'args') keys.add('extraField');
+      }
       if (key === 'type' && /^["'](?:tool_use|function_call)["']/u.test(value)) keys.add('toolType');
       if (['tool_call', 'tool_calls', 'tool_use', 'function_call', 'functionCall'].includes(key)) {
         if (!value) tool = true;
@@ -91,7 +101,7 @@ function jsonSpan(text: string, start: number) {
   }
   // A visibly truncated call never reaches its closing brace.
   if (fields.some(keys => keys.has('wrapperArray') || keys.has('wrapped') || keys.has('toolType') ||
-    keys.has('name') && keys.has('arguments'))) tool = true;
+    keys.has('name') && keys.has('arguments') || bareArrayCall(keys))) tool = true;
   return { end: i, tool, envelope: envelope && !extra };
 }
 

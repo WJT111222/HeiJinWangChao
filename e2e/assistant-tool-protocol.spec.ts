@@ -149,8 +149,12 @@ const mixed = '我来查一下。\n' + askTools(
   { id: 'private-read', name: 'knowledge_search', args: { query: '私密参数' } },
   { id: 'private-send', name: 'feedback_submit', args: {} },
 );
+const truncated = envelope.split('</｜DSML｜parameter>')[0];
+const pureTruncation = truncated.replace('<｜DSML｜parameter name="offset"',
+  '<｜DSML｜parameter name="id" string="true">私密参数</｜DSML｜parameter><｜DSML｜parameter name="offset"');
 for (const [title, broken, attempts] of [
-  ['助手工具协议异常只纠正一次，触发提醒和白名单反馈，不泄漏内容或递归请求', envelope.split('</｜DSML｜parameter>')[0] + '私密参数', 2],
+  ['助手工具协议纯截断只纠正一次，触发提醒和白名单反馈，不泄漏内容或递归请求', pureTruncation, 2],
+  ['DSML 数字参数截断且夹带文字时不执行也不纠正，不泄漏参数', truncated + '私密参数', 1],
   ['混合 JSON 工具调用不执行或重试，不泄漏参数到流式界面、故障报告和后续对话', mixed, 1],
 ] as const) test(title, async ({ page }, info) => {
   const reports = await intercept(page);
