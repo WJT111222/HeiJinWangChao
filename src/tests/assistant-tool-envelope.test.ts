@@ -390,6 +390,17 @@ it('结束帧省略流式正文时仍不能执行同轮的原生调用', async (
   expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
 });
 
+it('协议故障只传递技术字段，不向反馈转交可能关联原始响应的错误对象', async () => {
+  const error = new ToolProtocolError(false);
+  const onFailure = vi.fn();
+  const model = vi.fn<AssistantTask['model']>().mockRejectedValueOnce(error);
+  const turn = await runTask({ ...setup(), model, onFailure });
+  expect(turn).toMatchObject({ status: 'failed', requests: 1, error: error.message, answer: '' });
+  expect(onFailure).toHaveBeenCalledOnce();
+  expect(onFailure.mock.calls[0][0]).not.toBe(error);
+  expect(onFailure.mock.calls[0][0]).toStrictEqual({ code: 'tool_protocol', correctable: false });
+});
+
 it.each([true, false])('旧会话重开后只解析当前回复，后续问答保留本地历史 · native=%s', async native => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   onTestFinished(() => { vi.unstubAllGlobals(); });
