@@ -3,7 +3,11 @@
 > **当前状态（2026-10-24）**：本页是 Prompt Composer/运行时技术说明，其中部分“M3 当前没有接通游戏按钮”等句子属于**当时开发阶段的历史限定**。M4-P5 已完成正式回合事务和连续回合，M5-P6 已添加开局 9 步/普通回合 15 步叙事规划与原生公开 Thinking 隔离。请对照 [当前架构](../../docs/CURRENT_ARCHITECTURE.md)、[PR #23](https://github.com/WJT111222/HeiJinWangChao/pull/23) 与最新源码；旧段落不能倒推当前未实现。以下保留技术线索供追溯。
 
 
-根目录 `prompts/` 是正文唯一来源。`manifest.ts` 只校验注册元数据；`loader.ts` 通过 Vite raw import 延迟读取 Markdown，核对 SHA-256 和 Unicode code point 字符数，不复制一套 TS 正文。
+根目录 `prompts/` 保存按模块 ID 注册的完整默认稿。`manifest.ts` 校验注册元数据，`loader.ts` 通过 Vite raw import 延迟读取 Markdown，核对 SHA-256 和 Unicode 码点数。
+
+正文规划的四份完整稿均为离线生成物。请只编辑 [共同模板及模式参数](../../scripts/prompt-fragments/planning/)，开局用 `opening.md`、普通回合用 `regular.md`，模式差异集中在 `modes.json` 的 A01 和 A02。运行 `node scripts/sync-command-catalog-fragment.mjs --planning --sync` 生成，用 `--check` 替换最后的 `--sync` 可只读核对。
+
+探索模式和编辑器默认原文仍读 [基础稿](../../prompts/planning/)。冒险模式未覆盖时按原 ID 选择 [冒险稿](adventurePlanning/)。玩家等值覆盖仍优先，恢复默认后重新按玩法选择。文学预设仍跳过两份规划。详见 [第二阶段 5/8](../../docs/refactor-round2/phase2/05-adventure-story-explicit.md)。
 
 `composePrompt()` 读取调用者提供的正式状态快照、严格 V1 设置和相符的 M1 草稿，根据阶段、opening/regular、七项设置、相关变量域和单一记忆任务选择资源。固定身份/双世界书/输出/常驻模块不能排序，可移动模块只允许同组已有槽位置换。所有必需占位符替换后仍有 `{{...}}` 会阻止请求。
 

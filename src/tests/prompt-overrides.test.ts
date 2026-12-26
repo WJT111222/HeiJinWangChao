@@ -274,3 +274,29 @@ it('冒险模式实际请求分别读取已冻结和新捕获的内置世界书'
     }
   } finally { lib.close(); }
 });
+
+it.each(['opening', 'regular'] as const)('%s 冒险规划保留整份覆盖、文学跳过和还原顺序', async mode => {
+  const input = talentPromptInput('story', mode);
+  const id = 'planning.' + mode;
+  const original = await readPromptResource(id);
+  const planning = async (preset: Parameters<typeof composePrompt>[1] = null) => {
+    const { messages, messageSources } = await composePrompt(input, preset);
+    return messages.filter((_, i) => messageSources[i].includes(id)).map(m => m.content);
+  };
+  expect(await planning()).toEqual([original]);
+  input.state.playMode = { kind: 'adventure', cityWorldview: '合成港城' };
+  const official = await planning();
+  expect(official).toHaveLength(1);
+  expect(official[0]).not.toBe(original);
+  expect(await planning('heijin-native-story-delivery')).toEqual(official);
+
+  for (const text of [original, original + '\n保留附注 {{legacy}}', '', ' \t\n']) {
+    const legacy = { overrides: { [id]: text, 'old.removed': '旧项' } };
+    savePromptOverrides(parsePromptScheme(legacy));
+    expect(await planning()).toEqual(text.trim() ? [text] : []);
+    for (const definition of builtInPresets) expect(await planning({ definition }), definition.id).toEqual([]);
+    expect(JSON.parse(storage.get(promptOverridesKey)!)).toEqual(legacy);
+    savePromptOverrides({});
+    expect(await planning()).toEqual(official);
+  }
+});

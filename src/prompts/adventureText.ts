@@ -1,10 +1,9 @@
-// The prompt tests verify the source phrases for each registered module.
+import openingPlanning from './adventurePlanning/opening.md?raw';
+import regularPlanning from './adventurePlanning/regular.md?raw';
+
+// A03–A15 still apply to their original modules only.
 type TextContract = { modules: string[]; from: string; to: string };
-export const adventureTextContracts: TextContract[] = [
-  { modules: ['planning.opening'],
-    from: '梳理正文中真正发生的时间、地点、人物、事件、资产和关系变化', to: '从城市格局和人物处境选择本幕可感知的交汇，再梳理实际发生的时间、地点、人物、事件、资产和关系变化' },
-  { modules: ['planning.regular'],
-    from: '哪些只能作为待后续世界阶段处理的场外可能性', to: '哪些已有的客观变化仍在主角视野外，哪些独立发展应在实体规划和场外执行阶段按实际经过的时间落实' },
+export const adventureReplacements: TextContract[] = [
   { modules: ['stages.opening.entities', 'stages.regular.entities'],
     from: '只处理本回合接触过的人。', to: '实际接触者与客观场外建档分别登记。' },
   { modules: ['stages.opening.entities'],
@@ -33,8 +32,12 @@ export const adventureTextContracts: TextContract[] = [
     from: '如果变量管理关闭，不能对主角余额、位置、装备、NPC现场状态或当前世界时钟产生正式变更；如动态世界仍开启但依赖缺失变量，输出仅供待校验预览，不能自动认定为有效世界结果。', to: '各阶段只写本段授权的变化。现场阶段关闭时使用正式时钟，不推算额外经过时间；现场阶段已开启而候选尚未就绪时，场外回复仅作预览。' },
 ];
 export function adventureText(id: string, source: string): string {
+  // A01/A02. Both callers already resolved literary exclusions and player overrides.
+  if (id === 'planning.opening') return openingPlanning;
+  if (id === 'planning.regular') return regularPlanning;
+
   let result = source;
-  for (const contract of adventureTextContracts) {
+  for (const contract of adventureReplacements) {
     if (!contract.modules.includes(id)) continue;
     result = result.replace(contract.from, contract.to);
   }

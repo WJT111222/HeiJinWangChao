@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import type { TurnDraft } from '../src/domain/drafts';
 import { inspectedContext } from '../src/services/ai/inspection';
 import { later } from '../src/tests/fixtures/localClockObject';
@@ -26,9 +26,9 @@ const replies: Record<string, string> = {
 };
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-async function seed(page: Page) {
+async function seed(page: Page, equal: boolean) {
   await page.goto('/prompts/manifest.json');
-  await page.evaluate(async endpoint => {
+  await page.evaluate(async ({ endpoint, equal }) => {
     const [{ SaveRepository }, { localClockGame }, { talentAi }, { createTurnDraft }, { saveAiConfig },
       { CredentialVault }, { settingsKey }, { readPromptResource }, { savePromptOverrides }] =
       await Promise.all(['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/localClockObject.ts',
@@ -40,7 +40,7 @@ async function seed(page: Page) {
     saveAiConfig(localStorage, config);
     new CredentialVault(sessionStorage, localStorage).set(config.channels[0].id, 'synthetic-native-key');
     localStorage.setItem(settingsKey, JSON.stringify(settings));
-    savePromptOverrides({ 'planning.regular': await readPromptResource('planning.regular') });
+    if (equal) savePromptOverrides({ 'planning.regular': await readPromptResource('planning.regular') });
     const state = localClockGame();
     state.playMode = { kind: 'adventure', cityWorldview: '雨天，弄堂里的书店照常营业。' };
     const repo = await SaveRepository.open();
@@ -48,7 +48,7 @@ async function seed(page: Page) {
       const entry = { state, draft: createTurnDraft(state.saveId, state.revision, 'native-turn', 'regular', '') };
       await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
     } finally { repo.close(); }
-  }, endpoint);
+  }, { endpoint, equal });
   await loadGameReader(page, () => page.goto('/#game/save-a'));
 }
 
@@ -65,7 +65,14 @@ async function saved(page: Page) {
 }
 
 test.use({ fixedTime: '2026-10-18T01:50:00.000Z' });
-test('原生冒险回合等值覆盖经四阶段请求、候选落盘、一次结算及刷新读档', async ({ page }, info) => {
+for (const equal of [true, false]) {
+  const label = equal ? '等值覆盖' : '默认规划';
+  test(`原生冒险回合${label}经四阶段请求、候选落盘、一次结算及刷新读档`, async ({ page }, info) => {
+    await playTurn(page, info, equal);
+  });
+}
+
+async function playTurn(page: Page, info: TestInfo, equal: boolean) {
   const requests: { model: string; bytes: number; sha256: string }[] = [];
   await page.route(endpoint + '/**', async route => {
     if (await replyToModelProbe(route)) return;
@@ -75,11 +82,14 @@ test('原生冒险回合等值覆盖经四阶段请求、候选落盘、一次�
     const { model, messages } = request.postDataJSON();
     const body = request.postDataBuffer()!;
     requests.push({ model, bytes: body.length, sha256: digest(body) });
+    await writeFile(info.outputPath(`native-${requests.length}.body`), body);
     const text = body.toString('utf8');
     if (model === 'story') {
       expect(text).toContain(action);
-      expect(text).toContain('哪些只能作为待后续世界阶段处理的场外可能性');
-      expect(text).not.toContain('哪些已有的客观变化仍在主角视野外');
+      const legacy = '哪些只能作为待后续世界阶段处理的场外可能性';
+      const adventure = '哪些已有的客观变化仍在主角视野外';
+      expect(text).toContain(equal ? legacy : adventure);
+      expect(text).not.toContain(equal ? adventure : legacy);
     }
     if (model === 'entities') expect(text).toContain('实际接触者与客观场外建档分别登记。');
     if (model === 'world') expect(inspectedContext(messages)?.SAVE_STATE).toMatchObject({
@@ -87,7 +97,7 @@ test('原生冒险回合等值覆盖经四阶段请求、候选落盘、一次�
     });
     await route.fulfill({ json: { choices: [{ message: { content: replies[model] }, finish_reason: 'stop' }] } });
   });
-  await seed(page);
+  await seed(page, equal);
   const before = await saved(page);
   // Only observe completed draft writes in this document. The next draft replaces the final candidate on commit.
   const writes = await page.evaluateHandle(turnId => {
@@ -130,4 +140,4 @@ test('原生冒险回合等值覆盖经四阶段请求、候选落盘、一次�
   await writeFile(info.outputPath('native-round.json'), JSON.stringify({
     requests, candidates, stateSha256: digest(JSON.stringify(committed.state)), receipts: committed.receipts.length,
   }, null, 2));
-});
+}

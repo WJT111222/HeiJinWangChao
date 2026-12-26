@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  accessSync, closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync,
+  accessSync, closeSync, constants, fchmodSync, fsyncSync, lstatSync, openSync, readFileSync,
   realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { URL } from 'node:url';
 import { TextDecoder } from 'node:util';
@@ -20,7 +20,8 @@ const world = ['protagonist', 'npc_ordinary', 'npc_special', 'items', 'economy',
   'org_gang', 'org_government', 'org_civil', 'org_business'];
 const args = process.argv.slice(2);
 const offscene = args[0] === '--offscene';
-if (offscene) args.shift();
+const planning = args[0] === '--planning';
+if (offscene || planning) args.shift();
 const group = offscene ? 'L001' : 'L002';
 const slots = offscene
   ? world.map(domain => ({ domain, parts: domain.startsWith('org_') ? ['init_world', 'offscreen'] : ['offscreen'],
@@ -40,13 +41,13 @@ function read(file) {
 }
 
 // Keep the old module (or receipt) intact until its complete replacement is ready.
-function replaceFile(path, content) {
+function replaceFile(path, content, permissions = statSync(path).mode & 0o777) {
   const temp = `${path}.${randomUUID()}.tmp`;
   const fd = openSync(temp, 'wx', 0o600);
   try {
     try {
       writeFileSync(fd, content);
-      fchmodSync(fd, statSync(path).mode & 0o777);
+      fchmodSync(fd, permissions);
       fsyncSync(fd);
     } finally {
       closeSync(fd);
@@ -59,9 +60,49 @@ function replaceFile(path, content) {
   }
 }
 
+// A01/A02 own their entire outputs. Never take common text from a generated file.
+function syncPlanning(mode) {
+  const folder = 'scripts/prompt-fragments/planning';
+  const variants = JSON.parse(read(`${folder}/modes.json`));
+  const changes = new Map();
+  for (const [turn, id] of [['opening', 'A01'], ['regular', 'A02']]) {
+    const source = `${folder}/${turn}.md`;
+    const parts = read(source).split(`[[${id}]]`);
+    if (parts.length !== 2 || parts.some(part => !part.trim() || part.includes('[[')))
+      throw Error(`${source} 需要唯一的 [[${id}]] 插槽`);
+    for (const [kind, dir] of [['exploration', 'prompts/planning'], ['adventure', 'src/prompts/adventurePlanning']]) {
+      const rule = variants[id]?.[kind];
+      if (typeof rule !== 'string' || !rule.trim() || rule.includes('[['))
+        throw Error(`${folder}/modes.json 中 ${id}.${kind} 无效`);
+      const file = `${dir}/${turn}.md`;
+      const content = parts[0] + rule + parts[1];
+      if (mode === '--list') {
+        process.stdout.write(`${source} + modes.json ${id}.${kind} → ${file}\n`);
+        continue;
+      }
+      const path = join(root, file);
+      const existing = lstatSync(path, { throwIfNoEntry: false });
+      if (existing && read(file) === content) continue;
+      changes.set(file, { content, existing });
+    }
+  }
+  if (mode === '--list') return;
+  if (mode === '--check' && changes.size)
+    throw Error(`请执行 --planning --sync 同步正文规划\n${[...changes.keys()].join('\n')}`);
+  for (const [file, { existing }] of changes) {
+    const path = join(root, file);
+    if (realpathSync(dirname(path)) !== dirname(path)) throw Error(`${file} 目录不能是链接`);
+    accessSync(existing ? path : dirname(path), constants.W_OK);
+  }
+  for (const [file, { content, existing }] of changes)
+    replaceFile(join(root, file), content, existing ? existing.mode & 0o777 : 0o644);
+  process.stdout.write(`A01/A02 四份正文规划一致，写入 ${changes.size} 个文件。\n`);
+}
+
 function run(mode) {
   if (args.length !== 1 || !['--list', '--check', '--sync'].includes(mode))
-    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene] --list | --check | --sync');
+    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning] --list | --check | --sync');
+  if (planning) return syncPlanning(mode);
   const text = read(source);
   if (!text.trim() || !/^[^\r\n\uFEFF]+\n$/u.test(text))
     throw Error(`${source} 应是一行非空白 UTF-8 原文，以 LF 结束`);

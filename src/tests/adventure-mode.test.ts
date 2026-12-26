@@ -1,6 +1,6 @@
 import { openingPopulation, OpeningScaleSchema } from '../domain/openingScale';
 import { historyState } from './fixtures/history';
-import { adventureTextContracts } from '../prompts/adventureText';
+import { adventureTextContracts } from './fixtures/adventureContracts';
 import { expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { GameStateSchema, type GameState } from '../domain/state';

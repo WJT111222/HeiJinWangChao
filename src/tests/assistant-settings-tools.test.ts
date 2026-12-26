@@ -123,6 +123,32 @@ it('切换实例时向调度器透传过期快照，不继续输出原档结论'
   await expect(run('prompt_read', { id: 'pureLove.story' })).rejects.toBeInstanceOf(StaleRead);
 });
 
+async function readTemplate(run: ReturnType<typeof setup>['run'], id: string, source: 'current' | 'default') {
+  let text = '', offset: number | undefined = 0;
+  do {
+    const result = await run('prompt_read', { id, offset, source });
+    expect(result).toMatchObject({ data: { status: 'enabled', source } });
+    const part = result.data as { text: string; nextOffset?: number };
+    text += part.text;
+    offset = part.nextOffset;
+  } while (offset !== undefined);
+  return text;
+}
+
+it.each([0, 3])('冒险档已有 %s 回合，浮生区分规划默认原文、当前稿和等值覆盖', async turns => {
+  const { state, draft } = organizationDomainFixture('adventure', turns, [], []);
+  const { run, current } = setup({ scope: { saveId: state.saveId, createdAt: state.createdAt }, game: async () => ({ state, draft }) });
+  const id = 'planning.' + draft.turnKind;
+  const base = await readPromptResource(id);
+  const prompt = await composePrompt({ stage: 'story', mode: draft.turnKind, state, draft, userInput: draft.userInput, settings: current });
+  const official = prompt.messages[prompt.messageSources.findIndex(ids => ids.includes(id))].content;
+  expect(official).not.toBe(base);
+  expect(await readTemplate(run, id, 'default')).toBe(base);
+  expect(await readTemplate(run, id, 'current')).toBe(official);
+  docs.set(promptOverridesKey, JSON.stringify({ overrides: { [id]: base } }));
+  expect(await readTemplate(run, id, 'current')).toBe(base);
+});
+
 it.each([[0, 'init'], [2, 'update']] as const)('纯爱档已有 %s 回合，当前 NPC 模板与正式组装逐字一致，覆盖保留玩家补充', async (turns, suffix) => {
   const { state, draft } = organizationDomainFixture('exploration', turns, [], []);
   state.relationshipMode = 'pureLove';
@@ -130,28 +156,17 @@ it.each([[0, 'init'], [2, 'update']] as const)('纯爱档已有 %s 回合，当�
   const { run, current } = setup({ scope: { saveId: state.saveId, createdAt: state.createdAt }, game: async () => ({ state, draft }) });
   const id = 'variableGroups.npc_ordinary.' + suffix;
   const original = await readPromptResource(id);
-  const read = async (source: 'current' | 'default') => {
-    let text = '', offset: number | undefined = 0;
-    do {
-      const result = await run('prompt_read', { id, offset, source });
-      expect(result).toMatchObject({ data: { status: 'enabled', source } });
-      const part = result.data as { text: string; nextOffset?: number };
-      text += part.text;
-      offset = part.nextOffset;
-    } while (offset !== undefined);
-    return text;
-  };
   for (const custom of [false, true]) {
     if (custom) docs.set(promptOverridesKey, JSON.stringify({ overrides: { [id]: '保留玩家补充。\n' + original } }));
     const expected = await composePrompt({ stage: 'entities', mode: draft.turnKind, state, draft,
       userInput: draft.userInput, settings: current, domains: ['npc_ordinary'] });
-    const actual = await read('current');
+    const actual = await readTemplate(run, id, 'current');
     expect(actual).toBe(expected.messages[expected.messageSources.findIndex(ids => ids.includes(id))].content);
     expect(actual).toContain('存档私密设置 haremGenderPreference');
     expect(actual).toContain('未成年人无成人私密档案。');
     expect(actual).not.toContain('后宫专属事实');
     expect(actual.includes('保留玩家补充。')).toBe(custom);
-    expect(await read('default')).toBe(original);
+    expect(await readTemplate(run, id, 'default')).toBe(original);
   }
 });
 
