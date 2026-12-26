@@ -1,14 +1,17 @@
 // Detect protocol-shaped replies without extracting executable substrings.
 // This classifier is also used for native shadow text and tool-free analysis.
 export const maxJsonDepth = 32;
-const tags = ['dsml', 'tool_call', 'tool_use', 'function_call', 'invoke', 'function='];
+const tags = ['dsml', 'tool_call', 'tool_calls', 'tool_use', 'function_call', 'function_calls', 'invoke', 'function='];
 const markedTags = [...tags, 'parameter'];
-function tagStart(text: string) {
+function tagStart(text: string, streaming = false) {
   const prefix = /^[<＜]\s*\/?\s*([|｜‖∣ǀ︱¦│┃\s]*)/u.exec(text)!;
   const token = text.slice(prefix[0].length, prefix[0].length + 16).toLowerCase();
   const bars = prefix[1].trim();
   const names = bars ? markedTags : tags;
-  if (names.some(t => token.startsWith(t)) || bars && /^(?:tool|d)/u.test(token)) return 'tag';
+  // An XML name can continue in the next delta, e.g. <invoke + r>.
+  if (!bars && streaming && names.includes(token)) return 'partial';
+  if (bars && /^(?:tool|d)/u.test(token) || names.some(t => token.startsWith(t) &&
+    (t === 'function=' || !/^[\w.:-]/u.test(token.slice(t.length))))) return 'tag';
   if (names.some(t => t.startsWith(token))) return 'partial';
 }
 
@@ -75,11 +78,14 @@ function jsonSpan(text: string, start: number) {
         if (value.startsWith('{')) child = 'wrapped';
       }
       if (key === 'function' && value.startsWith('{')) child = 'callee';
-      if (!['id', 'type', 'name', 'arguments', 'content', 'text'].includes(key)) keys.add('data');
+      // A tool_calls delta may only contain function.arguments. Do not
+      // require the name from a previous frame to detect this fragment.
+      if (key === 'arguments' && (keys.has('wrapped') || keys.has('callee') && fields.at(-2)?.has('wrapped'))) tool = true;
+      if (!['id', 'call_id', 'index', 'type', 'name', 'arguments', 'content', 'text'].includes(key)) keys.add('data');
       if (key === 'id' || key === 'calls' && value.startsWith('[') ||
         key === 'type' && /^["']function["']/u.test(value) ||
         key === 'name' && /^["'][\w-]+["']/u.test(value) ||
-        key === 'arguments' && /^["']?\s*\{/u.test(value) ||
+        key === 'arguments' && (!value || /^["']?\s*\{/u.test(value)) ||
         key === 'args' && value.startsWith('{') && (fields[depth - 3]?.has('calls') || text[start] === '[')) keys.add(key);
     }
   }
@@ -153,7 +159,7 @@ export function streamingText() {
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       if (c === '<' || c === '＜') {
-        const tag = tagStart(text.slice(i));
+        const tag = tagStart(text.slice(i), true);
         if (tag === 'tag') blocked = true;
         if (tag === 'partial') pending = text.slice(i);
       } else if (c === '{' || c === '[') {

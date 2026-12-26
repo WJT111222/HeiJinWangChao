@@ -1,4 +1,4 @@
-import { checkNativeText, streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
+import { checkCallIds, checkNativeText, streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
@@ -172,11 +172,13 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       signal.throwIfAborted();
       if (reply.outputLimited) throw new AiError('output_limit');
       const structured = Boolean(reply.calls?.length);
+      const isAction = (call: ToolCall) => tools.find(call.name)?.capability.kind === 'action';
       // Check this response only, before either correction or dispatch. A
       // streaming adapter may expose prose in deltas but omit it at finish.
-      if (structured) {
-        checkNativeText(reply.text);
-        if (partial && partial !== reply.text) checkNativeText(partial);
+      if (reply.calls?.length) {
+        checkCallIds(reply.calls);
+        checkNativeText(reply.text, reply.calls, isAction);
+        if (partial && partial !== reply.text) checkNativeText(partial, reply.calls, isAction);
       }
       let calls: ToolCall[] | undefined;
       try {
@@ -186,7 +188,7 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
         // A malformed later member must not follow an already committed earlier
         // member. Check recovered batches before dispatch, never bind extra tools.
         const recovered = structured !== native || !structured && reply.text.trimStart().startsWith('<');
-        const writes = calls?.some(call => tools.find(call.name)?.capability.kind === 'action');
+        const writes = calls?.some(isAction);
         if (calls && (recovered || corrected || writes)) {
           for (const call of calls) {
             const tool = tools.find(call.name);

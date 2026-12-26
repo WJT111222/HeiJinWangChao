@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalJson } from '../domain/worldbook/canonical';
 import type { ToolCall } from './taskTypes';
 import { maxJsonDepth, toolSurface } from './toolSurface';
 export { streamingText, toolLike } from './toolSurface';
@@ -9,10 +10,13 @@ const maxCalls = 128;
 const maxParameters = 128;
 const name = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/);
 const args = z.record(z.string(), z.unknown());
-const jsonCalls = z.strictObject({
+// A response can stop just after opening the array. This is a structural
+// prefix, but an actual executable batch must still contain a call.
+const jsonPrefix = z.strictObject({
   kind: z.literal('calls'),
-  calls: z.array(z.strictObject({ id: z.string().min(1).max(256), name, args })).min(1).max(maxCalls),
+  calls: z.array(z.strictObject({ id: z.string().min(1).max(256), name, args })).max(maxCalls),
 });
+const jsonCalls = jsonPrefix.extend({ calls: jsonPrefix.shape.calls.min(1) });
 const hermes = z.strictObject({ name, arguments: args });
 
 export class ToolProtocolError extends Error {
@@ -22,21 +26,28 @@ export class ToolProtocolError extends Error {
   }
 }
 
-function invalid(): never { throw new ToolProtocolError(); }
+// A parse failure can occur before the reader reaches an embedded warning.
+// Only request correction when the entire remaining input is accounted for.
+function invalid(correctable = false): never { throw new ToolProtocolError(correctable); }
+
+export function checkCallIds(calls: ToolCall[]) {
+  if (new Set(calls.map(call => call.id)).size !== calls.length) invalid();
+}
 
 // JSON.parse alone silently replaces repeated keys. Inspect structural tokens before
 // parsing, decoding key escapes so e.g. "name" and "\u006eame" cannot alias.
 export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown {
   if (source.length > maxLength) invalid();
-  const stack: Set<string>[] = [];
+  const stack: { keys: Set<string>; close: string }[] = [];
   const token = /(?:true|false|null|[-+\d.eE,:\s]+)/uy;
   try {
     for (let i = 0; i < source.length; i++) {
       const c = source[i];
       if (c === '{' || c === '[') {
-        if (stack.push(new Set()) > maxJsonDepth) invalid();
-      } else if (c === '}' || c === ']') stack.pop();
-      else if (c === '"') {
+        if (stack.push({ keys: new Set(), close: c === '{' ? '}' : ']' }) > maxJsonDepth) invalid();
+      } else if (c === '}' || c === ']') {
+        if (stack.pop()?.close !== c) invalid();
+      } else if (c === '"') {
         // A quoted fragment beside a call is still prose. Strings inside
         // argument values, including nested arrays, are data.
         if (envelope && (!stack.length || envelope === 'calls' && stack.length === 2))
@@ -47,7 +58,7 @@ export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown
         while (end < source.length && /\s/u.test(source[end])) end++;
         if (source[end] === ':') {
           const key: string = JSON.parse(source.slice(start, i + 1));
-          const keys = stack.at(-1);
+          const keys = stack.at(-1)?.keys;
           if (!keys || keys.has(key) || key === '__proto__') invalid();
           keys.add(key);
         }
@@ -58,6 +69,15 @@ export function toolJson(source: string, envelope?: 'calls' | 'hermes'): unknown
         if (!token.test(source)) throw new ToolProtocolError(false);
         i = token.lastIndex - 1;
       }
+    }
+    // Prove a missing closing delimiter is the only damage. Never return a
+    // reconstructed value or dispatch it. Unkeyed prose fails JSON.parse.
+    if (envelope && stack.length) {
+      const candidate = JSON.parse(source + stack.reverse().map(item => item.close).join(''));
+      if (envelope === 'hermes') invalid(hermes.safeParse(candidate).success);
+      const parsed = jsonPrefix.safeParse(candidate);
+      if (parsed.success) checkCallIds(parsed.data.calls);
+      invalid(parsed.success);
     }
     return JSON.parse(source, (_, value) => typeof value === 'number' && !Number.isFinite(value) ? invalid() : value);
   } catch (error) {
@@ -91,9 +111,19 @@ function tagged(text: string): ToolCall[] {
     return match;
   }
   function whitespace() { take(/\s+/uy); }
-  function body(close: string) {
+  function body(close: string, parameter = false) {
     const end = text.indexOf(close, cursor);
-    if (end < 0) return invalid();
+    if (end < 0) {
+      // Inside a parameter the remaining text is a value. In an invocation
+      // it must instead be a JSON argument object, not prose plus an object.
+      const tail = text.slice(cursor);
+      const mark = tail.indexOf('<');
+      if (mark >= 0 && !close.startsWith(tail.slice(mark))) invalid();
+      if (parameter) invalid(true);
+      const source = mark < 0 ? tail : tail.slice(0, mark);
+      const value = toolJson(source);
+      return invalid((close === '</tool_call>' ? hermes : args).safeParse(value).success);
+    }
     const value = text.slice(cursor, end);
     cursor = end + close.length;
     return value;
@@ -115,17 +145,16 @@ function tagged(text: string): ToolCall[] {
 
   if (text.startsWith('<tool_call>')) {
     while (take(/<tool_call>/uy)) {
-      const data = toolJson(body('</tool_call>'), 'hermes');
+      const raw = body('</tool_call>');
+      // A partial JSON prefix is only safe to correct in the last block.
+      // Otherwise unread text may still follow the closing tag.
+      const data = toolJson(raw, cursor === text.length ? 'hermes' : undefined);
       const item = hermes.safeParse(data);
-      if (!item.success) {
-        if (Array.isArray(data) ||
-            item.error.issues.some(issue => issue.code === 'unrecognized_keys')) throw new ToolProtocolError(false);
-        return invalid();
-      }
+      if (!item.success) return invalid();
       append(item.data.name, item.data.arguments);
     }
   } else {
-    const root = take(/<(\|{1,2}|｜{1,2})DSML\1(calls|function_calls|tool_calls)>/uy);
+    const root = take(/<(\|{1,2}|｜{1,2})DSML\1(calls|function_calls|tool_calls)(\s*)>/uy);
     if (!root) return invalid();
     // Match the original delimiter literally at every tag. Never replace bars
     // in the envelope, which could also rewrite player-supplied values.
@@ -161,7 +190,7 @@ function tagged(text: string): ToolCall[] {
           if (!b || a[1] === b[1] || !take(/\s*>/uy)) return invalid();
           const [key, type] = a[1] === 'name' ? [a[3], b[3]] : [b[3], a[3]];
           if (!name.safeParse(key).success || key === '__proto__' || Object.hasOwn(params, key)) invalid();
-          const raw = decode(body('</' + prefix + 'parameter>'));
+          const raw = decode(body('</' + prefix + 'parameter>', true));
           if (type === 'true') params[key] = raw;
           else if (type === 'false') {
             const value = toolJson(raw);
@@ -175,6 +204,9 @@ function tagged(text: string): ToolCall[] {
       append(invoke[2], params);
     }
     finish('</' + prefix + root[2] + '>');
+    // A space in the root is still invalid. Inspect the rest before
+    // deciding whether this was entirely structural damage.
+    if (root[3]) invalid(cursor === text.length);
   }
   if (cursor !== text.length) throw new ToolProtocolError(false);
   if (!calls.length) return invalid();
@@ -191,24 +223,25 @@ export function textCalls(raw: string): ToolCall[] | undefined {
   if (surface === 'tag') return tagged(text);
   const data = toolJson(text, 'calls');
   const parsed = jsonCalls.safeParse(data);
-  if (!parsed.success) {
-    const calls = data && typeof data === 'object' && 'calls' in data ? data.calls : undefined;
-    if (typeof calls === 'string' ||
-        parsed.error.issues.some(issue => issue.code === 'unrecognized_keys')) throw new ToolProtocolError(false);
-    return invalid();
-  }
-  if (new Set(parsed.data.calls.map(call => call.id)).size !== parsed.data.calls.length) return invalid();
+  if (!parsed.success) return invalid();
+  checkCallIds(parsed.data.calls);
   return parsed.data.calls;
 }
 
 // A gateway may echo a complete tool envelope alongside native calls. Only
 // validate that copy, never dispatch it or repair it into a second request.
-export function checkNativeText(text: string) {
+export function checkNativeText(text: string, native: ToolCall[], isAction: (call: ToolCall) => boolean) {
   if (!text.trim()) return;
   try {
-    if (textCalls(text)) return;
+    const echo = textCalls(text);
+    if (!echo) invalid();
+    // Providers can assign different IDs and reorder object keys. Compare
+    // only the operations, keeping array order and all argument values.
+    const writes = (calls: ToolCall[]) => calls.filter(isAction).map(({ name, args }) => ({ name, args }));
+    const original = writes(native), copy = writes(echo);
+    if (original.length && copy.length && canonicalJson(original) !== canonicalJson(copy)) invalid();
   } catch (error) {
     if (!(error instanceof ToolProtocolError)) throw error;
+    invalid();
   }
-  throw new ToolProtocolError(false);
 }

@@ -405,3 +405,63 @@ it('仅首行带引用符的双竖线 DSML 不执行、不纠正', async () => {
   expect(save).not.toHaveBeenCalled();
   expect(await load()).toEqual(state);
 });
+
+it.each([
+  ['DSML 根多空格', envelope(prose, edit(deposit)).replace('calls>', 'calls >')],
+  ['DSML 缺少根', edit(deposit) + '\n' + prose],
+  ['DSML 参数错闭合后有说明', write.replace('parameter>', 'invoke>') + prose],
+  ['Hermes 闭合标签截断', '<tool_call>' + prose + hermesWrite + '</tool_call'],
+  ['Hermes 说明在对象之后', '<tool_call>' + hermesWrite + prose],
+  ['Hermes 内层 JSON 截断，说明在闭合标签之后', '<tool_call>' + hermesWrite.slice(0, -1) + '</tool_call>' + prose],
+  ['JSON 无键说明', jsonWrite.slice(0, -1) + ',"' + prose + '"}'],
+  ['JSON 说明与截断同时出现', jsonWrite.slice(0, -1) + ',"' + prose + '"'],
+  ['JSON 重复键后夹带说明', jsonWrite.replace('{', '{"kind":"calls",').replace('[{', '[' + prose + '{')],
+])('结构损坏夹带说明时不执行、不中途纠正，并保留前轮真实回执 · %s', async (_, text) => {
+  for (const native of [true, false]) {
+    const { task, save, load, state } = await setup();
+    const model = replies(envelope(invoke('save_query')), text, write);
+    const onFailure = vi.fn();
+    const turn = await runTask({ ...task(native), model, onFailure });
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+    expect(turn).toMatchObject({ status: 'failed', requests: 2, answer: '',
+      receipts: [{ tool: 'save_query', evidence: { kind: 'live' } }] });
+    expect(save).not.toHaveBeenCalled();
+    expect(await load()).toEqual(state);
+  }
+});
+
+const cashCall = { id: 'w', name: 'variables_edit', args: { changes: [deposit] } };
+const readCall = { id: 'w', name: 'save_query', args: {} };
+it.each([
+  ['原生重复写入 ID', { text: '', calls: [cashCall, cashCall] }],
+  ['原生读写 ID 冲突', { text: '', calls: [cashCall, readCall] }],
+  ['文本读写 ID 冲突', { text: JSON.stringify({ kind: 'calls', calls: [cashCall, readCall] }) }],
+  ['原生与 DSML 写入金额冲突', { text: envelope(edit({ ...deposit, value: '500.26' })), calls: [cashCall] }],
+  ['原生与 JSON 写入方向冲突', { text: jsonWrite.replace('"add"', '"set"'), calls: [cashCall] }],
+] as const)('批次冲突时整批终止，不能通过纠正触发写入 · %s', async (_, reply) => {
+  const { task, save, load, state } = await setup();
+  const session = task('calls' in reply);
+  const read = vi.spyOn(session.tools.find('save_query')!, 'run');
+  const onFailure = vi.fn();
+  const model = replies(write).mockResolvedValueOnce({ ...reply, calls: 'calls' in reply ? [...reply.calls] : undefined });
+  const turn = await runTask({ ...session, model, onFailure });
+  expect(model).toHaveBeenCalledOnce();
+  expect(turn).toMatchObject({ status: 'failed', requests: 1, answer: '', receipts: [] });
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'tool_protocol', correctable: false }));
+  expect(read).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(await load()).toEqual(state);
+});
+
+it('写入副本的键顺序和 ID 可不同，原生写入及不同 ID 的读取各执行一次', async () => {
+  const { task, save, load } = await setup();
+  const echo = envelope(edit({ value: deposit.value, unit: deposit.unit, op: deposit.op, path }));
+  const model = replies().mockResolvedValueOnce({ text: echo, calls: [cashCall, { ...readCall, id: 'r' }] });
+  const turn = await runTask({ ...task(true), model });
+  expect(turn).toMatchObject({ status: 'done', requests: 2,
+    receipts: [{ tool: 'variables_edit' }, { tool: 'save_query' }] });
+  expect(model.mock.calls[1][0].results.map(row => row.id)).toEqual(['w', 'r']);
+  expect(save).toHaveBeenCalledOnce();
+  expect((await load()).economy.balances.CNY.cash).toBe(60025);
+});
