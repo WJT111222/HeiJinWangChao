@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { StoryRule } from '../../domain/storyDiagnostics';
-import { openingTimeFailureReasons, parseOpeningTimeFact } from '../../domain/openingTime';
+import type { OpeningTimeIssue } from '../../domain/openingTimeDiagnostic';
+import { OpeningClockError, openingTimeFailureReasons, parseOpeningTimeFact } from '../../domain/openingTime';
 import { ordinaryGuideGroup, StorySchema, storyGuideReferenceChars, storyGuideReferenceLimit, storyGuideRawLimit } from '../../domain/state';
 import { AiError } from '../ai/errors';
 import { storyFailure, storySchemaError } from './storyDiagnostics';
@@ -166,7 +167,7 @@ function parseLegacyHints(source: string, timeZone?: string) {
         // occurrence. Both inputs use the same calendar/time validator as commit.
         new GuideReader(factObject).object();
         try { value.observedFact = JSON.stringify(parseOpeningTimeFact(parseJson(factObject), timeZone)); }
-        catch (error) { throw storyFailure(error); }
+        catch (error) { throw error instanceof OpeningClockError ? error : storyFailure(error); }
         notes.add(wrapped ? '变量规划：已恢复开局时间对象外多余的引号。' : '变量规划：已规范化开局时间对象。');
       } else if (opening || (value.group === 'time' && value.subjectHint === 'time:retrospective'))
         checkLegacyControlKeys(value.observedFact);
@@ -199,6 +200,7 @@ export function parseStoryGuide(source: string, timeZone?: string): {
   guide: Pick<Story, 'variableGuide' | 'variableGuideRaw' | 'variableGuideRawTruncated' | 'variableGuideReferences'>;
   notes: string[];
   failureRule?: StoryRule;
+  timeIssue?: OpeningTimeIssue;
 } {
   if (source.length > storyGuideRawLimit)
     return { guide: { variableGuideRaw: source.slice(0, storyGuideRawLimit), variableGuideRawTruncated: true as const,
@@ -208,8 +210,10 @@ export function parseStoryGuide(source: string, timeZone?: string): {
     return { guide: { variableGuideRaw: source, ...guide }, notes };
   }
   catch (error) {
+    const failed = { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [] };
+    if (error instanceof OpeningClockError) return { ...failed, failureRule: error.diagnostic.storyRule, timeIssue: error.issue };
     if (!(error instanceof AiError)) throw error;
-    return { guide: { variableGuideRaw: source, variableGuide: [] }, notes: [], failureRule: error.details?.storyRule };
+    return { ...failed, failureRule: error.details?.storyRule };
   }
 }
 

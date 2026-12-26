@@ -111,8 +111,8 @@ async function openReport(page: Page, mobile: boolean) {
 
 for (const [reason, message, reply] of [
   ['opening_missing', '开局时间未填写', text],
-  ['opening_format', '日历日期无效', timedStory('2015-02-30T14:00:00+08:00', ending)],
-  ['opening_timezone', '中国标准时间 +08:00', timedStory('2015-07-08T06:00:00Z', ending)],
+  ['opening_calendar', '不是有效的公历日期', timedStory('2015-02-30T14:00:00+08:00', ending)],
+  ['opening_offset', 'UTC+08:00', timedStory('2015-07-08T06:00:00Z', ending)],
   ['opening_reversed', '结束时间早于开始时间', timedStory(ending, opening)],
 ] as const) {
   test(`关闭变量且开启自动重试：${reason} 保留完整正文并只请求一次`, async ({ page, isMobile }) => {
@@ -131,6 +131,8 @@ for (const [reason, message, reply] of [
     expect(preview.errors).toEqual([expect.objectContaining({ stage: 'commit', code: 'time_data', domainRule: 'opening_time_unavailable',
       diagnostic: expect.objectContaining({ phase: 'commit_validation', openingTime: {
         pending: true, useVariableStage: false, useWorldStage: false, clockSource: reason === 'opening_missing' ? 'none' : 'story', reason,
+        clockCount: 0, storyTimeAvailable: false, savedTimeZone: 'Asia/Shanghai',
+        ...(reason === 'opening_offset' && { expectedOffset: '+08:00', receivedOffset: '+00:00' }),
       } }),
     })]);
     expect(preview).not.toHaveProperty('attachments');

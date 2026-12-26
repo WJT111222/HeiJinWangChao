@@ -9,6 +9,13 @@
   .mobile-workflow-sheet .wf-mobile-content .wf-eyebrow { font-size:10px; color:var(--dim); overflow-wrap:anywhere; }
   .mobile-workflow-sheet .wf-mobile-content .wf-close { display:none; } /* Native Dialog already owns close. */
   .mobile-workflow-sheet .wf-mobile-content .wf-main { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
+  /* Leave room for the stage list and diagnostics even when the recovery message wraps. */
+  .wf-mobile-content .wf-notices:has([data-opening-time]) { max-height:min(35%,9rem); overflow-y:auto; overscroll-behavior:contain; }
+  .wf-mobile-content [data-opening-time] .wf-banner-msg p { margin:0; }
+  .wf-mobile-content [data-opening-time] .wf-banner-tag { display:none; }
+  #action-recovery-guidance.wf-banner { display:flex; flex-wrap:wrap; gap:.5rem; }
+  #action-recovery-guidance .wf-banner-msg { width:100%; overflow-wrap:anywhere; }
+  #action-recovery-guidance .wf-banner-msg p { margin:.35rem 0; }
   .mobile-workflow-sheet .wf-mobile-content .wf-main,.mobile-workflow-sheet .wf-mobile-content .wf-detail,.mobile-workflow-sheet .wf-mobile-content .wf-dt-body { min-width:0; }
   .mobile-workflow-sheet .wf-mobile-content [hidden] { display:none!important; }
   .mobile-workflow-sheet .wf-mobile-content .workflow-stages { list-style:none; padding:0; margin:0; }

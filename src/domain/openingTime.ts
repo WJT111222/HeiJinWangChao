@@ -2,18 +2,21 @@ import { resolvePartnerOpeningClock } from './pureLove/apply';
 import { z } from 'zod';
 import { DataError, GameTimeSchema } from './common';
 import { isSupportedTimeZone, localCalendar, matchesTimeZone } from './localTime';
-import { openingCityTimeZone } from './openingCity';
-import { isInternationalCityId } from './cities/international';
+import { matchesCityProfile, openingCityTimeZone } from './openingCity';
+import { isInternationalCityId, TimeZoneIdSchema } from './cities/international';
 import { resolveOpeningCurrency } from './economy/opening';
 import { resolveOpeningShopClock } from './systemFlow/openingClock';
 import { refreshBirthday } from './birthdays';
-import { requireStoryData, storyFieldPath } from './storyDiagnostics';
+import { requireStoryData, storyFieldPath, StoryValidationError } from './storyDiagnostics';
+import { invalidOpeningValue, openingOffsetIssue, type OpeningTimeIssue } from './openingTimeDiagnostic';
 import type { GameState } from './state';
 import type { TurnDraft } from './drafts';
 import type { DomainCommand } from './commands';
 
 export const openingTimeFailureReasons = [
   'opening_missing', 'opening_duplicate', 'opening_json', 'opening_format', 'opening_timezone',
+  'opening_start_conflict', 'opening_unrecognized', 'opening_calendar', 'opening_zone_missing', 'opening_zone_invalid', 'opening_zone_unsupported',
+  'opening_offset', 'opening_gap', 'opening_geography', 'opening_candidate', 'opening_preflight', 'opening_legacy', 'opening_unknown',
   'opening_reversed', 'opening_year', 'opening_protocol', 'opening_context', 'opening_clock_conflict',
 ] as const;
 export type OpeningTimeFailureReason = typeof openingTimeFailureReasons[number];
@@ -41,13 +44,24 @@ export function openingTimeZone(state: GameState) {
   if (!state.openingTimePending) return state.timeZone;
   const zone = openingCityTimeZone(state.openingCityId, state.openingCityProfile);
   const international = state.openingCityId && isInternationalCityId(state.openingCityId);
-  requireStoryData(!international || zone, 'OPENING_TIME', '请在创角时确认开局城市的时区，再开始游戏。', { storyRule: 'opening_timezone' });
+  requireStoryData(!international || zone, 'OPENING_TIME', '请在创角时确认开局城市的时区，再开始游戏。', {
+    storyRule: state.openingCityProfile && !matchesCityProfile(state.openingCityId, state.openingCityProfile) ? 'opening_geography' : 'opening_zone_missing',
+  });
   requireStoryData(!state.timeZone || !zone || state.timeZone === zone, 'OPENING_TIME',
-    '开局时区与城市快照不符，请重新确认城市。', { storyRule: 'opening_timezone' });
+    '开局时区与城市快照不符，请重新确认城市。', { storyRule: 'opening_geography' });
   const timeZone = state.timeZone ?? (international ? zone : undefined);
-  requireStoryData(timeZone === undefined || isSupportedTimeZone(timeZone), 'OPENING_TIME',
-    '当前环境不支持开局时区，请核对城市或更新浏览器后重试。', { storyRule: 'opening_timezone' });
+  if (timeZone !== undefined && !isSupportedTimeZone(timeZone))
+    throw new StoryValidationError('OPENING_TIME', '当前环境不支持开局时区，请核对城市或更新浏览器后重试。', {
+      storyRule: TimeZoneIdSchema.safeParse(timeZone).success ? 'opening_zone_unsupported' : 'opening_zone_invalid',
+    });
   return timeZone;
+}
+
+// Retain the original Story rule for existing guide notes and readers.
+export class OpeningClockError extends StoryValidationError {
+  constructor(message: string, public readonly issue: OpeningTimeIssue, fieldPath?: string) {
+    super('OPENING_TIME', message, fieldPath ? { storyRule: 'opening_format', fieldPath } : { storyRule: 'opening_timezone' });
+  }
 }
 
 export function parseOpeningTimeFact(raw: unknown, timeZone?: string) {
@@ -57,14 +71,17 @@ export function parseOpeningTimeFact(raw: unknown, timeZone?: string) {
     requireStoryData(!blankStart && !blankEnd, 'OPENING_TIME', '开局时间未填写', { storyRule: 'opening_missing' });
   }
   const parsed = OpeningTimeSchema.safeParse(raw);
-  requireStoryData(parsed.success, 'OPENING_TIME', '开局时间格式或日历日期无效', { storyRule: 'opening_format',
-    fieldPath: storyFieldPath(['openingTime', ...(parsed.success ? [] : parsed.error.issues[0]?.path ?? [])]) });
+  if (!parsed.success) {
+    const path = parsed.error.issues[0]?.path ?? [];
+    const value = raw && typeof raw === 'object' && (path[0] === 'startAt' || path[0] === 'endAt') ? Reflect.get(raw, path[0]) : undefined;
+    throw new OpeningClockError('开局时间格式或日历日期无效', { timeRule: invalidOpeningValue(value) }, storyFieldPath(['openingTime', ...path]));
+  }
   const { startAt, endAt } = parsed.data;
   for (const at of [startAt, endAt]) {
     requireStoryData(Date.parse(at) !== Date.parse(pendingOpeningClock), 'OPENING_TIME', '不能使用待定时钟占位值', { storyRule: 'opening_format' });
     requireStoryData(localCalendar(at).year >= 1, 'OPENING_TIME', '开局年份必须是合法公历年份', { storyRule: 'opening_year' });
-    requireStoryData(timeZone === undefined ? at.endsWith('+08:00') : matchesTimeZone(at, timeZone),
-      'OPENING_TIME', '请核对开局城市在故事日期的当地时间与 UTC 偏移。', { storyRule: 'opening_timezone' });
+    if (!(timeZone === undefined ? at.endsWith('+08:00') : matchesTimeZone(at, timeZone)))
+      throw new OpeningClockError('请核对开局城市在故事日期的当地时间与 UTC 偏移。', openingOffsetIssue(at, timeZone));
   }
   requireStoryData(Date.parse(endAt) >= Date.parse(startAt), 'OPENING_TIME', '开局结束时间不可早于起点。', { storyRule: 'opening_reversed' });
   return { startAt: startAt.replace(/Z$/, '+00:00'), endAt: endAt.replace(/Z$/, '+00:00') };

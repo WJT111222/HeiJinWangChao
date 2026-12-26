@@ -207,10 +207,12 @@ describe('开局时区由已确认身份提供', () => {
     const state = pending(nyc), zone = state.timeZone;
     for (const at of ['2026-03-08T02:15:00-05:00', '2026-03-08T02:15:00-04:00', '2026-07-01T09:00:00-05:00']) {
       const draft = opening(guide(at), zone);
-      expect(openingSettlementIssue(state, draft)?.diagnostic.reason).toBe('opening_timezone');
+      const issue = openingSettlementIssue(state, draft)?.diagnostic;
+      expect(issue?.reason).toBe(at.startsWith('2026-03') ? 'opening_gap' : 'opening_offset');
+      expect(issue?.expectedOffset).toBe(at.startsWith('2026-03') ? undefined : '-04:00');
     }
     for (const at of ['2026-02-29T18:00:00-05:00', pendingOpeningClock])
-      expect(openingSettlementIssue(state, opening(guide(at), zone))?.diagnostic.reason).toBe('opening_format');
+      expect(openingSettlementIssue(state, opening(guide(at), zone))?.diagnostic.reason).toBe(at === pendingOpeningClock ? 'opening_format' : 'opening_calendar');
     const early = '2026-11-01T01:55:00-04:00', late = '2026-11-01T01:05:00-05:00';
     expect(openingTimeSelection(state, opening(guide(early, late), zone))).toMatchObject({ startAt: early, endAt: late });
     expect(openingSettlementIssue(state, opening(guide(late, early), zone))?.diagnostic.reason).toBe('opening_reversed');

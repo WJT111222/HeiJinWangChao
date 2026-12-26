@@ -225,9 +225,22 @@ it('简报白名单的绑定数量固定，完整调度低于 D1 的 100 参数�
   addReceipt(report, end - 1);
   const send = mail();
   await worker.scheduled({ scheduledTime: end }, configured(send));
-  expect(Math.max(...d1BindCounts)).toBe(11);
+  expect(Math.max(...d1BindCounts)).toBe(12);
   expect(send).toHaveBeenCalledTimes(1);
   expect(checkpoint()).toMatchObject({ through_ms: end, lease_id: null });
+});
+
+it('反馈简报只统计开局时间枚举，排除时区、偏移和未识别文本', async () => {
+  const openingTime = { reason: 'opening_offset', pending: true, clockSource: 'variables', useVariableStage: true,
+    useWorldStage: true, savedTimeZone: 'America/Los_Angeles', expectedOffset: '-07:00' } as const;
+  for (const reason of ['opening_offset', 'private' as never] as const)
+    addReceipt({ ...report, errors: [{ ...report.errors[0], stage: 'variables', code: 'time_data',
+      diagnostic: { version: 'V1.5.0', openingTime: { ...openingTime, reason } } }] }, end - 1);
+  const send = mail();
+  await worker.scheduled({ scheduledTime: end }, configured(send));
+  const text = send.mock.calls[0][0].text;
+  expect(text).toContain('opening_offset · 1 份报告 / 1 条日志');
+  expect(text).not.toMatch(/private|Los_Angeles|-07:00/);
 });
 
 it('反馈简报统计疑似中转超时的停止原因', async () => {
@@ -445,6 +458,31 @@ it('预览和缺少配置时不读取 D1，公开路径不能触发发信', asyn
 const failure = { ref: 1, stage: 'assistant', code: 'tool_failed', classification: 'program', count: 4,
   firstAt: '2026-11-24T03:01:00.000Z', time: '2026-11-24T03:08:00.000Z' } as const;
 const technical = { ...runtime, version: 'V1.5.0', kind: 'error', source: 'automatic', errors: [failure] } as const;
+
+it('开局时间下钻只接收白名单字段，按实际原因统计且保留旧记录', async () => {
+  const base = { ...failure, stage: 'variables', code: 'time_data', classification: 'model',
+    domainRule: 'opening_time_unavailable', variableStep: 'simulation', protocol: 'deepseek', httpStatus: 200 };
+  const openingTime = { reason: 'opening_offset', pending: true, clockSource: 'variables', clockCount: 2,
+    useVariableStage: true, useWorldStage: true, storyTimeAvailable: false, savedTimeZone: 'America/Los_Angeles',
+    expectedOffset: '-07:00', receivedOffset: '-08:00' };
+  const diagnostic = { version: technical.version, openingTime };
+  for (const source of ['assistant', 'automatic']) {
+    for (const forged of [
+      { ...diagnostic, upstreamError: { sample: 'private' } }, { ...diagnostic, model: 'private' },
+      ...[{ reason: 'private' }, { clockSource: 'private' }, { clockCount: 100_001 }, { clockCount: -1 },
+        { storyTimeAvailable: 1 }, { savedTimeZone: 'Private/Identifier' }, { savedTimeZone: 'https://private' },
+        { expectedOffset: 'private' }, { receivedOffset: '-08:92' }, { saveId: 'private' }]
+        .map(fields => ({ ...diagnostic, openingTime: { ...openingTime, ...fields } })),
+    ]) expect((await submit({ ...technical, source, errors: [{ ...base, diagnostic: forged }] })).status).toBe(400);
+    expect((await submit({ ...technical, source, errors: [{ ...base, diagnostic }] })).status).toBe(201);
+  }
+  const reversed = { ...diagnostic, openingTime: { ...openingTime, reason: 'opening_reversed' } };
+  expect((await submit({ ...technical, errors: [base, { ...base, ref: 2, count: 3, diagnostic: reversed }] })).status).toBe(201);
+  const overview = await (await adminRequest()).text();
+  expect(overview).toContain('opening_offset · simulation · 累计 8 次');
+  expect(overview).toContain('opening_reversed · simulation · 累计 3 次');
+  expect(overview).toContain('opening_time_unavailable · simulation · 累计 4 次');
+});
 
 it.each(['automatic', 'assistant'])('%s 只接收白名单技术信息，拒绝附件、诊断样本与伪装为规则或错误码的文本', async source => {
   const payload = { ...technical, source };

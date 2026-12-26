@@ -1,6 +1,9 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AiError, configError } from '../services/ai/errors';
+import { attachFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { prepareErrorPayload } from '../services/feedback/report';
+import { logSummary } from '../assistant/diagnostics/records';
 import { feedbackPath, feedbackSubmissionSchema } from '../services/feedback/contract';
 import {
   incidentFromLog, incidentFromError, incidentKey, incidentSummary, previewIncidents, submitIncidents,
@@ -77,6 +80,61 @@ it('按阶段和有限错误码分类，不拷贝原始错误、命令、响应�
   } } })).toBeUndefined();
   for (const stage of ['story', 'entities', 'world', 'commit', 'workflow', 'memory'] as const)
     expect(incidentFromLog({ ...log, stage })?.stage).toBe(stage);
+});
+
+it('开局时间在运行日志、浮生、手动反馈和自动队列中保留相同原因，隔离响应和其它诊断', async () => {
+  const error = new AiError('time_data', undefined, { domainRule: 'opening_time_unavailable', variableStep: 'simulation' });
+  const openingTime = { pending: true, useVariableStage: true, useWorldStage: true, reason: 'opening_offset',
+    clockSource: 'variables', clockCount: 2, storyTimeAvailable: true, savedTimeZone: 'America/Los_Angeles',
+    expectedOffset: '-07:00', receivedOffset: '-08:00' } as const;
+  attachFailureDiagnostic(error, { protocol: 'deepseek', httpStatus: 200, openingTime, upstreamError: { sample: secret } });
+  const entry = runtimeLogEvent(1, 'variables', 'failed', error);
+  expect(entry.message).toMatch(/主角与现场.*UTC-07:00.*UTC-08:00/);
+  expect(logSummary({ entry, current: true, id: undefined, turn: 1 }).openingTime).toEqual(openingTime);
+  const incident = incidentFromLog(entry)!;
+  expect(incidentSummary(incident)).toContain('opening_offset');
+  const manual = prepareErrorPayload([entry], [], { content: false, reasoning: false })('');
+  await submitIncidents([incident]);
+  for (const report of [manual, payload().feedback]) {
+    expect(report.errors[0]).toMatchObject({ code: 'time_data', classification: 'conflict', protocol: 'deepseek',
+      httpStatus: 200, diagnostic: { openingTime } });
+    expect(JSON.stringify(report)).not.toContain(secret);
+    expect(report).not.toHaveProperty('attachments');
+  }
+  const key = crypto.randomUUID();
+  await advanceOutbox(key, false, incident);
+  await advanceOutbox(key, false, incidentFromLog({ ...entry, diagnostic: { ...entry.diagnostic!,
+    openingTime: { ...openingTime, reason: 'opening_reversed' } } }));
+  expect(await stored(key)).toHaveLength(2);
+  expect(JSON.stringify(await stored(key))).not.toContain(secret);
+  expect(incidentFromLog({ ...entry, diagnostic: undefined })?.classification).toBe('unknown');
+  expect(incidentFromLog({ ...entry, diagnostic: undefined, domainRule: undefined })?.classification).toBe('unknown');
+});
+
+it('正文请求前的地理错误不提示已保留正文，也不归因于模型', () => {
+  const error = new AiError('time_data', undefined, { domainRule: 'opening_time_unavailable', variableStep: 'context' });
+  const openingTime = { pending: true, useVariableStage: true, useWorldStage: true, reason: 'opening_geography',
+    clockSource: 'none', clockCount: 0 } as const;
+  attachFailureDiagnostic(error, { openingTime });
+  const entry = runtimeLogEvent(1, 'story', 'failed', error);
+  expect(entry.message).toContain('开局城市与存档中的地理信息不一致');
+  expect(entry.message).not.toMatch(/正文已保留|重试主角与现场|模型/);
+  expect(incidentFromLog(entry)).toMatchObject({ stage: 'story', classification: 'save', diagnostic: { openingTime } });
+});
+
+it.each([
+  ['opening_calendar', 'model'], ['opening_zone_missing', 'save'], ['opening_geography', 'save'],
+  ['opening_zone_unsupported', 'environment'], ['opening_clock_conflict', 'conflict'], ['opening_start_conflict', 'conflict'],
+  ['opening_candidate', 'program'], ['opening_unknown', 'unknown'], ['opening_legacy', 'save'],
+] as const)('开局时间按 %s 归因，拒绝伪造时区', (reason, classification) => {
+  const log: RuntimeLogEntry = { ...runtimeLogEvent(1, 'variables', 'failed'), code: 'time_data',
+    domainRule: 'opening_time_unavailable', diagnostic: { version: 'V1.5.0', openingTime: {
+      pending: true, useVariableStage: true, useWorldStage: true, clockSource: 'none', reason,
+    } } };
+  expect(incidentFromLog(log)?.classification).toBe(classification);
+  expect(prepareErrorPayload([log], [], { content: false, reasoning: false })('').errors[0].classification).toBe(classification);
+  log.diagnostic!.openingTime!.savedTimeZone = 'Private/Identifier';
+  expect(incidentFromLog(log)?.diagnostic).toBeUndefined();
 });
 
 it('主线的模型分配诊断留在本机和手动反馈，不自动继承字段路径或设置元数据', () => {

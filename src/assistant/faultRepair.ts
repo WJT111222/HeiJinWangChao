@@ -1,9 +1,11 @@
 import { domainRuleNames } from '../executors/variableText/aggregateDiagnostics';
+import { openingTimeMessage } from '../domain/openingTimeDiagnostic';
 import { browserCredentials } from '../services/ai/credentials';
 import type { Fault } from '../ui/assistant/faultInbox';
 import { readSession, type ReadHost } from './session';
 
 function guidance({ incident, entry }: Fault) {
+  if (incident.diagnostic?.openingTime) return openingTimeMessage(incident.diagnostic.openingTime);
   if (entry?.domainRule) return domainRuleNames[entry.domainRule] + '。请核对对应变量与本回合候选，保留已生成的正文。';
   if (incident.stage === 'storage') return '先检查本机空间、浏览器存储权限及其他标签页。保留本地数据，重新读档前先备份。';
   if (incident.stage === 'memory') return '核对记忆总结模型和待总结的范围。可在记忆设置里查看断点，再决定是否手动总结。';

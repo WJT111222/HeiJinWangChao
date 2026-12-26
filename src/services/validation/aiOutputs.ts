@@ -20,7 +20,8 @@ import { discardedOpeningTimeReason, parseStoryGuide } from './storyGuide';
 import { validateVariableWork } from './variableWork';
 import { validateSceneEventUpdate } from '../../domain/events/scenePermission';
 import { StoryValidationError, storyRuleNames } from '../../domain/storyDiagnostics';
-import { openingTimeBase, storyOpeningWindow } from '../../domain/openingTime';
+import { annotateOpeningFailure } from './openingDiagnostic';
+import { openingTimeBase, storyOpeningStartId, storyOpeningWindow } from '../../domain/openingTime';
 import { StorySchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { VariableResultSchema } from '../../domain/drafts';
@@ -149,7 +150,12 @@ export async function validateVariableStatements(ast: readonly ParsedVariableCom
       }
   }
   try { validateTimeCommands(state, draft, compiled.value.commands); }
-  catch (error) { throw variableFailure(error, 'simulation'); }
+  catch (error) {
+    const failure = variableFailure(error, 'simulation');
+    if (state.openingTimePending && error instanceof DataError && error.code === 'TIME_PREFLIGHT')
+      throw new AiError(failure.code, failure.status, { ...failure.details, timeIssue: { timeRule: 'opening_preflight' } });
+    throw failure;
+  }
   if (draft.entities) {
     try { effectiveEntityCandidate(state, draft, compiled.value.commands); }
     catch (error) {
@@ -269,9 +275,9 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft,
   if (checked.data.settlement && checked.data.settlement.accepted !== checked.data.commands.filter(command => command.commandId.startsWith('text-v1:')).length) throw new AiError('candidate_conflict');
   if (checked.data.commands.some(c => c.type === 'DeleteEvent' || c.type === 'RecordHistory')) throw new AiError('permission');
   if (!draft.story) throw new AiError('candidate_conflict');
-  try { state = openingTimeBase(state, draft, checked.data.commands); } catch (error) { throw variableValidationError(error); }
-  if (new Set(checked.data.commands.map((c) => c.commandId)).size !== checked.data.commands.length) throw new AiError('candidate_conflict');
   try {
+    state = openingTimeBase(state, draft, checked.data.commands);
+    if (new Set(checked.data.commands.map((c) => c.commandId)).size !== checked.data.commands.length) throw new AiError('candidate_conflict');
     validateTimeCommands(timeState, draft, checked.data.commands);
     const prepared = prepareVariableProjection(timeState, draft, checked.data.commands);
     const projected = commitCommands(state, draft.turnId, state.revision, prepared.commands, state.updatedAt,
@@ -279,7 +285,17 @@ export function parseVariables(text: string, state: GameState, draft: TurnDraft,
     validateNarrationClock(timeState,draft,projected.worldClock);
     for (const command of checked.data.commands)
       if (command.type === 'SaveEvent') validateSceneEventUpdate(state, projected, command.event, draft.turnId,draft.story);
-  } catch (error) { throw variableValidationError(error); }
+  } catch (error) {
+    const failure = variableValidationError(error);
+    if (draft.turnKind !== 'opening') throw failure;
+    const clocks = checked.data.commands.filter(command => command.type === 'SetWorldClock');
+    const borrowed = clocks[0]?.commandId === storyOpeningStartId(draft.storyRevision);
+    const failed = checked.data.commands[failure.details?.commandIndex ?? -1];
+    throw annotateOpeningFailure(failure, timeState, draft, {
+      count: borrowed ? 0 : clocks.length, source: borrowed ? 'story' : undefined, first: clocks[0]?.worldClock,
+      failedAt: failed?.type === 'SetWorldClock' ? failed.worldClock : undefined,
+    }, timeState.openingTimePending && error instanceof DataError && error.code === 'TIME_PREFLIGHT' ? { timeRule: 'opening_preflight' } : undefined);
+  }
   return checked.data;
 }
 export function revalidateVariables(state: GameState, input: TurnDraft) {

@@ -1,9 +1,10 @@
 import type { z } from 'zod';
 import type { RuntimeLogEntry } from '../../ui/game/runtimeLog';
 import { safeAiError } from '../ai/errors';
-import { safeFailureDiagnostic } from '../ai/failureDiagnostic';
+import { openingTimeDiagnosticSchema, safeFailureDiagnostic } from '../ai/failureDiagnostic';
+import { PRODUCT_VERSION } from '../../app/product';
 import {
-  feedbackClassifications, feedbackErrorStages, feedbackSchema, submissionIdSchema, technicalError, technicalErrorCodes,
+  feedbackClassifications, feedbackErrorStages, feedbackSchema, submissionIdSchema, technicalError, technicalErrorCodes, timeClassification,
 } from './contract';
 import type { FeedbackClassification, FeedbackReport } from './contract';
 import { runtimeInfo } from './report';
@@ -37,12 +38,16 @@ function project(stage: Incident['stage'], time: string, rawCode: unknown, statu
   const timestamp = fields.time.safeParse(time);
   if (!timestamp.success) return;
   const httpStatus = fields.httpStatus.safeParse(status).data;
+  const domainRule = fields.domainRule.safeParse(details?.domainRule).data;
+  const storyRule = fields.storyRule.safeParse(details?.storyRule).data;
+  const openingTime = openingTimeDiagnosticSchema.safeParse(details?.diagnostic?.openingTime).data;
   return incidentSchema.safeParse({
-    stage, time: new Date(timestamp.data).toISOString(), code, classification: classify(code, httpStatus),
+    stage, time: new Date(timestamp.data).toISOString(), code,
+    classification: timeClassification(code, openingTime?.reason, domainRule, storyRule) ?? classify(code, httpStatus),
     httpStatus,
     protocol: fields.protocol.safeParse(protocol).data,
-    storyRule: fields.storyRule.safeParse(details?.storyRule).data,
-    domainRule: fields.domainRule.safeParse(details?.domainRule).data,
+    storyRule, domainRule,
+    ...(openingTime && { diagnostic: { version: PRODUCT_VERSION, openingTime } }),
     worldRule: fields.worldRule.safeParse(details?.worldRule).data,
     variableStep: fields.variableStep.safeParse(details?.variableStep).data,
   }).data;
@@ -61,18 +66,18 @@ export function incidentFromError(stage: 'assistant' | 'storage', failure: unkno
   const diagnostic = safeFailureDiagnostic(failure);
   const raw = failure && typeof failure === 'object' ? failure as { code?: unknown; status?: unknown; httpStatus?: unknown } : {};
   return project(stage, new Date().toISOString(), raw.code ?? safe.code,
-    safe.status ?? raw.status ?? raw.httpStatus ?? diagnostic?.httpStatus, diagnostic?.protocol, safe.details);
+    safe.status ?? raw.status ?? raw.httpStatus ?? diagnostic?.httpStatus, diagnostic?.protocol, { ...safe.details, diagnostic });
 }
 
 export function incidentSummary(item: Incident): string {
   return [feedbackErrorStages[item.stage], feedbackClassifications[item.classification], item.code,
     item.httpStatus && 'HTTP ' + item.httpStatus, item.protocol, item.storyRule, item.domainRule,
-    item.worldRule, item.variableStep].filter(Boolean).join(' · ');
+    item.diagnostic?.openingTime.reason, item.worldRule, item.variableStep].filter(Boolean).join(' · ');
 }
 
 export function incidentKey(item: Incident): string {
   return [item.stage, item.code, item.httpStatus, item.protocol, item.storyRule, item.domainRule,
-    item.worldRule, item.variableStep].join('|');
+    item.worldRule, item.variableStep, item.diagnostic?.openingTime.reason].join('|');
 }
 
 export function previewIncidents(incidents: readonly Incident[]): FeedbackReport {

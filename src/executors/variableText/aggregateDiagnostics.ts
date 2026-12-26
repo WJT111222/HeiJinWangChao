@@ -1,6 +1,8 @@
 import { EntityDependencyError } from '../../domain/entityDependencyError';
 import { z } from 'zod';
 import { DataError, IdSchema } from '../../domain/common';
+import { OpeningClockError, openingTimeFailureReasons } from '../../domain/openingTime';
+import { StoryValidationError } from '../../domain/storyDiagnostics';
 import type { ExecutionDiagnostic } from './diagnostics';
 
 // 固定代码词典不带出异常原文；仅下方场景错误允许带出经 IdSchema 校验的 NPC ID。
@@ -201,7 +203,15 @@ export function aggregateDomainDiagnostic(error: z.ZodError | DataError): Execut
   let relatedNpcId: string | undefined;
   if (error instanceof DataError) {
     rule = dataErrors[error.code] ?? rule;
-    if (error.code === 'OPENING_TIME' && error.message === '变量时钟与Story开局候选冲突') rule = 'opening_clock_conflict';
+    if (error.code === 'OPENING_TIME') {
+      const storyRule = error instanceof StoryValidationError ? error.diagnostic.storyRule : undefined;
+      if (storyRule === 'opening_clock_conflict' || error.message === '变量时钟与Story开局候选冲突') rule = 'opening_clock_conflict';
+      const timeIssue: ExecutionDiagnostic['timeIssue'] = error instanceof OpeningClockError ? error.issue : {
+        timeRule: openingTimeFailureReasons.find(value => value === storyRule)
+          ?? (rule === 'opening_clock_conflict' ? 'opening_clock_conflict' : 'opening_unknown'),
+      };
+      return { validationRule: 'domain_schema', domainRule: rule, timeIssue };
+    }
     if (error.code === 'EVENT_TIME') {
       // 固定领域分支的消息只用于映射，不输出原异常或任何模型文本。
       if (error.message === '预计终止早于开始') rule = 'event_time_order';

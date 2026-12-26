@@ -29,6 +29,8 @@ import type { LegacyContinuationConsent } from '../../workflows/legacyContinuati
 import type { StoryWriting } from '../../domain/storyWriting';
 import { storyStreamLimits } from '../../ui/settings/model';
 import { DataError } from '../../domain/common';
+import { annotateOpeningFailure } from '../validation/openingDiagnostic';
+import { StoryValidationError } from '../../domain/storyDiagnostics';
 import { openingTimeZone } from '../../domain/openingTime';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { withoutCurrentDecisionGuides } from '../../domain/events/decisionEntries';
@@ -99,6 +101,12 @@ export async function runStageRequest(
       runStageRequestUnchecked(input, config, vault, { ...storyOptions, storyClock: clock, signal }, client, prepared));
   }
   catch (error) {
+    // Geography can fail while composing any stage, before a response exists.
+    if (input.draft && error instanceof StoryValidationError && error.code === 'OPENING_TIME') {
+      const failure = variableFailure(error, 'context');
+      manualRetryOnly.add(failure);
+      throw annotateOpeningFailure(failure, input.state, input.draft, { count: 0 });
+    }
     if (input.stage !== 'variables') throw error;
     const failure = error instanceof AiError && error.details?.variableStep ? error
       : markVariableContextFailure(error, 'runtime.prepare');
@@ -504,9 +512,10 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     const extracted = modelText;
     const parsedInput = formalText;
     const reasoningText = responseReasoning ?? (truncated ? undefined : publicReasoning);
+    const phaseField = captured.stage !== 'story' && readFailureDiagnostic(failure)?.openingTime ? undefined : field;
     attachObservedRequest(failure, {
       preset,
-      phase: failurePhase(field, deadline) ?? (step === 'response' && captured.stage === 'story' && !String(field ?? '').startsWith('tavern.') ? 'story_validation' : undefined),
+      phase: failurePhase(phaseField, deadline) ?? (step === 'response' && captured.stage === 'story' && !String(field ?? '').startsWith('tavern.') ? 'story_validation' : undefined),
       ...(typeof diagnostics.errorPresent === 'boolean' ? { errorInBody: diagnostics.errorPresent } : {}),
       ...(observedRaw !== undefined ? { contentChars: observedRaw.length } : {}),
       ...(reasoningText !== undefined ? { reasoningChars: reasoningText.length } : {}),

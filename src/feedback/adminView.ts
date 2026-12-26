@@ -54,11 +54,11 @@ function cards(rows: ListRow[]) {
 function faultSummary(log: {
   stage: string; code: string; classification?: FeedbackClassification | null; protocol?: string | null;
   httpStatus?: number | null; domainRule?: string | null; storyRule?: string | null;
-  worldRule?: string | null; variableStep?: string | null;
+  worldRule?: string | null; variableStep?: string | null; timeRule?: string | null;
 }, occurrences: number, first: string, last: string) {
   const labels = [log.classification ? labelFor(feedbackClassifications, log.classification) : '未分类',
     labelFor(stages, log.stage), log.code, log.protocol, log.httpStatus && `HTTP ${log.httpStatus}`,
-    log.storyRule, log.domainRule, log.worldRule, log.variableStep];
+    log.storyRule, log.domainRule, log.timeRule, log.worldRule, log.variableStep];
   return `${e(labels.filter(Boolean).join(' · '))} · 累计 ${occurrences} 次<br>
 <span class="muted">首次 <time>${e(first)}</time> · 最近 <time>${e(last)}</time></span>`;
 }
@@ -103,7 +103,7 @@ export function detailView(row: NonNullable<Awaited<ReturnType<typeof getFeedbac
     build: payload.build, browser: payload.browser, device: payload.device, ...(payload.kind === 'error' ? { errors: payload.errors } : { category: payload.category }) };
   const pretty = (value: unknown) => e(JSON.stringify(value, null, 2));
   const summary = payload.kind === 'error' && source !== 'manual' ? payload.errors.map(log =>
-    `<li>${faultSummary(log, log.count ?? 1, log.firstAt ?? log.time, log.time)}</li>`).join('') : '';
+    `<li>${faultSummary({ ...log, timeRule: log.diagnostic?.openingTime?.reason }, log.count ?? 1, log.firstAt ?? log.time, log.time)}</li>`).join('') : '';
   const memory = payload.kind === 'error' ? payload.errors.flatMap(log => log.memory ?
     [`<li>错误 ${log.ref} · ${e(summaryNames[log.memory.task])} · ${e(memorySteps[log.memory.step])} · ${e(memoryFailureReasons[log.memory.reason])}</li>`] : []) : [];
   const attachments = payload.kind === 'error' && payload.attachments?.map(item => `<section><h3>错误 ${item.errorRef} 的附件</h3>
