@@ -66,8 +66,8 @@ dialog.opening-zone fieldset .journey-zone { color: var(--text); margin: 0; disp
 @media (max-width: 900px) {
   .wf-notices > .opening-zone-entry { margin-inline: 0; }
   .opening-zone-entry, #action-recovery-guidance:has(.opening-zone-entry) button { min-height: 44px; }
-  .opening-zone .mobile-sheet-footer .dialog-actions { margin: 0; width: 100%; }
-  .opening-zone .dialog-actions button { flex: 1; min-height: 44px; }
+  .opening-zone .mobile-sheet-footer .dialog-actions { margin: 0; width: 100%; gap: 12px; }
+  .opening-zone .dialog-actions button { flex: 1; min-height: 48px; padding: 8px; line-height: 1.4; }
 }
 @media (max-width: 480px) {
   .opening-zone fieldset { flex-direction: column; align-items: stretch; gap: .45rem; }
