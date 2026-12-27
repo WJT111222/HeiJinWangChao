@@ -5,7 +5,7 @@ import { DiaryRepository } from './diaryRepository';
 import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
 import { clearDraftInspection, deleteWorkflowInspection, inspectionTransaction, persistDraft, readWorkflowInspection,
-  recordTurnInspection, restoreTurnInspection, retainedTurnInspections, workflowInspectionStore, writeWorkflowInspection } from './updateInspection';
+  recordTurnInspection, restoreTurnInspection, retainedTurnInspections, workflowInspectionStore } from './updateInspection';
 import { canRemoveListEntry, listRemoval, listRemovalBusyMessage, removeListEntry, type ListRemoval } from '../../domain/listRemoval';
 import { openSaveDatabaseConnection } from './saveDatabaseConnection';
 import type { SaveDatabaseUpgradeDiagnostic } from './saveDatabaseOpen';
@@ -60,13 +60,13 @@ import type { NpcMemoryBatch } from '../../domain/memories/npcMemory';
 import { NpcSummarySchema, MemoryEntrySchema } from '../../domain/memories/schema';
 import { exportRawSave, listRecord, listSaves, rawRecords, readState, storedEdition, workflowTimelineStores } from './saveReadOperations';
 import type { RawSaveExport, SaveSummary } from './saveManagement';
-import { advanceTheaterVersion, clearTheaters, exportTheaters,
-  notifyTheaterChange, putTheater, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
-import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, clearImages, exportImages, exportImageSources, restoreImages } from '../images/library';
-import { createBackupComparison, readSnapshot, type BackupComparison, type BackupImportConfirmation, type BackupSource } from './backupComparison';
+import { clearTheaters, exportTheaters, notifyTheaterChange, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
+import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, clearImages, exportImages, exportImageSources } from '../images/library';
+import { importPreparedBackup } from './backupImport';
+import { createBackupComparison, type BackupComparison, type BackupImportConfirmation, type BackupSource } from './backupComparison';
 import { backupSummary, compatibleDraft, maxBackupBytes } from './backup';
 import type { BackupEntry } from './backup';
-import { sameSnapshot, sameValue } from './snapshotComparison';
+import { sameValue } from './snapshotComparison';
 
 export { saveDatabaseVersion } from './saveDatabaseConnection';
 
@@ -842,46 +842,8 @@ export class SaveRepository {
 
   async importBackupWithVersion(entry: BackupSource, confirmation: BackupImportConfirmation,
     options: { overwrite?: boolean } = {}): Promise<{ state: GameState; theaterVersion?: string; imageVersion?: string }> {
-    const { state, officialEdition, draft, inspection, theaters, images, confirmed } =
-      backupComparison.prepareImport(this, entry, confirmation, options);
-    const session = reserveStageSession(state.saveId);
-    try {
-      const result = await withBrowserLock(state.saveId, async () => {
-        const imported = await inspectionTransaction(this.database, [...workflowTimelineStores, oracleStore, bookStore, ...theaterStores, theaterVersionStore,...imageStores], 'readwrite', async (tx) => {
-          session.check();
-          const current = await readSnapshot(tx, state.saveId);
-          requireData(sameSnapshot(current, confirmed.snapshot), 'IMPORT_CONFLICT',
-            '本机存档在确认后发生了变化，本次没有导入，本机数据保持原样。请重新选择文件导入。');
-          if(images) await restoreImages(tx,images);
-          else if(current.imageVersions.length) requireData((current.saves[0]?.value as {createdAt?:string})?.createdAt===state.createdAt,'IMAGE_BACKUP','此备份缺少图片，无法确认本机图片的身份。');
-          if (theaters !== undefined) {
-            await clearTheaters(tx, state.saveId);
-            for (const entry of theaters) await putTheater(tx, entry);
-          } else if (current.theaters.length) {
-            const local = current.saves[0]?.value as { createdAt?: unknown } | undefined;
-            requireData(local?.createdAt === state.createdAt, 'THEATER_BACKUP',
-              '旧备份无法核对已有小剧场的存档身份。请先导出本机存档，再使用含小剧场的备份覆盖。');
-          }
-          const localRevision = (current.drafts[0]?.value as { draftRevision?: unknown } | undefined)?.draftRevision;
-          const floor = Number.isSafeInteger(localRevision) && (localRevision as number) >= 0 ? localRevision as number : -1;
-          await deleteRecords(tx, state.saveId);
-          await request(tx.objectStore('saves').add(stateForStorage(state)));
-          // 新实例身份：此前载入的旧页面凭旧身份发起的删除、人物管理都会被拒绝；新 epoch 同时使旧记忆 lineage 失效。
-          await writeControl(tx, { ...newSaveControl(state.saveId), instanceId: `instance-${crypto.randomUUID()}`,
-            ...(officialEdition ? { officialEdition } : {}) });
-          if (draft) await request(tx.objectStore('drafts').put(TurnDraftSchema.parse({
-            ...draftForStorage(draft), draftRevision: Math.max(draft.draftRevision, floor) + 1 })));
-          if (inspection.draft || inspection.turns.length) await writeWorkflowInspection(tx, state.saveId, inspection);
-          // Legacy files leave the local theaters untouched and cannot certify their backup.
-          return { state, ...(images?{imageVersion:await request<string>(tx.objectStore('imageVersions').get(state.saveId))}:{}), theaterVersion: theaters === undefined ? undefined : await advanceTheaterVersion(tx, state.saveId) };
-        });
-        await this.retireWorldviews(state.saveId);
-        return imported;
-      });
-      notifyTheaterChange();
-      notifyImages(imageTimelineChange);
-      return result;
-    } finally { session.release(); }
+    const prepared = backupComparison.prepareImport(this, entry, confirmation, options);
+    return importPreparedBackup(this.database, prepared, deleteRecords, saveId => this.retireWorldviews(saveId));
   }
 
   // Explicit recovery action, separate from the revision-checked normal delete path.
