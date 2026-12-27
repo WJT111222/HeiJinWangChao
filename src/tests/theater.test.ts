@@ -435,6 +435,36 @@ describe('小剧场存储和主线结算', () => {
     expect((await repo.theaters.list(other.saveId)).items).toEqual([]);
   });
 
+  it('导入比较保留六类差异及顺序，不改写输入，缺省附属数据与显式清空分开处理', async () => {
+    await open();
+    await open();
+    await completeDraft(repo, {
+      variables: await elapsedVariables(repo, '馆内停留一分钟', 60),
+      entitiesSettlement: { accepted: 0, skipped: [{ commandIndex: 0, groupIndex: 0, group: 'entities',
+        reason: 'reference', category: 'person', detail: { action: 'edit', command: 'UpdateNpc', rule: 'actor_permission' } }] },
+    });
+    const [entry] = await repo.exportBackup(['save-a']);
+    expect(entry.inspection?.draft).toBeDefined();
+    expect(entry.theaters).toHaveLength(2);
+    const reversed = { ...entry, theaters: [...entry.theaters!].reverse() };
+    const original = structuredClone(reversed);
+    expect((await repo.compareBackup(reversed)).kind).toBe('same');
+    expect(reversed).toStrictEqual(original);
+    expect((await repo.compareBackup({ state: entry.state, draft: entry.draft })).kind).toBe('same');
+
+    const { saveId, createdAt } = entry.state;
+    const changed = { state: { ...entry.state, title: '另一标题' }, officialEdition: 'v3' as const,
+      inspection: { turns: [] }, theaters: [], images: { saveId, createdAt, pictures: [], anchors: [], files: [] } };
+    const before = structuredClone(changed);
+    const result = await repo.compareBackup(changed);
+    if (result.kind !== 'overwrite') throw Error(result.kind);
+    const differences = { officialEdition: true, inspection: true, images: true, theaters: true, state: true, draft: true };
+    expect(result).toStrictEqual({ kind: 'overwrite', local: entry.summary, differences, confirmation: result.confirmation });
+    expect(Object.keys(result.differences)).toEqual(Object.keys(differences));
+    expect(changed).toStrictEqual(before);
+    expect(await repo.exportBackup([saveId])).toStrictEqual([entry]);
+  });
+
   it('同一份三段草稿、图片和小剧场通过 v3 恢复；同身份 v2 覆盖保留图片；跨库恢复的草稿须按当前世界观重新生成正文才能结算', async () => {
     const { opened } = await open();
     const episode = await saveBody(opened);

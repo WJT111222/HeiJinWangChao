@@ -278,6 +278,7 @@ describe('导入前比较', () => {
   it('确认凭据不携带存档内容', async () => {
     await repository.create(game('save-a'));
     const { confirmation } = await repository.compareBackup(await backupOf('save-a'));
+    expect(Object.isFrozen(confirmation)).toBe(true);
     expect(JSON.stringify(confirmation)).toBe('{}');
     expect(Object.keys(confirmation)).toEqual([]);
   });
@@ -303,9 +304,42 @@ describe('导入与覆盖', () => {
     try {
       const foreign = await other.compareBackup({ state });
       expect(await code(repository.importBackup({ state }, foreign.confirmation))).toBe('IMPORT_CONFIRMATION_INVALID');
+      expect(await code(other.importBackup({ state }, foreign.confirmation))).toBe('IMPORT_CONFIRMATION_INVALID');
     } finally { other.close(); }
     expect(await code(repository.importBackup({ state }, Object.freeze({}) as BackupImportConfirmation))).toBe('IMPORT_CONFIRMATION_INVALID');
     expect(await all()).toEqual({ saves: [], drafts: [], turnReceipts: [], turnUndo: [], saveControls: [] });
+  });
+
+  it('每次比较独立签发，复制无效，规范化失败不消费，成功后不能重放', async () => {
+    const entry = { state: game('save-a') };
+    const first = await confirm(entry), second = await confirm(entry);
+    expect(first).not.toBe(second);
+    for (const copy of [structuredClone(first), { ...first }])
+      expect(await code(repository.importBackup(entry, copy))).toBe('IMPORT_CONFIRMATION_INVALID');
+    await expect(repository.importBackup({ state: { ...entry.state, saveId: '' } }, first))
+      .rejects.toMatchObject({ name: 'ZodError' });
+    await expect(repository.importBackup(structuredClone(entry), first)).resolves.toStrictEqual(entry.state);
+    expect(await code(repository.importBackup(entry, first))).toBe('IMPORT_CONFIRMATION_INVALID');
+    // 第二张凭据仍有效，但比较时本机无此档，不能覆盖刚写入的数据。
+    expect(await code(repository.importBackup(entry, second))).toBe('IMPORT_CONFLICT');
+    expect(await code(repository.importBackup(entry, second))).toBe('IMPORT_CONFIRMATION_INVALID');
+  });
+
+  it('两份备份独立确认，拒绝覆盖第一份不影响第二份导入及重开', async () => {
+    await withDraft();
+    const local = await repository.loadGame('save-a');
+    const first = { state: game('save-a') }, second = { state: game('save-b') };
+    const a = await confirm(first), b = await confirm(second);
+    expect(await code(repository.importBackup(first, a))).toBe('SAVE_EXISTS');
+    expect(await code(repository.importBackup(first, a, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
+    await repository.importBackup(second, b);
+    const restored = await repository.loadGame('save-b');
+    expect(restored.instance).toMatch(/^instance-/);
+    expect(restored.state).toStrictEqual(second.state);
+    repository.close();
+    repository = await SaveRepository.open(name, factory);
+    expect(await repository.loadGame('save-a')).toStrictEqual(local);
+    expect(await repository.loadGame('save-b')).toStrictEqual(restored);
   });
 
   it('本机已有存档时未明确覆盖则拒绝', async () => {
@@ -433,6 +467,7 @@ describe('导入与覆盖', () => {
     const session = reserveStageSession('save-a');
     try { expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBe('STORY_BUSY'); }
     finally { session.release(); }
+    expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
     expect(await all()).toEqual(before);
   });
 
@@ -520,6 +555,7 @@ describe('导入与覆盖', () => {
     } as never);
     expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBeDefined();
     vi.restoreAllMocks();
+    expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
     expect(await all()).toEqual(before);
   });
 
@@ -534,6 +570,7 @@ describe('导入与覆盖', () => {
     });
     expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBeDefined();
     vi.restoreAllMocks();
+    expect(await code(repository.importBackup(backup, token, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
     expect(await all()).toEqual(before);
   });
 });
@@ -545,7 +582,9 @@ describe('二轮复审：确认内容绑定、残留记录与旧页面依据', (
     const backupA = { ...original, state: { ...original.state, title: '备份甲' } };
     const backupB = { ...original, state: { ...original.state, title: '备份乙' } };
     const before = await all();
-    expect(await code(repository.importBackup(backupB, await confirm(backupA), { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
+    const token = await confirm(backupA);
+    expect(await code(repository.importBackup(backupB, token, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
+    expect(await code(repository.importBackup(backupA, token, { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
     const otherDraft = { ...original, draft: createTurnDraft('save-a', 0, 'turn-a', 'regular', '换了一份草稿') };
     expect(await code(repository.importBackup(otherDraft, await confirm(original), { overwrite: true }))).toBe('IMPORT_CONFIRMATION_INVALID');
     expect(await all()).toEqual(before);

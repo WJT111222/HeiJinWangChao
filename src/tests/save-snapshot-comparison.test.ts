@@ -2,6 +2,7 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore as FakeObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTurnDraft } from '../domain/drafts';
+import { targetFor } from '../services/images/model';
 import { request, transaction } from '../services/storage/idb';
 import { SaveRepository } from '../services/storage/saveRepository';
 import type { BackupImportConfirmation } from '../services/storage/saveRepository';
@@ -110,6 +111,45 @@ it.each(Object.keys(recordsFor('before')) as (keyof ReturnType<typeof recordsFor
     await expectUnchangedConflict(entry, comparison.confirmation);
   },
 );
+
+it.each(Object.keys(recordsFor('before')) as (keyof ReturnType<typeof recordsFor>)[])(
+  '确认后另一连接单独新增、删除或重建 %s，写入前均重新比较',
+  async store => {
+    const entry = incoming();
+    const empty = await repository.compareBackup(entry);
+    expect(empty.kind).toBe('new');
+    const explicitKey = store === 'imageVersions' ? saveId : undefined;
+    const key = await put(store, recordsFor('before')[store], explicitKey);
+    await expectUnchangedConflict(entry, empty.confirmation);
+
+    const present = await repository.compareBackup(entry);
+    if (store !== 'saves') {
+      expect(present).toStrictEqual({
+        kind: 'overwrite-orphaned', confirmation: present.confirmation,
+        records: { drafts: Number(store === 'drafts'), turnReceipts: Number(store === 'turnReceipts'),
+          turnUndo: Number(store === 'turnUndo'), saveControls: Number(store === 'saveControls') },
+      });
+    }
+    const replacement = await repository.compareBackup(entry);
+    await transaction(writer, [store], 'readwrite', tx => request(tx.objectStore(store).delete(key)));
+    await expectUnchangedConflict(entry, present.confirmation);
+    await put(store, recordsFor('after')[store], explicitKey);
+    await expectUnchangedConflict(entry, replacement.confirmation);
+  },
+);
+
+it('导入在首次异步等待前即申请浏览器锁，锁不可用也不返还凭据', async () => {
+  const entry = incoming();
+  const { confirmation } = await repository.compareBackup(entry);
+  const lock = vi.fn((_name: string, _options: object, enter: (lock: null) => void) => enter(null));
+  vi.stubGlobal('navigator', { locks: { request: lock } });
+  const importing = repository.importBackupWithVersion(entry, confirmation);
+  expect(lock).toHaveBeenCalledTimes(1);
+  await expect(importing).rejects.toMatchObject({ code: 'STORY_BUSY' });
+  await expect(repository.importBackup(entry, confirmation)).rejects.toMatchObject({ code: 'IMPORT_CONFIRMATION_INVALID' });
+  expect(lock).toHaveBeenCalledTimes(1);
+  expect(await repository.list()).toStrictEqual([]);
+});
 
 it('进入 Web Lock 后才开写事务，另一连接在锁回调前的修改被拒绝', async () => {
   await seedSnapshot();
@@ -273,6 +313,7 @@ it('图片参数与确认时不同在事务外拒绝，同值副本可完成导�
   const { confirmation } = await repository.compareBackup(entry);
   const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
   await expect(repository.importBackup({ state }, confirmation)).rejects.toMatchObject({ code: 'IMPORT_CONFIRMATION_INVALID' });
+  await expect(repository.importBackup(entry, confirmation)).rejects.toMatchObject({ code: 'IMPORT_CONFIRMATION_INVALID' });
   expect(transactions).not.toHaveBeenCalled();
 
   const fresh = await repository.compareBackup(entry);
@@ -280,4 +321,22 @@ it('图片参数与确认时不同在事务外拒绝，同值副本可完成导�
     state, imageVersion: expect.any(String),
   });
   expect((await allRecords()).imageVersions).toEqual([{ key: saveId, value: expect.any(String) }]);
+});
+
+it('图片版本未变时仍比较文件数量和实际内容，备份副本可原样恢复', async () => {
+  const state = await repository.create(game(saveId));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAJUlEQVR4nGMwd/GHo40TwuAIlzjDINRAjCJk8cGoYRAG60iMBwCD3jCQMEj40QAAAABJRU5ErkJggg==', 'base64');
+  await repository.images.save(state, targetFor(state, 'player', state.protagonist.id)!, 'avatar', png);
+  const [entry] = await repository.exportBackup([saveId]);
+  const [file] = entry.images!.files;
+  expect((await repository.compareBackup(entry)).kind).toBe('same');
+  const different = { kind: 'overwrite', differences: { images: true, state: false, draft: false } };
+  await put('imageFiles', { saveId, ...file, data: '本机文件已变' });
+  expect(await repository.compareBackup(entry)).toMatchObject(different);
+  await put('imageFiles', { saveId, ...file });
+  await put('imageFiles', { saveId, ...file, id: 'extra' });
+  const comparison = await repository.compareBackup(entry);
+  expect(comparison).toMatchObject(different);
+  await repository.importBackup(structuredClone(entry), comparison.confirmation, { overwrite: true });
+  expect((await repository.exportBackup([saveId]))[0].images).toStrictEqual(entry.images);
 });
