@@ -1,13 +1,17 @@
 import { getEventListeners } from 'node:events';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAssistantModel } from '../assistant/transport';
 import { StoryClock } from '../presets/tavern/timing';
+import { runTransport, sendRequest } from '../services/ai/aiTransport';
 import { AiClient } from '../services/ai/client';
 import { newChannel } from '../services/ai/configuration';
+import { relayAttempt } from '../services/ai/corsRelay';
 import { CredentialVault } from '../services/ai/credentials';
-import { safeAiError } from '../services/ai/errors';
+import { AiError, safeAiError } from '../services/ai/errors';
 import { readFailureDiagnostic } from '../services/ai/failureDiagnostic';
+import { wireRequest } from '../services/ai/protocols';
 import { channelSnapshot } from '../services/ai/snapshot';
+import { openTransportReader } from '../services/ai/transportReader';
 
 const secret = 'transport-fixture-only';
 const store = { getItem: () => secret, setItem() {}, removeItem() {} };
@@ -170,4 +174,243 @@ it.each([
   expect(JSON.stringify([error, safeAiError(error), diagnostic]).includes(secret)).toBe(false);
   expect(send).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+describe('runTransport', () => {
+  const limits = { idle: 2, total: 8 };
+
+  function expectReleased(clock: StoryClock, ...signals: AbortSignal[]) {
+    expect(vi.getTimerCount()).toBe(0);
+    expect(clock.onProgress).toBeUndefined();
+    for (const signal of signals) expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  }
+
+  it.each(['success', 'provider', 'network'])('完成或抛错后解除双向监听及两种计时器，%s', async outcome => {
+    const external = new AbortController();
+    const clock = new StoryClock();
+    const rejected = new AiError('rejected', 422);
+    const run = vi.fn<(signal: AbortSignal) => Promise<string>>(async () => {
+      if (outcome === 'provider') throw rejected;
+      if (outcome === 'network') throw new TypeError('offline');
+      return '完成';
+    });
+    const pending = runTransport({ signal: external.signal }, run, clock, limits);
+    const internal = run.mock.calls[0][0];
+    expect(internal).not.toBe(external.signal);
+    expect(getEventListeners(external.signal, 'abort')).toHaveLength(1);
+    expect(getEventListeners(internal, 'abort')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(2);
+    expect(clock.onProgress).toBeTypeOf('function');
+    if (outcome === 'success') await expect(pending).resolves.toBe('完成');
+    else if (outcome === 'provider') await expect(pending).rejects.toBe(rejected);
+    else await expect(pending).rejects.toMatchObject({ code: 'network' });
+    expectReleased(clock, external.signal, internal);
+    external.abort();
+    expect(internal.aborted).toBe(false);
+  });
+
+  it('预先取消时不探测、不发送、不开启预算', async () => {
+    const signal = AbortSignal.abort();
+    const clock = new StoryClock();
+    const probe = vi.fn(), run = vi.fn();
+    await expect(runTransport({ signal }, run, clock, limits, probe)).rejects.toMatchObject({ code: 'cancelled' });
+    expect(probe).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(clock.marks.budgetStartMs).toBeUndefined();
+    expectReleased(clock, signal);
+  });
+
+  it('探测不消耗正式预算，取消后迟到的探测结果不会启动发送', async () => {
+    const external = new AbortController();
+    const clock = new StoryClock();
+    let finish!: () => void;
+    const probe = vi.fn<(signal: AbortSignal) => Promise<void>>(() => new Promise(resolve => { finish = resolve; }));
+    const run = vi.fn();
+    const pending = runTransport({ signal: external.signal }, run, clock, limits, probe);
+    const internal = probe.mock.calls[0][0];
+    vi.advanceTimersByTime(9000);
+    expect(internal.aborted).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    external.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(internal.aborted).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    expect(clock.marks.budgetStartMs).toBeUndefined();
+    expectReleased(clock, external.signal, internal);
+  });
+
+  it.each(['external', 'total', 'headers'])('运行中区分外部停止、总超时和等待响应头超时，%s', async cause => {
+    const external = new AbortController();
+    const clock = new StoryClock();
+    const run = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+    const pending = runTransport({ signal: external.signal, timeoutSeconds: 2 }, run, clock,
+      cause === 'total' ? undefined : limits);
+    const internal = run.mock.calls[0][0];
+    clock.first('sentMs');
+    vi.advanceTimersByTime(1999);
+    expect(internal.aborted).toBe(false);
+    if (cause === 'external') external.abort();
+    else vi.advanceTimersByTime(1);
+    await expect(pending).rejects.toMatchObject({ code: cause === 'external' ? 'cancelled' : 'timeout' });
+    expect(clock.marks.timeoutKind).toBe(cause === 'external' ? undefined : cause);
+    expect(internal.aborted).toBe(true);
+    expect(external.signal.aborted).toBe(cause === 'external');
+    expectReleased(clock, external.signal, internal);
+  });
+});
+
+describe('sendRequest', () => {
+  it.each([
+    ['openai', 'authorization'],
+    ['deepseek', 'authorization'],
+    ['gemini', 'x-goog-api-key'],
+    ['anthropic', 'x-api-key'],
+    ['vertex', 'authorization'],
+    ['vertex', 'x-goog-api-key'],
+  ] as const)('原样传送 %s 地址、%s 认证和正文，仅覆盖传输策略', async (protocol, auth) => {
+    const provider = newChannel(protocol);
+    if (protocol === 'vertex') provider.vertex = {
+      auth: auth === 'authorization' ? 'oauth' : 'apiKey', projectId: 'sample-project', location: 'global',
+    };
+    const target = channelSnapshot(provider, vault, 'fixture');
+    const { url, init } = wireRequest(target, messages, false);
+    const original = new Headers(init.headers);
+    const signal = new AbortController().signal;
+    const response = Response.json({ ok: true });
+    const send = vi.fn<typeof fetch>().mockResolvedValue(response);
+    const result = await sendRequest(send, url, {
+      ...init, signal: AbortSignal.abort(), credentials: 'include', redirect: 'follow', cache: 'reload', referrerPolicy: 'origin',
+    }, signal, relayAttempt(target.channel));
+    expect(send).toHaveBeenCalledOnce();
+    const [address, request] = send.mock.calls[0];
+    expect(address).toBe(url);
+    expect(request?.signal).toBe(signal);
+    expect(request).toMatchObject({
+      method: 'POST', body: init.body, credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    });
+    const headers = new Headers(request?.headers);
+    expect(headers.get(auth) === (auth === 'authorization' ? 'Bearer ' + secret : secret)).toBe(true);
+    expect([...headers.keys()]).toEqual([...original.keys()]);
+    for (const [key, value] of original) expect(headers.get(key) === value).toBe(true);
+    expect(result).toBe(response);
+    expect(response.bodyUsed).toBe(false);
+  });
+
+  it.each([
+    [401, 'authorization', undefined],
+    [404, 'not_found', { fieldPath: 'channel.model' }],
+    [422, 'rejected', undefined],
+    [429, 'rate_limit', { quota: true, retryAfterMs: 3000 }],
+    [503, 'server', { retryAfterMs: 3000 }],
+  ] as const)('保留 HTTP %i 的分类和错误详情，不重发', async (status, code, details) => {
+    const { url, init } = wireRequest(snapshot, messages, false);
+    const error = { code: status === 404 ? 'model_not_found' : status === 429 ? 'insufficient_quota' : 'unavailable' };
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error }, { status, headers: { 'Retry-After': '3' } }));
+    const observe = vi.fn();
+    await expect(sendRequest(send, url, init, new AbortController().signal, relayAttempt(channel), {
+      snapshot, observe, presetSampling: false, secrets: [secret],
+    })).rejects.toMatchObject({ code, status, details });
+    expect(observe).toHaveBeenNthCalledWith(1, { transport: 'http', httpStatus: status, complete: false });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('直连 POST 未收到响应时保留投递不明，不重发', async () => {
+    const { url, init } = wireRequest(snapshot, messages, true);
+    const external = new AbortController();
+    const send = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('failed to fetch'));
+    await expect(sendRequest(send, url, init, external.signal, relayAttempt(channel))).rejects.toMatchObject({
+      code: 'network', details: { fieldPath: 'channel.delivery_unknown' },
+    });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('取消后才返回的响应释放正文，不触发响应回调', async () => {
+    const { url, init } = wireRequest(snapshot, messages, true);
+    const external = new AbortController();
+    const { send, cancel } = feed();
+    const onResponse = vi.fn();
+    const pending = sendRequest(send, url, init, external.signal, relayAttempt(channel), {
+      snapshot, observe: vi.fn(), presetSampling: false, onResponse, secrets: [secret],
+    });
+    external.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+    expect(onResponse).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
+  });
+});
+
+describe('openTransportReader', () => {
+  it('SSE 字节逐块解码，保留跨块 UTF-8、CRLF 和 EOF', async () => {
+    const { body, writer } = feed();
+    const signal = new AbortController().signal;
+    const reader = openTransportReader(body, signal);
+    const raw = frame({ content: '桥🌉' }) + 'data: [DONE]\r\n\r\n';
+    const bytes = new TextEncoder().encode(raw);
+    for (const byte of bytes) writer.enqueue(Uint8Array.of(byte));
+    writer.close();
+    let text = '';
+    for (let i = 0; i <= bytes.length; i++) {
+      const chunk = await reader.read();
+      expect(chunk?.done).toBe(i === bytes.length);
+      text += reader.decode(chunk!);
+    }
+    expect(text).toBe(raw);
+    reader.release();
+    expect(body.locked).toBe(false);
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  });
+
+  it('已到截止点不取走队列数据，挂起读取按绝对时间到期并检测半个字符', async () => {
+    const { body, writer, cancel } = feed();
+    const signal = new AbortController().signal;
+    const reader = openTransportReader(body, signal);
+    vi.advanceTimersByTime(500);
+    writer.enqueue(Uint8Array.of(0xe6));
+    expect(reader.read(performance.now())).toBeUndefined();
+    const chunk = await reader.read(performance.now() + 250);
+    reader.clearDeadline();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(reader.decode(chunk!)).toBe('');
+    const pending = reader.read(performance.now() + 250);
+    vi.advanceTimersByTime(249);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    await expect(pending).resolves.toBeUndefined();
+    reader.clearDeadline();
+    expect(reader.hasPartialCharacter()).toBe(true);
+    reader.release();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('非法 UTF-8 保留中断分类与调用方指定的诊断路径', () => {
+    const { body } = feed();
+    const reader = openTransportReader(body, new AbortController().signal);
+    expect(() => reader.decode({ done: false, value: Uint8Array.of(0xff) }, 'tavern.upstream.utf8'))
+      .toThrow(expect.objectContaining({ code: 'stream_interrupted', details: { fieldPath: 'tavern.upstream.utf8' } }));
+    reader.release();
+    expect(body.locked).toBe(false);
+  });
+
+  it('取消挂起的读取后可立即清理截止计时、解锁并移除监听', async () => {
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const external = new AbortController();
+    const reader = openTransportReader(body, external.signal);
+    const pending = reader.read(performance.now() + 250);
+    expect(body.locked).toBe(true);
+    external.abort();
+    await expect(pending).resolves.toMatchObject({ done: true });
+    reader.clearDeadline();
+    reader.release();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
+    expect(getEventListeners(external.signal, 'abort')).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
