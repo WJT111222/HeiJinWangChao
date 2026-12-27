@@ -23,7 +23,8 @@ const offscene = args[0] === '--offscene';
 const planning = args[0] === '--planning';
 const stages = args[0] === '--stages';
 const variables = args[0] === '--variables';
-if (offscene || planning || stages || variables) args.shift();
+const shared = args[0] === '--shared';
+if (offscene || planning || stages || variables || shared) args.shift();
 const group = offscene ? 'L001' : 'L002';
 const slots = offscene
   ? world.map(domain => ({ domain, parts: domain.startsWith('org_') ? ['init_world', 'offscreen'] : ['offscreen'],
@@ -80,15 +81,25 @@ const adventureVariables = 'src/prompts/adventureVariables';
 const paired = new Set(variableTemplates.filter(([, ids]) => ids.includes('L002')).map(([name]) => name));
 
 // Each template owns both complete outputs. Slots are ordered and may share a rule across modules.
-function planVersions(mode, changes, catalogRule, last) {
-  const group = variables ? 'variables' : stages ? 'stages' : 'planning';
-  const folder = `scripts/prompt-fragments/${group}`;
-  const adventure = variables ? adventureVariables : stages ? 'src/prompts/adventureStages' : 'src/prompts/adventurePlanning';
-  const templates = variables ? variableTemplates : stages ? [
+const versions = {
+  planning: { adventure: 'src/prompts/adventurePlanning', templates: [['opening', ['A01']], ['regular', ['A02']]] },
+  stages: { adventure: 'src/prompts/adventureStages', templates: [
     ['opening/entities', ['A03', 'A04']],
     ['regular/entities', ['A03']],
     ['opening/world', ['A07', 'A08', 'A09']],
-  ] : [['opening', ['A01']], ['regular', ['A02']]];
+  ] },
+  variables: { adventure: adventureVariables, templates: variableTemplates },
+  shared: { adventure: 'src/prompts/adventureShared', templates: [
+    ['01_agency', ['A13']],
+    ['04_state_authority', ['A05', 'A15']],
+    ['entity_output', ['A06', 'A14']],
+  ] },
+};
+
+function planVersions(mode, changes, catalogRule, last) {
+  const group = shared ? 'shared' : variables ? 'variables' : stages ? 'stages' : 'planning';
+  const folder = `scripts/prompt-fragments/${group}`;
+  const { adventure, templates } = versions[group];
   const variants = JSON.parse(read(`${folder}/modes.json`));
   const defaults = variables ? 'prompts/variableGroups' : `prompts/${group}`;
   for (const [name, ids] of templates) {
@@ -177,12 +188,13 @@ function planFragment(mode, changes) {
 
 function run(mode) {
   if (args.length !== 1 || !['--list', '--check', '--sync'].includes(mode))
-    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning | --stages | --variables] --list | --check | --sync');
+    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning | --stages | --variables | --shared] --list | --check | --sync');
   const changes = new Map();
-  if (planning || stages) planVersions(mode, changes);
+  if (planning || stages || shared) planVersions(mode, changes);
   else planFragment(mode, changes);
   if (mode === '--list') return;
-  const label = variables ? 'A10–A12 二十四份变量稿及 L002' : stages ? 'A03/A04/A07–A09 六份阶段稿'
+  const label = shared ? 'A05/A06/A13–A15 六份共享协议稿'
+    : variables ? 'A10–A12 二十四份变量稿及 L002' : stages ? 'A03/A04/A07–A09 六份阶段稿'
     : planning ? 'A01/A02 四份正文规划' : offscene ? 'L001 十三处' : 'L002 八处及七份冒险稿';
   if (mode === '--check' && changes.size)
     throw Error(`请执行 ${process.argv.slice(2, -1).join(' ')} --sync 同步 ${label}\n${[...changes.keys()].join('\n')}`);

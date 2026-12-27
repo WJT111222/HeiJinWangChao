@@ -23,14 +23,36 @@ const scenarios = [
   { name: '冒险', adventure: true, pure: false, edit: false },
   { name: '冒险纯爱', adventure: true, pure: true, edit: false },
   { name: '冒险纯爱局部编辑', adventure: true, pure: true, edit: true },
+  { name: '冒险共享协议局部编辑', adventure: true, pure: false, edit: false, shared: 'partial' },
+  { name: '冒险共享协议等值与空白', adventure: true, pure: false, edit: false, shared: 'override' },
 ];
 type Scenario = (typeof scenarios)[number];
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
 // Reconstruct the former official transformation from the frozen audit, independently of the new resources.
-const bindings = readFileSync('docs/refactor-round2/phase1/evidence/replacement-adventure.csv', 'utf8')
-  .split(/\r?\n/).map(line => line.split(',')).filter(([rule]) => ['A10', 'A11', 'A12'].includes(rule))
+const audit = readFileSync('docs/refactor-round2/phase1/evidence/replacement-adventure.csv', 'utf8')
+  .split(/\r?\n/).map(line => line.split(','));
+const bindings = audit.filter(([rule]) => ['A10', 'A11', 'A12'].includes(rule))
   .map(([rule, , id, path, from, to]) => ({ rule, id, from, to, source: readFileSync(path.split(':')[0], 'utf8') }));
+
+const shared = ['shared.01_agency', 'shared.04_state_authority', 'shared.entity_output'].map(id => {
+  const rules = audit.filter(row => row[2] === id);
+  const source = readFileSync(rules[0][3].split(':')[0], 'utf8');
+  const adventure = rules.reduce((text, [, , , , from, to]) => text.replace(from, to), source);
+  return { id, rules, source, adventure, header: source.split('\n')[0] };
+});
+
+function expectedShared(scenario: Scenario, opening: boolean, overrides: Record<string, string>) {
+  return shared.map(({ id, rules, source, adventure }) => {
+    if (scenario.shared === 'override') overrides[id] = opening ? source : ' \t　\n';
+    // Edit A06 or A14, leaving the other stock sentence on the same line intact.
+    if (scenario.shared === 'partial') {
+      const index = opening || rules.length === 1 ? 0 : 1;
+      overrides[id] = source.replace(rules[index][4], '玩家编辑 ' + rules[index][0]);
+    }
+    return { id, content: overrides[id] ?? (scenario.adventure ? adventure : source) };
+  });
+}
 
 function expectedGroups({ adventure, pure, edit }: Scenario, opening: boolean) {
   const overrides: Record<string, string> = {};
@@ -118,6 +140,8 @@ test.use({ fixedTime: '2026-10-18T01:50:00.000Z' });
 for (const scenario of scenarios) for (const opening of [true, false]) {
   test(`变量组 ${scenario.name}${opening ? '开局' : '普通回合'} 四阶段出站、候选交接及正式存档`, async ({ page }, info) => {
     const { overrides, expected } = expectedGroups(scenario, opening);
+    const protocols = expectedShared(scenario, opening, overrides);
+    const delivered: { role: string; content: string }[][] = [];
     const outputs = replies(opening, scenario.adventure);
     const requests: { model: string; bytes: number; sha256: string; groups: string[] }[] = [];
     await page.route(endpoint + '/**', async route => {
@@ -125,6 +149,7 @@ for (const scenario of scenarios) for (const opening of [true, false]) {
       const request = route.request();
       const { model, messages, stream } = request.postDataJSON();
       const body = request.postDataBuffer()!;
+      delivered.push(messages);
       const groups = (messages as { content: string }[]).flatMap(message =>
         expected.filter(group => group.content === message.content).map(group => group.id));
       requests.push({ model, bytes: body.length, sha256: digest(body), groups });
@@ -190,6 +215,18 @@ for (const scenario of scenarios) for (const opening of [true, false]) {
     await waitForCommittedTurn(page, turn);
     expect(await saved(page)).toEqual(committed);
     expect(requests.map(r => r.model)).toEqual(stages);
+    expect(await page.evaluate(async () => {
+      const { promptOverrides } = await import('/src/prompts/overrides.ts' as string);
+      return promptOverrides();
+    })).toEqual(overrides);
+    for (const [i, messages] of delivered.entries()) {
+      const model = requests[i].model;
+      const active = protocols.filter(({ id, content }) =>
+        content.trim() && (id !== 'shared.entity_output' || model === 'entities'));
+      const actual = messages.filter(({ content }) => shared.some(({ header }) => content.includes(header)));
+      expect(actual, model).toEqual(active.map(({ content }) => ({ role: 'system', content })));
+      expect(messages.filter(({ content }) => !content.trim()), model).toEqual([]);
+    }
     for (const { model, groups } of requests) {
       expect([...groups].sort(), model).toEqual(expected.filter(group => group.models.includes(model)).map(group => group.id).sort());
     }
