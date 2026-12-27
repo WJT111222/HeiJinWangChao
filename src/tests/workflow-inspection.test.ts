@@ -359,6 +359,8 @@ it('兼容保存仅在首次推进时清除草稿诊断，保留草稿、回执�
     const before = (await repo.exportRaw(saveId)).records;
     expect(before.turnReceipts).toHaveLength(1);
     expect(before.drafts).toHaveLength(1);
+    const { turns } = await repo.loadWorkflowInspection(saveId);
+    expect(turns).toHaveLength(1);
     const oldControl = before.saveControls![0].value as { epoch: string };
     const write = () => repo.save(saveId, state.revision, 'standalone', [purchase()]);
     const next = await write();
@@ -372,6 +374,8 @@ it('兼容保存仅在首次推进时清除草稿诊断，保留草稿、回执�
     expect(control).not.toMatchObject({ epoch: oldControl.epoch });
     expect(control).not.toHaveProperty('storyOrigin');
     expect(control).not.toHaveProperty('lastUndo');
+    expect(after.workflowInspection?.[0].value).toMatchObject({ inspection: { turns } });
+    expect(after.workflowInspection?.[0].value).not.toHaveProperty('inspection.draft');
     expect((await repo.loadWorkflowInspection(saveId)).draft).toBeUndefined();
     expect(await write()).toEqual(next);
     expect((await repo.exportRaw(saveId)).records).toStrictEqual(after);

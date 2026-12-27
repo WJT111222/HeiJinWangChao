@@ -100,6 +100,8 @@ it('删除末笔请求成功后取消，全部关联记录回滚且不通知，�
   const before = await dump();
   const theater = vi.spyOn(theaters, 'notifyTheaterChange');
   const image = vi.spyOn(images, 'notifyImages');
+  vi.spyOn(WorldbookLibrary.prototype, 'worldviewKeys').mockResolvedValue([['save-a', name, 'old']]);
+  const cleanup = vi.spyOn(WorldbookLibrary.prototype, 'forgetWorldviewKeys').mockResolvedValue(undefined);
   const cancel = new AbortController();
   const remove = IDBObjectStore.prototype.delete;
   const fault = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
@@ -112,6 +114,7 @@ it('删除末笔请求成功后取消，全部关联记录回滚且不通知，�
   expect(await dump()).toStrictEqual(before);
   expect(theater).not.toHaveBeenCalled();
   expect(image).not.toHaveBeenCalled();
+  expect(cleanup).not.toHaveBeenCalled();
   await repo.delete('save-a', 0);
   expect(await dump()).toStrictEqual(before.map(rows => rows.filter(row => row.saveId === 'save-b')));
   expect(theater).toHaveBeenCalledTimes(1);
@@ -123,10 +126,16 @@ it('主库提交后依序通知；延迟的世界观清理只使用删除前观�
   const order: string[] = [];
   const old = ['save-a', name, 'old'];
   const fresh = ['save-a', name, 'new'];
-  const keys = vi.spyOn(WorldbookLibrary.prototype, 'worldviewKeys').mockResolvedValueOnce([old]).mockResolvedValue([fresh]);
+  const keys = vi.spyOn(WorldbookLibrary.prototype, 'worldviewKeys').mockImplementationOnce(async () => {
+    order.push('keys');
+    return [old];
+  }).mockResolvedValue([fresh]);
   const remove = IDBObjectStore.prototype.delete;
   vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
-    if (this.name === 'saves') this.transaction.addEventListener('complete', () => order.push('commit'));
+    if (this.name === 'saves') {
+      order.push('delete');
+      this.transaction.addEventListener('complete', () => order.push('commit'));
+    }
     return remove.call(this, key);
   });
   vi.spyOn(theaters, 'notifyTheaterChange').mockImplementation(() => { order.push('theater'); });
@@ -139,6 +148,6 @@ it('主库提交后依序通知；延迟的世界观清理只使用删除前观�
   await repo.delete('save-a', 0);
   expect(keys).toHaveBeenCalledExactlyOnceWith('save-a', name);
   expect(cleanup).toHaveBeenCalledExactlyOnceWith([old]);
-  expect(order).toEqual(['commit', 'theater', 'images', 'cleanup']);
+  expect(order).toEqual(['keys', 'delete', 'commit', 'theater', 'images', 'cleanup']);
   expect((await repo.loadGame('save-a')).state.title).toBe('同键新档');
 });

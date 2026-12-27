@@ -323,7 +323,7 @@ test('备份比较：跨标签更新使旧覆盖确认失效，重新比较后�
   expect(await read()).toEqual(restored);
 });
 
-// 同键、同修订号、同内容。只改变实例，分别覆盖默认控制行、显式版本和已导入的实例。
+// 同键、同修订号、同正文。分别覆盖延迟创建控制行、显式版本和已导入的实例。
 for (const scenario of [
   { title: '默认国内档', edition: undefined, restored: false },
   { title: '指定 V2', edition: 'v2', restored: false },
@@ -337,7 +337,7 @@ for (const scenario of [
       const rp = '/src/services/storage/saveRepository.ts', fp = '/src/tests/fixtures/game.ts';
       const { SaveRepository } = await import(rp), { game } = await import(fp), repo = await SaveRepository.open();
       try {
-        const state = await repo.create(game(), edition);
+        const state = await repo.create({ ...game(), openingCityId: 'chongqing' }, edition);
         if (restored) {
           const entry = { state, officialEdition: edition };
           await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
@@ -357,22 +357,27 @@ for (const scenario of [
 
     const other = await context.newPage();
     await other.goto('/');
-    const { before, after } = await other.evaluate(async edition => {
+    const { before, after, staleDelete } = await other.evaluate(async edition => {
       const rp = '/src/services/storage/saveRepository.ts';
       const { SaveRepository } = await import(rp), repo = await SaveRepository.open();
       try {
         const before = await repo.loadGame('save-a');
         const entry = { state: before.state, officialEdition: edition };
         await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
-        return { before, after: await repo.loadGame('save-a') };
+        const after = await repo.loadGame('save-a');
+        const staleDelete = await repo.delete('save-a', before.state.revision, before.instance ?? null)
+          .then(() => 'deleted', (error: { code: string }) => error.code);
+        return { before, after, staleDelete };
       } finally { repo.close(); }
     }, scenario.edition);
+    expect(Boolean(before.instance)).toBe(scenario.restored);
     expect(after.state).toEqual(before.state);
+    expect(staleDelete).toBe('REVISION_CONFLICT');
     expect(after.instance).toBeTruthy();
     expect(after.instance).not.toBe(before.instance);
     const saved = await rawSnapshot(other);
-    await confirm.click();
-    await expect(dialog.getByRole('alert')).toContainText('存档可能已更新');
+    await expect(dialog.getByRole('alert')).toContainText('此删除确认已失效');
+    await expect(confirm).toBeDisabled();
     expect(await rawSnapshot(other)).toEqual(saved);
     await other.close();
 
