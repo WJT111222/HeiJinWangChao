@@ -322,3 +322,68 @@ test('备份比较：跨标签更新使旧覆盖确认失效，重新比较后�
   await openLibrary(page);
   expect(await read()).toEqual(restored);
 });
+
+// 同键、同修订号、同内容。只改变实例，分别覆盖默认控制行、显式版本和已导入的实例。
+for (const scenario of [
+  { title: '默认国内档', edition: undefined, restored: false },
+  { title: '指定 V2', edition: 'v2', restored: false },
+  { title: '指定 V3', edition: 'v3', restored: false },
+  { title: '已导入 V2', edition: 'v2', restored: true },
+  { title: '已导入 V3', edition: 'v3', restored: true },
+] as const) {
+  test(`同版本覆盖后旧删除确认失效，重读后可删除 · ${scenario.title}`, async ({ page, context }) => {
+    await page.goto('/');
+    await page.evaluate(async ({ edition, restored }) => {
+      const rp = '/src/services/storage/saveRepository.ts', fp = '/src/tests/fixtures/game.ts';
+      const { SaveRepository } = await import(rp), { game } = await import(fp), repo = await SaveRepository.open();
+      try {
+        const state = await repo.create(game(), edition);
+        if (restored) {
+          const entry = { state, officialEdition: edition };
+          await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
+        }
+      } finally { repo.close(); }
+    }, scenario);
+    await page.reload();
+    await openLibrary(page);
+    const remove = page.getByRole('button', { name: '删除', exact: true }).first();
+    const dialog = page.getByRole('dialog', { name: '删除这份存档？' });
+    const confirm = dialog.getByRole('button', { name: '确认删除', exact: true });
+    await remove.click();
+    await dialog.getByRole('button', { name: '取消', exact: true }).first().click();
+    await expect(dialog).not.toBeVisible();
+    await remove.click();
+    await expect(dialog).toBeVisible();
+
+    const other = await context.newPage();
+    await other.goto('/');
+    const { before, after } = await other.evaluate(async edition => {
+      const rp = '/src/services/storage/saveRepository.ts';
+      const { SaveRepository } = await import(rp), repo = await SaveRepository.open();
+      try {
+        const before = await repo.loadGame('save-a');
+        const entry = { state: before.state, officialEdition: edition };
+        await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation, { overwrite: true });
+        return { before, after: await repo.loadGame('save-a') };
+      } finally { repo.close(); }
+    }, scenario.edition);
+    expect(after.state).toEqual(before.state);
+    expect(after.instance).toBeTruthy();
+    expect(after.instance).not.toBe(before.instance);
+    const saved = await rawSnapshot(other);
+    await confirm.click();
+    await expect(dialog.getByRole('alert')).toContainText('存档可能已更新');
+    expect(await rawSnapshot(other)).toEqual(saved);
+    await other.close();
+
+    await page.reload();
+    await openLibrary(page);
+    expect(await rawSnapshot(page)).toEqual(saved);
+    await remove.click();
+    await confirm.click();
+    await expect(dialog).not.toBeVisible();
+    await expect(remove).toHaveCount(0);
+    await page.reload();
+    expect(await rawSnapshot(page)).toEqual([]);
+  });
+}
