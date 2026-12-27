@@ -1,9 +1,12 @@
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { configureTurnStages } from '../domain/drafts';
-import { canEditOpeningTimeZone } from '../domain/openingTimeZoneEdit';
+import { openingTimeZone } from '../domain/openingTime';
+import { canEditOpeningTimeZone, openingTimeZoneEditKind } from '../domain/openingTimeZoneEdit';
+import { sameTimeZone } from '../domain/timeZoneLinks';
 import { storyGuideRawLimit } from '../domain/state';
 import { request, transaction } from '../services/storage/idb';
+import { readControl } from '../services/storage/turnUndo';
 import { reserveStageSession } from '../workflows/stageGuard';
 import { AiClient } from '../services/ai/client';
 import type { AiStage } from '../services/ai/configuration';
@@ -174,6 +177,8 @@ it.each(['仅快照', '缺时区', '当前地点和城市快照冲突'])('历史
   if (mode === '仅快照') {
     await repo.setOpeningTimeZone(before, 'Asia/Shanghai');
     expect(await repo.loadGame(legacy.saveId)).toEqual(before);
+    await repo.setOpeningTimeZone(before, 'Asia/Chongqing');
+    expect(await repo.loadGame(legacy.saveId)).toEqual(before);
   }
   const { state: next } = await repo.setOpeningTimeZone(before, sf.timeZone);
   expect(next).toMatchObject({ timeZone: sf.timeZone, openingCityProfile: { geography: { timeZone: sf.timeZone } } });
@@ -199,6 +204,7 @@ it('既定时刻、旧固定时钟、国内档、已有回执均不可改，重�
       request(tx.objectStore('turnReceipts').put({ saveId: state.saveId, turnId: 'already-committed' })));
   } finally { db.close(); }
   await expect(repo.setOpeningTimeZone(before, 'UTC')).rejects.toMatchObject({ code: 'OPENING_TIME' });
+  await expect(repo.setOpeningTimeZone(before, 'US/Pacific')).rejects.toMatchObject({ code: 'OPENING_TIME' });
   expect(await repo.loadGame(state.saveId)).toEqual(before);
 });
 
@@ -214,6 +220,7 @@ it('生成锁、跨页锁、旧草稿与同名备份替换均挡住过期修改'
   try { await expect(change()).rejects.toMatchObject({ code: 'STORY_BUSY' }); } finally { vi.unstubAllGlobals(); }
   await repo.saveDraft(configureTurnStages(before.draft!, { useWorldStage: false }), before.draft!.draftRevision);
   await expect(change()).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
+  await expect(other.setOpeningTimeZone(before, 'US/Pacific')).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
   const current = await repo.loadGame(state.saveId);
   await repo.setOpeningTimeZone(current, 'Asia/Tokyo');
   await expect(other.setOpeningTimeZone(current, 'UTC')).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
@@ -275,4 +282,132 @@ it('生成前修正采用调用当时的草稿，后续上下文和时钟遵循�
   expect(calls).toEqual(['story', 'entities', 'variables', 'world']);
   const saved = await repo.commitTurn(submission(draft, ''));
   expect(saved.state).toMatchObject({ timeZone: 'Asia/Tokyo', worldClock: sf.endAt.replace('-07:00', '+09:00') });
+});
+
+it.each(['就绪', '缓存'])('等价别名保留%s候选、原件及全部版本，重新读取继续开局不重复请求', async mode => {
+  const { state, repo, factory, generate, calls } = await setup();
+  const { draft } = await generate();
+  expect(draft.variables?.validation).toBe('validated');
+  expect(draft.world?.validation).toBe('validated');
+  if (mode === '缓存') {
+    const cached = configureTurnStages(draft, { useVariableStage: false, useWorldStage: false });
+    expect(cached.inactiveCandidates).toMatchObject({ variables: draft.variables, world: draft.world });
+    await repo.saveDraft(cached, draft.draftRevision);
+  }
+  const db = await request(factory.open('timezone-recovery'));
+  onTestFinished(() => db.close());
+  const read = async () => ({
+    game: await repo.loadVariableSnapshot(state.saveId),
+    control: await transaction(db, ['saveControls'], 'readonly', tx => readControl(tx, state.saveId)),
+  });
+  const before = await read();
+  expect(before.control?.storyOrigin).toBeDefined();
+  const write = vi.spyOn(IDBObjectStore.prototype, 'put');
+  try {
+    const result = await repo.setOpeningTimeZone(before.game, 'US/Pacific');
+    const after = await read();
+    expect(write.mock.calls).toHaveLength(0);
+    expect(result).toStrictEqual(before.game);
+    expect(after).toStrictEqual(before);
+  } finally { write.mockRestore(); }
+  const resumed = await generate();
+  expect(calls).toEqual(['story', 'entities', 'variables', 'world']);
+  expect((await repo.commitTurn(submission(resumed.draft, ''))).state.worldClock).toBe(sf.endAt);
+});
+
+it.each([
+  [sf.timeZone, 'US/Pacific'], ['America/New_York', 'US/Eastern'], ['Asia/Kolkata', 'Asia/Calcutta'],
+  ['Europe/Kyiv', 'Europe/Kiev'], ['UTC', 'Etc/UTC'], [sf.timeZone, 'america/los_angeles'],
+])('国际开局 %s 和 %s 双向确认都保留原值', async (zone, alias) => {
+  for (const [from, to] of [[zone, alias], [alias, zone]]) {
+    expect(sameTimeZone(from, to)).toBe(true);
+    const { repo, state } = await setup(from);
+    const before = await repo.loadVariableSnapshot(state.saveId);
+    expect(before.state.timeZone).toBe(from);
+    expect(openingTimeZoneEditKind(state, to)).toBe('none');
+    expect(await repo.setOpeningTimeZone(before, to)).toStrictEqual(before);
+    expect(await repo.loadVariableSnapshot(state.saveId)).toStrictEqual(before);
+  }
+});
+
+it.each([
+  [sf.timeZone, 'America/New_York'], [sf.timeZone, 'America/Vancouver'], [sf.timeZone, 'Asia/Shanghai'],
+  ['Europe/London', 'UTC'], ['Asia/Shanghai', 'Asia/Singapore'],
+])('不同地区 %s 与 %s 不靠即时偏移合并', async (from, to) => {
+  expect(sameTimeZone(from, to)).toBe(false);
+  const { state, repo } = await setup(from);
+  expect(openingTimeZoneEditKind(state, to)).toBe('change');
+  const next = await repo.setOpeningTimeZone(await repo.loadVariableSnapshot(state.saveId), to);
+  expect(openingTimeZone(next.state)).toBe(to);
+});
+
+it('空值、非法标识和浏览器不支持的链接不能借等价比较绕过校验', async () => {
+  const { repo, state } = await setup();
+  const before = await repo.loadVariableSnapshot(state.saveId);
+  const unsupported = new Proxy(Intl.DateTimeFormat, {
+    construct(target, args) {
+      if (args[1]?.timeZone === 'US/Pacific') throw new RangeError('模拟不支持别名');
+      return Reflect.construct(target, args);
+    },
+  });
+  vi.stubGlobal('Intl', Object.create(Intl, { DateTimeFormat: { value: unsupported } }));
+  try {
+    for (const zone of ['', 'invalid', '-07:00', 'Unknown/Zone', 'US/Pacific']) {
+      expect(sameTimeZone(zone, zone)).toBe(false);
+      expect(sameTimeZone(sf.timeZone, zone)).toBe(false);
+      await expect(repo.setOpeningTimeZone(before, zone)).rejects.toMatchObject({ code: 'TIME_ZONE' });
+    }
+  } finally { vi.unstubAllGlobals(); }
+  expect(await repo.loadVariableSnapshot(state.saveId)).toStrictEqual(before);
+});
+
+it.each(['仅正文', '实体完成', '现场完成', '场外失败'])('等价别名不改写%s的草稿与开关，继续时只请求未完成阶段', async mode => {
+  const { state, repo, generate, options, outputs, calls } = await setup();
+  const runtime = options.settings.runtime;
+  runtime.useEntityStage = mode !== '仅正文';
+  runtime.useVariableStage = runtime.useEntityStage && mode !== '实体完成';
+  runtime.useWorldStage = mode === '场外失败';
+  if (runtime.useWorldStage) {
+    outputs.world = '{"worldCommands":"bad"}';
+    await expect(generate()).rejects.toThrow();
+  } else await generate();
+  const before = await repo.loadVariableSnapshot(state.saveId);
+  expect(before.draft?.stageStatus).toEqual({ story: 'ready', entities: runtime.useEntityStage ? 'ready' : 'skipped',
+    variables: runtime.useVariableStage ? 'ready' : 'skipped', world: runtime.useWorldStage ? 'failed' : 'skipped' });
+  expect(await repo.setOpeningTimeZone(before, 'US/Pacific')).toStrictEqual(before);
+  expect(await repo.loadVariableSnapshot(state.saveId)).toStrictEqual(before);
+  Object.assign(runtime, { useEntityStage: true, useVariableStage: true, useWorldStage: true });
+  outputs.world = sf.world;
+  const resumed = await generate();
+  expect(calls).toEqual(['story', 'entities', 'variables', 'world', ...(mode === '场外失败' ? ['world'] : [])]);
+  expect((await repo.commitTurn(submission(resumed.draft, ''))).state.worldClock).toBe(sf.endAt);
+});
+
+it.each(['US/Pacific', 'America/New_York'])('快照含 %s 时允许以存档主时区修正，等价拼写修正保留候选', async snapshot => {
+  const { state, repo, generate, factory, calls } = await setup();
+  await generate();
+  const profile = state.openingCityProfile!;
+  if (!('geography' in profile)) throw new Error('缺少国际快照');
+  profile.geography.timeZone = snapshot;
+  state.locations[state.protagonist.locationId].timeZone = sf.timeZone;
+  const db = await request(factory.open('timezone-recovery'));
+  try { await transaction(db, ['saves'], 'readwrite', tx => request(tx.objectStore('saves').put(state))); }
+  finally { db.close(); }
+  const before = await repo.loadVariableSnapshot(state.saveId);
+  expect(() => openingTimeZone(before.state)).toThrow('开局时区与城市快照不符');
+  const repairOnly = snapshot === 'US/Pacific';
+  expect(openingTimeZoneEditKind(before.state, sf.timeZone)).toBe(repairOnly ? 'repair' : 'change');
+  const fixed = await repo.setOpeningTimeZone(before, sf.timeZone);
+  expect(openingTimeZone(fixed.state)).toBe(sf.timeZone);
+  expect(fixed.state.locations[state.protagonist.locationId].timeZone).toBe(sf.timeZone);
+  expect(fixed.epoch).not.toBe(before.epoch);
+  expect(await repo.loadVariableSnapshot(state.saveId)).toStrictEqual(fixed);
+  if (repairOnly) expect(fixed.draft).toStrictEqual(before.draft);
+  else {
+    expect(fixed.draft?.variables).toBeUndefined();
+    expect(fixed.draft?.world).toBeUndefined();
+  }
+  const resumed = await generate();
+  expect(calls).toEqual(['story', 'entities', 'variables', 'world', ...(repairOnly ? [] : ['variables', 'world'])]);
+  expect((await repo.commitTurn(submission(resumed.draft, ''))).state.worldClock).toBe(sf.endAt);
 });

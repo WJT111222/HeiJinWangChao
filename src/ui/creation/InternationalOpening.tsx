@@ -3,7 +3,7 @@ import { confirmManualCity, InternationalCitySchema, type InternationalCity } fr
 import { isSupportedTimeZone } from '../../domain/localTime';
 import { cityIntroTooLong, openingCityIntroLimit } from '../../domain/openingCity';
 import { openingEdition } from '../../domain/worldbook/mainWorldbook';
-import { InternationalCatalog } from '../../services/geography/catalog';
+import { CityZoneNotice } from './CityZoneNotice';
 import { Dialog } from '../Dialog';
 import { citySkyline, type CityVisual } from '../home/cityVisual';
 import { CreationGuilloche, creationCityVisual } from './CityChoice';
@@ -12,7 +12,7 @@ import { InternationalDirectory } from './InternationalDirectory';
 import { beginInternationalCity, cancelInternationalCity, confirmInternationalCity, creationCurrencyLabel,
   editManualCity, hasCandidateWorldviewEdit, type ManualCityDraft } from './cityDraft';
 import { creationCustomCity, type Creation } from './model';
-import { sameTimeZone, useCityDefaultTimeZone } from './useCityDefaultTimeZone';
+import { sameTimeZone, type CreationZone } from './useCityDefaultTimeZone';
 import './international-opening.css';
 
 function TicketArt({ city }: { city: CityVisual }) {
@@ -39,10 +39,11 @@ function CountryTicket({ city, art }: { city: InternationalCity; art: CityVisual
   </>;
 }
 
-export default function InternationalOpening({ form, mobile, onChange, introField }: {
+export default function InternationalOpening({ form, mobile, onChange, introField, check }: {
+  check: CreationZone;
   form: Creation; mobile: boolean; onChange: (form: Creation) => void; introField: ReactNode;
 }) {
-  const [catalog] = useState(() => new InternationalCatalog());
+  const { catalog, defaultTimeZone, loading, unavailable } = check;
   const { customCity } = form;
   const selection = useMemo(() => creationCustomCity({ customCity }), [customCity]);
   const art = useMemo(() => creationCityVisual({ city: 'custom', customCity }), [customCity]);
@@ -57,7 +58,6 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
   const detail = !!(city || fields);
   const showDirectory = !mobile || !detail || browse;
   const zone = fields?.timeZone ?? form.cityTimeZoneDraft ?? city?.geography.timeZone ?? '';
-  const { defaultTimeZone, loading } = useCityDefaultTimeZone(city, catalog);
   const differs = !!defaultTimeZone && !sameTimeZone(zone.trim(), defaultTimeZone);
   const customZone = differs && isSupportedTimeZone(zone.trim());
   const oldCalendar = !form.clockMode && !form.openingTimePending;
@@ -98,6 +98,7 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
     else if (city) apply({ ...(original ? form : beginInternationalCity(form, city)), cityTimeZoneDraft: value });
   }
   function confirm() {
+    if (loading) return;
     const timeZone = zone.trim();
     if (fields && (!fields.country || !fields.name.trim())) return setError('请选择国家或地区，并填写城市或聚落名称。');
     if ((!oldCalendar || fields || editingZone) && !timeZone) return setError('请填写并确认开局城市的 IANA 时区。');
@@ -112,7 +113,9 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
         apply(confirmInternationalCity(form, chosen));
       } else if (city) {
         const chosen = InternationalCitySchema.parse({ ...city, geography: { ...city.geography, timeZone: timeZone || undefined } });
-        apply(confirmInternationalCity(form, chosen));
+        const confirmed = confirmInternationalCity(form, chosen);
+        check.accept();
+        apply(confirmed);
       }
     } catch {
       setError('请核对城市资料、名称长度和时区格式。');
@@ -149,7 +152,7 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
       {candidate && <div className="journey-ticket-content">
         {fields && <ManualFields catalog={catalog} fields={fields} change={changeFields}/>}
         {fields || editingZone || needsZone ? <ZoneField value={zone} change={editZone}/> : city && <div className="journey-zone-line">
-          <span>{customZone ? '当前使用时区' : '当地时区'}</span><b>{zone || '未确认'}</b>
+          <span>{loading || unavailable || customZone ? '当前使用时区' : '当地时区'}</span><b>{zone || '未确认'}</b>
           <button type="button" onClick={() => editZone(zone)}>修改时区</button>
         </div>}
         {fields?.timeZonePending && <div className="journey-zone-note">
@@ -158,9 +161,8 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
           <button type="button" disabled={!isSupportedTimeZone(zone.trim())}
             onClick={() => changeFields({ timeZonePending: undefined })}>确认当前时区</button>
         </div>}
-        {city?.geography.source === 'geonames' && !loading && (!defaultTimeZone
-          ? <p className="journey-notice">无法获取城市默认时区，请核对当前选择。</p>
-          : differs && <div className="journey-zone-note">
+        <CityZoneNotice check={check} confirmed={check.confirmed} zone={zone.trim()}/>
+        {defaultTimeZone && differs && <div className="journey-zone-note">
             <dl className="journey-facts">
               <div><dt>城市默认时区</dt><dd>{defaultTimeZone}</dd></div>
               {editingZone && customZone && <div><dt>当前使用时区</dt><dd>{zone.trim()}</dd></div>}
@@ -168,7 +170,7 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
             {customZone && !oldCalendar && <p role="status">当前时区与城市默认时区不同。故事时间及夏令时将按你选择的时区计算。</p>}
             <button type="button" disabled={!isSupportedTimeZone(defaultTimeZone)}
               onClick={() => editZone(defaultTimeZone)}>恢复默认时区</button>
-          </div>)}
+          </div>}
         {oldCalendar && <small>旧草稿沿用固定东八区开局时钟。</small>}
         <dl className="journey-facts">
           <div><dt>建议币种</dt><dd>{creationCurrencyLabel(form)}</dd></div>
@@ -182,9 +184,10 @@ export default function InternationalOpening({ form, mobile, onChange, introFiel
           {original && <button type="button" onClick={() => hasCandidateWorldviewEdit(form)
             ? setCancelChoice(true) : apply(cancelInternationalCity(form))}>取消选择</button>}
           {mobile && !original && <button type="button" onClick={() => setBrowse(true)}>更换城市</button>}
-          {editing ? <button type="button" className="primary" disabled={fields?.timeZonePending} onClick={confirm}>
-            {customZone ? '使用自定义时区' : '确认起点'}</button>
-            : <span role="status">✓ 起点已确认</span>}
+          {editing || check.pending ? <button type="button" className="primary"
+            disabled={loading || fields?.timeZonePending || (unavailable && !isSupportedTimeZone(zone.trim()))} onClick={confirm}>
+            {unavailable ? '使用当前时区' : customZone ? '使用自定义时区' : '确认起点'}</button>
+            : !loading && <span role="status">✓ 起点已确认</span>}
         </div>
       </div>}
     </section>

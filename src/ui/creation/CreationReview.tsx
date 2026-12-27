@@ -15,12 +15,16 @@ import { CreationReviewCard } from './MobileCreation';
 import { partnerStatus } from '../panels/partnerLabels';
 import { haremGenderPreference } from '../../domain/harem/schema';
 import { preferenceLabels } from './CompanionEditor';
-import { sameTimeZone, useCityDefaultTimeZone } from './useCityDefaultTimeZone';
+import { isSupportedTimeZone } from '../../domain/localTime';
+import { CityZoneNotice } from './CityZoneNotice';
+import { sameTimeZone, type CreationZone } from './useCityDefaultTimeZone';
 import './creation-review.css';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
-function CityReview({ form }: { form: Creation }) {
+type ZoneProps = { check?: CreationZone; onRestoreZone?: (zone: string) => void };
+
+function CityReview({ form, check, onRestoreZone }: { form: Creation } & ZoneProps) {
   const scope = creationScope(form);
   const edition = openingEdition(scope, form.officialEdition);
   const city = form.city === 'custom' ? creationCustomCity(form) : undefined;
@@ -30,7 +34,7 @@ function CityReview({ form }: { form: Creation }) {
   const localName = city && 'geography' in city ? city.geography.localName : undefined;
   const zone = openingCityTimeZone(id ?? city?.id, city);
   const catalogCity = city && 'geography' in city && city.geography.source === 'geonames' ? city : undefined;
-  const { defaultTimeZone, loading } = useCityDefaultTimeZone(catalogCity);
+  const defaultTimeZone = check?.defaultTimeZone;
   const intro = official?.intro ?? (city && form.cityIntro?.trim());
   const issue = internationalCityIssue(form);
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
@@ -42,7 +46,7 @@ function CityReview({ form }: { form: Creation }) {
       {localName && localName !== name && <Detail label="当地名称">{localName}</Detail>}
       {city && !official && <Detail label="所属地区">{city.region}</Detail>}
       <Detail label="城市时区">{zone || '待确认'}</Detail>
-      {catalogCity && !loading && (!defaultTimeZone || !zone || !sameTimeZone(zone, defaultTimeZone)) &&
+      {catalogCity && !check?.loading && (!defaultTimeZone || !zone || !sameTimeZone(zone, defaultTimeZone)) &&
         <Detail label="城市默认时区">{defaultTimeZone ?? '无法获取'}</Detail>}
       {!form.clockMode && !form.openingTimePending && <Detail label="开局日历">UTC+08:00（旧草稿）</Detail>}
       <Detail label="建议币种">{creationCurrencyLabel(form)}</Detail>
@@ -53,6 +57,17 @@ function CityReview({ form }: { form: Creation }) {
         <Detail label="初始世界规模">{scale || 'AI 自主决定'}</Detail>
       </>}
     </dl>
+    {check && catalogCity && <>
+      <CityZoneNotice check={check} confirmed={check.confirmed} zone={check.zone}/>
+      {check.pending && !issue && <div className="review-zone-actions">
+        {defaultTimeZone && <>
+          <p role="status">当前时区与城市默认时区不同。故事时间及夏令时将按你选择的时区计算。</p>
+          <button type="button" disabled={!isSupportedTimeZone(defaultTimeZone)}
+            onClick={() => onRestoreZone?.(defaultTimeZone)}>恢复默认时区</button>
+        </>}
+        <button type="button" onClick={check.accept}>{defaultTimeZone ? '使用自定义时区' : '使用当前时区'}</button>
+      </div>}
+    </>}
     {issue && <p className="muted" role="status">{issue} 选择“修改城市与世界”继续。</p>}
   </>;
 }
@@ -87,10 +102,10 @@ function BirthdayFields({ value, pendingTime, onChange }: {
   </>;
 }
 
-export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayChange }: {
+export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayChange, check, onRestoreZone }: {
   form: Creation; difficulty: StoryDifficulty; mobile: boolean; onEdit: (step: number) => void;
   onBirthdayChange: (birthday: BirthDate) => void;
-}) {
+} & ZoneProps) {
   const profile = professionProfile(form);
   const birthday = creationBirthday(form);
   const age = birthday && !form.openingTimePending
@@ -119,7 +134,7 @@ export function CreationReview({ form, difficulty, mobile, onEdit, onBirthdayCha
       <Detail label="开局系统">{config ? config.name.trim() || createSystemConfig(config.templateId).name : '不绑定系统'}</Detail>
       {config?.personality && <Detail label="系统人格">{config.personality}</Detail>}
     </dl>)}
-    {card(creationStep.city, '城市与世界', <CityReview form={form} />)}
+    {card(creationStep.city, '城市与世界', <CityReview form={form} check={check} onRestoreZone={onRestoreZone} />)}
     {card(creationStep.protagonist, '主角', <dl>
         <Detail label="姓名">{form.person.name}</Detail>
         <Detail label="年龄">{age}</Detail>

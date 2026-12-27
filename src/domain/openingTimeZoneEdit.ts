@@ -4,6 +4,7 @@ import { startStageAttempt, TurnDraftSchema, type TurnDraft } from './drafts';
 import { isSupportedTimeZone } from './localTime';
 import { pendingOpeningClock } from './openingTime';
 import type { GameState } from './state';
+import { sameTimeZone } from './timeZoneLinks';
 
 export function canEditOpeningTimeZone(state: GameState, draft?: TurnDraft) {
   const profile = state.openingCityProfile;
@@ -19,11 +20,15 @@ function openingPlaces(state: GameState) {
   return [state.openingCityId, state.protagonist.locationId].flatMap(id => id && state.locations[id]?.timeZone ? [state.locations[id]] : []);
 }
 
-export function openingTimeZoneChanged(state: GameState, timeZone: string) {
+export function openingTimeZoneEditKind(state: GameState, timeZone: string) {
   const profile = state.openingCityProfile;
-  return !!profile && 'geography' in profile && (profile.geography.timeZone !== timeZone
-    || (state.timeZone !== undefined && state.timeZone !== timeZone)
-    || openingPlaces(state).some(place => place.timeZone !== timeZone));
+  if (!profile || !('geography' in profile)) return 'none';
+  // The legacy snapshot alone is authoritative. Present fields must still agree literally
+  // for openingTimeZone and GameStateSchema, even when they identify the same IANA zone.
+  const stored = new Set([profile.geography.timeZone, ...openingPlaces(state).map(place => place.timeZone)]);
+  if (state.timeZone !== undefined) stored.add(state.timeZone);
+  for (const zone of stored) if (!zone || !sameTimeZone(zone, timeZone)) return 'change';
+  return stored.size === 1 ? 'none' : 'repair';
 }
 
 export function requireOpeningZone(timeZone: string) {
@@ -36,10 +41,12 @@ export function editOpeningTimeZone(state: GameState, draft: TurnDraft | undefin
   const profile = state.openingCityProfile;
   requireData(canEditOpeningTimeZone(state, draft) && profile && 'geography' in profile,
     'OPENING_TIME', '只有尚未确定时间的国际开局可以修改时区。');
-  if (!openingTimeZoneChanged(state, timeZone)) return false;
-  state.timeZone = profile.geography.timeZone = timeZone;
-  for (const place of openingPlaces(state)) place.timeZone = timeZone;
-  return true;
+  const kind = openingTimeZoneEditKind(state, timeZone);
+  if (kind === 'none') return kind;
+  const target = kind === 'repair' ? state.timeZone ?? profile.geography.timeZone! : timeZone;
+  state.timeZone = profile.geography.timeZone = target;
+  for (const place of openingPlaces(state)) place.timeZone = target;
+  return kind;
 }
 
 export function resetOpeningScene(draft: TurnDraft) {

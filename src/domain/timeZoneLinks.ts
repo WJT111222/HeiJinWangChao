@@ -1,8 +1,10 @@
+import { TimeZoneIdSchema } from './cities/international';
+
 // IANA tzdata 2026b (public domain), tzdata.zi with backzone + zone.tab.
 // https://data.iana.org/time-zones/releases/tzdata2026b.tar.gz
 // L target alias, keeping slash names and UTC. Exclude independent zone.tab locations.
 // Lowercase keys and targets are only for comparing labels on engines that preserve aliases.
-export const timeZoneLinks: Readonly<Record<string, string>> = {
+const timeZoneLinks: Readonly<Record<string, string>> = {
   'africa/asmera': 'africa/asmara',
   'africa/timbuktu': 'africa/bamako',
   'america/argentina/comodrivadavia': 'america/argentina/catamarca',
@@ -112,3 +114,17 @@ export const timeZoneLinks: Readonly<Record<string, string>> = {
   'us/samoa': 'pacific/pago_pago',
   'utc': 'etc/utc',
 };
+
+// Some Intl implementations retain the supplied alias. Compare identifiers, never an instant's offset.
+function zoneIdentity(timeZone: string) {
+  if (!TimeZoneIdSchema.safeParse(timeZone).success) return;
+  try {
+    const name = new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone.toLowerCase();
+    return timeZoneLinks[name] ?? name;
+  } catch { return; }
+}
+
+export function sameTimeZone(a: string, b: string) {
+  const first = zoneIdentity(a);
+  return first !== undefined && (a === b || first === zoneIdentity(b));
+}

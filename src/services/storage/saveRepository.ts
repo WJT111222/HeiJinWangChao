@@ -1,4 +1,4 @@
-import { editOpeningTimeZone, requireOpeningZone, resetOpeningScene } from '../../domain/openingTimeZoneEdit';
+import { editOpeningTimeZone, openingTimeZoneEditKind, requireOpeningZone, resetOpeningScene } from '../../domain/openingTimeZoneEdit';
 import { validStoryOpeningWindow } from '../../domain/openingTime';
 import { parseStoryGuide } from '../validation/storyGuide';
 import { DiaryRepository } from './diaryRepository';
@@ -650,12 +650,13 @@ export class SaveRepository {
     requireOpeningZone(timeZone);
     const draft = expected.draft && structuredClone(expected.draft);
     const stateBasis = fingerprint(expected.state), draftBasis = fingerprint(draft);
+    const changesZone = openingTimeZoneEditKind(expected.state, timeZone) === 'change';
     const { instance, epoch } = expected;
     const session = reserveStageSession(saveId);
     try {
       return await withBrowserLock(saveId, async () => {
         // Compute any new Story witness before opening IDB. The transaction checks the entire basis again.
-        const witness = draft && await recoverOpeningGuide(draft, timeZone);
+        const witness = changesZone && draft && await recoverOpeningGuide(draft, timeZone);
         return inspectionTransaction(this.database, workflowTimelineStores, 'readwrite', async tx => {
           session.check();
           const live = await variableSnapshot(tx, saveId);
@@ -664,14 +665,15 @@ export class SaveRepository {
           requireData(fingerprint(live.draft) === draftBasis, 'DRAFT_CONFLICT', '草稿已变化，请重新读取。');
           requireData(!await request(tx.objectStore('turnReceipts').index('saveId').count(saveId)),
             'OPENING_TIME', '此存档已有正式回合回执。');
-          if (!editOpeningTimeZone(live.state, live.draft, timeZone)) return live;
+          const kind = editOpeningTimeZone(live.state, live.draft, timeZone);
+          if (kind === 'none') return live;
           const state = GameStateSchema.parse({ ...live.state, updatedAt: new Date().toISOString() });
           const control = await readControl(tx, saveId) ?? newSaveControl(saveId);
           const origin = control.storyOrigin;
           if (witness && origin?.sourceHash === witness.before) origin.sourceHash = witness.after;
           advanceSaveEpoch(control);
           await request(tx.objectStore('saves').put(state));
-          const saved = draft && await persistDraft(tx, resetOpeningScene(draft));
+          const saved = kind === 'change' && draft ? await persistDraft(tx, resetOpeningScene(draft)) : live.draft;
           await writeControl(tx, control);
           return { state, draft: saved, instance, epoch: control.epoch };
         });
