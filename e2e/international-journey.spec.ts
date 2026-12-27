@@ -1,3 +1,4 @@
+import './openingCityTimeZone';
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import type { GameState } from '../src/domain/state';

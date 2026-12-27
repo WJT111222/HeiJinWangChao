@@ -7,3 +7,18 @@
 .mobile-creation .creation-review .section-heading > button {
   min-height: 44px;
 }
+
+.review-zone-actions, .city-zone-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-block: .6rem;
+  color: var(--gold);
+  font-size: .84rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.review-zone-actions p, .city-zone-notice p { margin: 0; flex: 1 1 100%; }
+.review-zone-actions button, .city-zone-notice button { min-height: 44px; }

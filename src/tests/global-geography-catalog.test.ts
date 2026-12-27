@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
+import * as compression from '../compat/inflate';
 import { confirmManualCity, InternationalCitySchema } from '../domain/cities/international';
 import { customCitySeed, openingCityContext, openingCityScope } from '../domain/openingCity';
 import { InternationalCatalog } from '../services/geography/catalog';
@@ -11,6 +12,39 @@ function deployedCatalog() {
 }
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+it('目录原始时区按地区分片及稳定 ID 读取，不使用同名城市或存档覆盖值', async () => {
+  const catalog = deployedCatalog();
+  const signal = new AbortController().signal;
+  const reads = vi.spyOn(globalThis, 'fetch');
+  for (const [id, country, division, zone] of [
+    ['5391959', 'US', 'CA', 'America/Los_Angeles'], ['5128581', 'US', 'NY', 'America/New_York'],
+    ['1850147', 'JP', '40', 'Asia/Tokyo'], ['2643743', 'GB', 'ENG', 'Europe/London'],
+  ]) {
+    await expect(catalog.defaultTimeZone('geo-gn-' + id, country, division, signal)).resolves.toBe(zone);
+  }
+  const calls = reads.mock.calls.length;
+  expect(calls).toBeLessThanOrEqual(9); // manifest and at most two matching pages per region in this edition
+  await expect(catalog.defaultTimeZone('geo-gn-5391959', 'US', 'CA', signal)).resolves.toBe('America/Los_Angeles');
+  expect(reads.mock.calls).toHaveLength(calls);
+  await expect(catalog.defaultTimeZone('geo-gn-5391959', 'JP', '40', signal)).resolves.toBeUndefined();
+  await expect(catalog.defaultTimeZone('geo-gn-999999999', 'US', 'CA', signal)).resolves.toBeUndefined();
+  reads.mockRestore();
+});
+
+it('目录行缺少时区时保持未知，加载失败不会推测默认值', async () => {
+  const catalog = deployedCatalog();
+  const signal = new AbortController().signal;
+  await catalog.countries();
+  const row = [6691831, 'Vatican City', null, null, null, []];
+  const decoder = vi.spyOn(compression, 'inflateBounded').mockResolvedValueOnce(new TextEncoder().encode(JSON.stringify([row])));
+  try {
+    await expect(catalog.defaultTimeZone('geo-gn-6691831', 'VA', undefined, signal)).resolves.toBeUndefined();
+    expect((await catalog.search({ countryCode: 'VA' })).items[0].geography.timeZone).toBeUndefined();
+  } finally { decoder.mockRestore(); }
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
+  await expect(new InternationalCatalog().defaultTimeZone('geo-gn-5391959', 'US', 'CA', signal)).rejects.toThrow(/暂时无法读取/);
+});
 
 it('真实分片覆盖七个上游洲代码，国内范围只有原目录入口', async () => {
   const catalog = deployedCatalog();

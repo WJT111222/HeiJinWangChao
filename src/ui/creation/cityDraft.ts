@@ -3,7 +3,7 @@ import type { InternationalCity } from '../../domain/cities/international';
 import { builtInCurrencies } from '../../domain/economy/money';
 import { isSupportedTimeZone } from '../../domain/localTime';
 import { openingCityScope, openingCurrencySuggestion } from '../../domain/openingCity';
-import { creationClock, creationStep, defaultCity, validateStep, type Creation } from './model';
+import { creationClock, creationStep, defaultCity, requireConfirmedCityZone, validateStep, type Creation } from './model';
 
 type CityDraft = NonNullable<Creation['cityDraft']>;
 type Scope = CityDraft['scope'];
@@ -60,6 +60,14 @@ export function beginInternationalCity(form: Creation, city: InternationalCity):
 
 export function editManualCity(form: Creation, fields: ManualCityDraft): Creation {
   const current = switchCreationScope(form, 'international');
+  const previous = current.manualCityDraft;
+  // 当地名称仅作别名显示。换国家沿用清空时区的规则，同国内换城允许确认原值。
+  if (previous && previous.country?.code !== fields.country?.code && (previous.timeZone || previous.timeZonePending)) {
+    fields = { ...fields, timeZone: '', timeZonePending: undefined };
+  } else if (previous?.timeZone?.trim() && fields.timeZone === previous.timeZone &&
+    (previous.admin1?.code !== fields.admin1?.code || previous.name.trim() !== fields.name.trim())) {
+    fields = { ...fields, timeZonePending: true };
+  }
   return {
     ...current, city: 'custom', cityConfirmed: false, internationalBeforeEdit: beforeEdit(current),
     cityDraft: current.cityDraft ?? { scope: 'international', inactive: initialCity('china') },
@@ -70,6 +78,7 @@ export function editManualCity(form: Creation, fields: ManualCityDraft): Creatio
 
 export function confirmInternationalCity(form: Creation, city: InternationalCity): Creation {
   const current = switchCreationScope(form, 'international');
+  requireConfirmedCityZone(current);
   return {
     ...current, city: 'custom', customCity: city, cityConfirmed: true,
     cityIntro: current.manualCityDraft && city.geography.source === 'manual' ? current.cityIntro : introFor(current, city),

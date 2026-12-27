@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useDesktopFeedback } from '../Feedback';
 import { Dialog } from '../Dialog';
 import { MiniCreationTicket, FullCreationTicket, TemplateChips } from './MobileCreation';
+import { useCreationZone } from './useCityDefaultTimeZone';
 import { CreationReview } from './CreationReview';
 import { CreationSystemPicker } from './CreationSystemPicker';
 import { CityScope } from './CityScope';
@@ -79,7 +80,10 @@ export function CreationWizard({
   const mobile=!useDesktopFeedback(),[preview,setPreview]=useState(false),[direction,setDirection]=useState('forward'),[showPreset,setShowPreset]=useState(form.profession!=='custom');
   const main=useRef<HTMLElement>(null),formRef=useRef<HTMLFormElement>(null),card=useRef<HTMLDivElement>(null),submitted=useRef(false);
   const resetTear=useRef<()=>void>(()=>{});
-  const tear=useCreationTear(`${form.saveId}:${form.step}`,busy||!mobile||preview,()=>{
+  const zoneCheck = useCreationZone(form);
+  const zoneBlocked = zoneCheck.loading || zoneCheck.pending;
+  const reviewBlocked = form.step === creationStep.confirm && zoneBlocked;
+  const tear=useCreationTear(`${form.saveId}:${form.step}`,busy||!mobile||preview||reviewBlocked,()=>{
     if(document.querySelector('dialog:modal')){resetTear.current();return;}
     formRef.current?.requestSubmit();
   });
@@ -119,6 +123,16 @@ export function CreationWizard({
   const nextStep = editingReview ? creationStep.confirm : form.step + 1;
   function move(step: number, fromReview = false) {
     try {
+      // 从城市页退回玩法后，跨步导航仍要先完成校时。
+      if (form.step < creationStep.city && step > creationStep.city &&
+        (form.manualCityDraft?.timeZonePending || form.cityTimeZoneDraft !== undefined)) step = creationStep.city;
+      if (step > creationStep.city && step > form.step && zoneBlocked && form.step <= creationStep.city) {
+        if (form.step === creationStep.city) {
+          if (zoneCheck.loading) return;
+          throw new Error('请先在行旅档案中确认时区。');
+        }
+        step = creationStep.city;
+      }
       if (step > form.step) validateWizardStep(form, form.step);
       setError('');
       setDirection(step<form.step?'back':'forward');
@@ -236,6 +250,7 @@ export function CreationWizard({
     </nav>
   );
   const packs = <OpeningPacks form={form} busy={busy} onApply={next => {
+    zoneCheck.forget();
     // 开局包只替换人物等开局资料，沿用当前草稿选中的全局难度。
     onChange(pendingDifficulty && pendingDifficulty.basedOn === savedDifficulty ? { ...next, pendingDifficulty } : next);
     setEditingReview(false);
@@ -252,7 +267,7 @@ export function CreationWizard({
         inert={busy}
         onSubmit={(e) => {
           e.preventDefault();
-          if(busy||submitted.current)return;
+          if(busy||submitted.current||reviewBlocked)return;
           if (form.step < creationStep.confirm) move(nextStep);
           else {
             for (let step = 1; step < creationStep.confirm; step++) {
@@ -335,7 +350,7 @@ export function CreationWizard({
             <div className="city-stage">
               <CityScope form={form} onChange={next => { setError(''); onChange(next); }} />
               {international ? <Suspense fallback={<p role="status">正在打开全球城市目录…</p>}>
-                <InternationalOpening key={form.saveId} form={form} mobile={mobile} introField={cityIntroField}
+                <InternationalOpening key={form.saveId} check={zoneCheck} form={form} mobile={mobile} introField={cityIntroField}
                   onChange={next => { setError(''); onChange(next); }}/>
               </Suspense> : <section>
                 {mobile&&<p className="muted">选择起点，不限制未来的目的地。</p>}
@@ -521,8 +536,13 @@ export function CreationWizard({
           )}
           {form.step === creationStep.confirm && (
             <>
-              {mobile&&<FullCreationTicket form={form} stub={<div className={`creation-ticket-stub ${tear.torn?'torn':''}`} {...tear.handlers} style={tear.drag?{transform:`translateY(${tear.drag*.6}px) rotate(${-tear.drag/12}deg)`}:undefined} aria-disabled={busy}><span>确认并创建存档<small>↓ 按住票根往下撕 · 生成可能产生费用</small></span><i aria-hidden="true"/></div>}/>}
+              {mobile&&<FullCreationTicket form={form} stub={<div className={`creation-ticket-stub ${tear.torn?'torn':''}`} {...tear.handlers} style={tear.drag?{transform:`translateY(${tear.drag*.6}px) rotate(${-tear.drag/12}deg)`}:undefined} aria-disabled={busy||reviewBlocked}><span>确认并创建存档<small>↓ 按住票根往下撕 · 生成可能产生费用</small></span><i aria-hidden="true"/></div>}/>}
               <CreationReview form={form} difficulty={difficulty} mobile={mobile} onEdit={step => move(step, true)}
+                check={zoneCheck} onRestoreZone={timeZone => {
+                  const city = form.customCity;
+                  if (city && 'geography' in city)
+                    change({ customCity: { ...city, geography: { ...city.geography, timeZone } } });
+                }}
                 onBirthdayChange={birthDate => change({ person: editCreationBirthday(form, birthDate) })} />
               <section aria-label="开局准备">
                 <h3>开局准备</h3>
@@ -556,7 +576,7 @@ export function CreationWizard({
             {mobile?'上一步':<><span aria-hidden="true">← </span>上一步</>}
           </button>
           <span>{mobile?(form.step===creationStep.confirm?'生成可能产生费用':<>0{form.step} / 0{creationSteps.length}</>):<><b>0{form.step} / 0{creationSteps.length}</b>{form.step<creationStep.confirm?`下一步：${creationSteps[nextStep-1]}`:'确认后立档并自动开局'}</>}</span>
-          <button className="primary" disabled={busy||tear.torn} type="submit" aria-describedby={form.step === creationStep.confirm ? 'opening-generation-notice' : undefined}>
+          <button className="primary" disabled={busy||tear.torn||reviewBlocked||(form.step === creationStep.city && zoneCheck.loading)} type="submit" aria-describedby={form.step === creationStep.confirm ? 'opening-generation-notice' : undefined}>
             {busy ? '正在保存…' : form.step === creationStep.confirm ? '确认并创建存档' : editingReview ? '返回确认' : '下一步 →'}
           </button>
         </footer>

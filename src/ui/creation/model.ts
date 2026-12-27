@@ -44,7 +44,7 @@ const placeLabel = z.strictObject({ code: z.string(), name: z.string() });
 // 草稿允许空名称、尚未选定的国家和输入到一半的 IANA 标识。确认后才有城市身份。
 const ManualCityDraftSchema = z.strictObject({
   name: z.string(), country: placeLabel.optional(), admin1: placeLabel.optional(),
-  localName: z.string().optional(), timeZone: z.string().optional(),
+  localName: z.string().optional(), timeZone: z.string().optional(), timeZonePending: z.literal(true).optional(),
 });
 const worldviewFields = { cityWorldview: z.string().optional(), worldviewConfirmed: z.boolean().optional() };
 const cityFields = {
@@ -327,6 +327,10 @@ export function editCreationBirthday(form: Creation, birthDate: BirthDate): Crea
   return { ...form.person, birthDate, ...(years !== undefined && years >= 0 ? { age: String(years) } : {}) };
 }
 
+export function requireConfirmedCityZone(form: Creation) {
+  requireData(!form.manualCityDraft?.timeZonePending, 'CITY', '城市信息已变更，请重新确认当地时区。');
+}
+
 export function validateStep(form: Creation, step = form.step) {
   if (step === creationStep.protagonist) {
     requireData(
@@ -344,7 +348,9 @@ export function validateStep(form: Creation, step = form.step) {
       '请选择职业或填写自定义职业',
     );
   if (step === creationStep.city && form.city === 'custom') {
-    requireData(!form.internationalBeforeEdit && !form.manualCityDraft, 'CITY', '请确认国际开局的起点，或取消本次更换。');
+    requireConfirmedCityZone(form);
+    requireData(!form.internationalBeforeEdit && !form.manualCityDraft && form.cityTimeZoneDraft === undefined,
+      'CITY', '请确认国际开局的起点，或取消本次更换。');
     requireData(creationCustomCity(form), 'CITY',
       form.cityDraft?.scope === 'international' ? '请选择一座国际城市或手动填写。' : '请选择一座自定义城市');
     requireData(!cityIntroTooLong(form.cityIntro ?? ''), 'CITY', `城市介绍请控制在 ${openingCityIntroLimit} 字以内`);

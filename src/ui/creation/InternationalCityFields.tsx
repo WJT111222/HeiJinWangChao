@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { manualRegions } from '../../domain/cities/manualRegions';
 import type { InternationalCatalog } from '../../services/geography/catalog';
 import type { ManualCityDraft } from './cityDraft';
@@ -77,10 +77,28 @@ export function ManualFields({ catalog, fields, change }: {
 
 export function ZoneField({ value, change }: { value: string; change: (value: string) => void }) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // A mobile keyboard can shrink the scroll area after focus, without another focus event.
+    const field = input.current;
+    const body = field?.closest('.modal-body, .creation-card');
+    if (!field || !body) return;
+    const reveal = () => {
+      if (document.activeElement !== field) return;
+      const box = field.getBoundingClientRect(), bounds = body.getBoundingClientRect();
+      if (box.top < bounds.top || box.bottom > bounds.bottom)
+        field.scrollIntoView({ block: 'center', behavior: 'instant' });
+    };
+    const resize = new ResizeObserver(reveal);
+    resize.observe(body);
+    field.addEventListener('focus', reveal);
+    return () => { resize.disconnect(); field.removeEventListener('focus', reveal); };
+  }, []);
   const zones = useMemo(() => ['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])], []);
   return <label className="journey-zone">IANA 时区
     <input type="text" value={value} list={id} placeholder="例如 Asia/Tokyo" autoComplete="off" spellCheck={false}
-      autoCapitalize="none" onChange={event => change(event.target.value)}/>
+      autoCapitalize="none" ref={input}
+      onChange={event => change(event.target.value)}/>
     <datalist id={id}>{zones.map(zone => <option key={zone} value={zone}/>)}</datalist>
   </label>;
 }
