@@ -1,8 +1,9 @@
 import { observeResponseBody, type ResponseBodyObservation } from './responseBodyObservation';
 import type { LiteraryProgress } from '../../presets/literaryPreview';
 import type { LiterarySession } from '../../presets/spreset/literarySession';
-import { fetchWithRelay, relayAttempt, type ConfirmedTransmission } from './corsRelay';
-import { relayTarget, relayUpstreamHeader } from './relayTarget';
+import { runTransport, sendRequest, type TransportOptions } from './aiTransport';
+import { relayAttempt, type ConfirmedTransmission } from './corsRelay';
+import { relayTarget } from './relayTarget';
 import { observeGenerationRelayAddress, probeGenerationRelay } from './generationRelayProbe';
 import { nativeFetch } from '../../presets/tavern/fetch';
 import type { GenerationType } from '../../presets/tavern/events';
@@ -43,11 +44,10 @@ function addUsage(first?: Usage, second?: Usage): Usage | undefined {
   }
   return result;
 }
-import { preparationSeconds } from './storyPreparation';
-import { StoryClock, type TimeoutKind } from '../../presets/tavern/timing';
+import { StoryClock } from '../../presets/tavern/timing';
 import { FINISH_TAIL_MS, readSse } from './sse';
-import { rememberThinkingCapability, unsupportedThinkingParameter, blockThinkingCapability } from './thinking';
-import { checkFinish, normalTextFinish, providerToolFinish, LeadingThink, rememberPresetSamplingRejection, rememberUnsupported, splitLeadingThink, unsupportedParameter } from './compat';
+import { rememberThinkingCapability } from './thinking';
+import { checkFinish, normalTextFinish, providerToolFinish, LeadingThink, splitLeadingThink } from './compat';
 import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
 import type { Protocol } from './configuration';
 import { vertexErrorCode } from './vertex';
@@ -55,7 +55,7 @@ import { rawResponseObservation, responseDiagnostics, mergeResponseDiagnostics, 
 import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
 import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
-export interface RequestOptions {
+export interface RequestOptions extends TransportOptions {
   /** Assistant only. Native frames stay in the current task, outside Story delivery and inspection. */
   assistantTools?: {
     prepare: (body: Record<string, unknown>) => void;
@@ -87,9 +87,6 @@ export interface RequestOptions {
   playerWorldbook?: PlayerWorldbook;
   onResponseDiagnostics?: (diagnostics: ResponseDiagnostics) => void;
   onResponseBody?: (observation: ResponseBodyObservation) => void;
-  signal?: AbortSignal;
-  timeoutSeconds?: number;
-  streamTimeouts?: { idle: number; total: number };
   /** Only the audited built-in host can replay an original upstream transport failure. */
   retryableTavernHost?: boolean;
   stream?: boolean;
@@ -126,90 +123,6 @@ export interface AiResponse {
   diagnostics: string[];
   protocol: RequestSnapshot['channel']['protocol'];
   model: string;
-}
-async function operation<T>(
-  options: RequestOptions,
-  run: (signal: AbortSignal) => Promise<T>,
-  clock?: StoryClock,
-  limits?: RequestOptions['streamTimeouts'],
-  prepareTransport?: (signal: AbortSignal) => Promise<void>,
-): Promise<T> {
-  if (options.signal?.aborted) throw new AiError('cancelled');
-  if (
-    !Number.isFinite(options.timeoutSeconds ?? 120) ||
-    (options.timeoutSeconds ?? 120) <= 0 ||
-    (options.timeoutSeconds ?? 120) > 3600
-  )
-    throw new AiError('configuration');
-  if (limits && (!Number.isFinite(limits.idle) || !Number.isFinite(limits.total) ||
-      limits.idle <= 0 || limits.total < limits.idle || limits.total > 7200)) throw new AiError('configuration');
-  const controller = new AbortController();
-  let timedOut = false;
-  const cancel = () => { clock?.userCancel(); controller.abort(); };
-  const expire = (kind: TimeoutKind) => {
-    if (controller.signal.aborted) return;
-    clock?.deadline();
-    if (clock) clock.marks.timeoutKind = kind;
-    timedOut = true;
-    controller.abort();
-  };
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  function startBudget(probeMs: number) {
-    if (clock) {
-      clock.marks.timeoutSeconds = options.timeoutSeconds ?? 120;
-      clock.first('budgetStartMs');
-    }
-    const totalMs = (limits?.total ?? options.timeoutSeconds ?? 120) * 1000;
-    const start = clock?.marks.preparationStartMs ?? clock?.marks.budgetStartMs;
-    const elapsed = limits && clock && start !== undefined ? Math.max(0, clock.elapsed() - start - probeMs) : 0;
-    timeout = setTimeout(() => expire('total'), Math.max(0, totalMs - elapsed));
-    if (!limits || !clock) return;
-    clock.marks.idleTimeoutSeconds = limits.idle;
-    clock.marks.totalTimeoutSeconds = limits.total;
-    clock.onProgress = () => {
-      clearTimeout(idleTimer);
-      const idleMs = (clock.idleKind() === 'preparation' ? preparationSeconds(options.timeoutSeconds ?? 120) : limits.idle) * 1000;
-      // Give the SSE reader its full quiet window before the idle watchdog can expire.
-      const quietTailWait = () => {
-        const deadline = clock.quietTailDeadline();
-        return deadline === undefined ? 0 : deadline + idleMs - performance.now();
-      };
-      const checkIdle = () => {
-        // Incoming bytes may have moved the reader's deadline without producing a new output.
-        const remaining = quietTailWait();
-        if (remaining > 0) idleTimer = setTimeout(checkIdle, remaining);
-        else expire(clock.idleKind());
-      };
-      idleTimer = setTimeout(checkIdle, Math.max(idleMs, quietTailWait()));
-    };
-    clock.onProgress();
-  }
-  options.signal?.addEventListener('abort', cancel, { once: true });
-  if (options.signal?.aborted) controller.abort();
-  let rejectAbort: (() => void) | undefined;
-  const abort = new Promise<never>((_, reject) => {
-    rejectAbort = () => reject(new AiError(timedOut ? 'timeout' : 'cancelled'));
-    controller.signal.addEventListener('abort', rejectAbort, { once: true });
-    if (controller.signal.aborted) rejectAbort();
-  });
-  try {
-    const probeStarted = clock?.elapsed() ?? 0;
-    if (prepareTransport) await Promise.race([prepareTransport(controller.signal), abort]);
-    controller.signal.throwIfAborted();
-    startBudget(prepareTransport && clock ? clock.elapsed() - probeStarted : 0);
-    return await Promise.race([run(controller.signal), abort]);
-  } catch (error) {
-    if (controller.signal.aborted) throw new AiError(timedOut ? 'timeout' : 'cancelled');
-    if (error instanceof AiError) throw error;
-    throw new AiError('network');
-  } finally {
-    clearTimeout(timeout);
-    clearTimeout(idleTimer);
-    if (clock) clock.onProgress = undefined;
-    options.signal?.removeEventListener('abort', cancel);
-    if (rejectAbort) controller.signal.removeEventListener('abort', rejectAbort);
-  }
 }
 /** Non-streaming Memory never saves from this observer. Only extract public provider fields. */
 async function observeMemorySse(response: Response, protocol: RequestSnapshot['channel']['protocol'], signal: AbortSignal,
@@ -252,27 +165,6 @@ function ssePayload(data: string) {
   try { return JSON.parse(data) as unknown; } catch { return data; }
 }
 export { manualRetryOnly } from './errors';
-const quotaCodes = new Set([
-  'insufficient_quota', 'insufficient_quota_error', 'billing_hard_limit_reached',
-  'exceeded_current_quota_error', 'insufficient_balance', 'arrearage',
-]);
-function parseRetryAfter(header: string | null, now = Date.now()) {
-  if (!header) return undefined;
-  const trimmed = header.trim();
-  if (!trimmed || trimmed.length > 64) return undefined;
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return Number.isSafeInteger(seconds) ? seconds * 1000 : undefined;
-  }
-  const date = Date.parse(trimmed);
-  if (Number.isNaN(date)) return undefined;
-  const delta = date - now;
-  return Number.isFinite(delta) ? Math.max(0, delta) : undefined;
-}
-function quotaExhausted(body: unknown) {
-  const root = record(body), nested = record(root.error);
-  return [root.code, root.type, nested.code, nested.type].some((code) => typeof code === 'string' && quotaCodes.has(code.toLowerCase()));
-}
 function residualTool(data: unknown, delta: boolean) {
   return array(record(data).choices).some(value => {
     const choice = record(value), message = record(delta ? choice.delta : choice.message);
@@ -294,116 +186,6 @@ export const interruptedStoryResponse = new WeakMap<AiError, { response: AiRespo
 
 export class AiClient {
   constructor(private transport: typeof fetch = nativeFetch) {}
-  private async response(
-    url: string, init: RequestInit, signal: AbortSignal, relay: ReturnType<typeof relayAttempt>, snapshot?: RequestSnapshot,
-    observe?: (value: ResponseDiagnostics) => void, presetSampling = false, trace?: UpstreamTrace, confirmed?: ConfirmedTransmission, clock = trace?.clock, onResponse?: (response: Response) => void,
-    secrets: readonly string[] = [],
-  ) {
-    const markSent = () => {
-      if (trace) { trace.calls++; trace.clock.first('sentMs'); }
-    };
-    const transport: typeof fetch = (target, request) => {
-      markSent();
-      return this.transport(target, request);
-    };
-    const response = await fetchWithRelay(transport, url, {
-      ...init,
-      signal,
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-    }, relay, confirmed && { transmission: confirmed, signal });
-    if (signal.aborted) {
-      void response.body?.cancel().catch(() => {});
-      throw new AiError('cancelled');
-    }
-    onResponse?.(response);
-    clock?.first('headersMs');
-    if (trace) { trace.status = response.status; trace.contentType = safeMime(response.headers); }
-    const relayError = relay.used && response.headers.get('X-Heijin-Relay-Error') === '1';
-    const relayUnavailable = relay.used && !relayError && response.headers.get(relayUpstreamHeader) !== '1';
-    if (!response.ok || relayUnavailable) {
-      const status = response.status;
-      // Only inspect JSON generation errors; list discovery handles its own status codes.
-      if (!signal.aborted) observe?.({ transport: 'http', httpStatus: status, complete: false });
-      if (relayUnavailable) {
-        void response.body?.cancel().catch(() => {});
-        const failure = new AiError('network', status, { fieldPath: 'channel.relay_unavailable' });
-        attachFailureDiagnostic(failure, { phase: 'upstream_connect', ...(status >= 100 && status <= 599 ? { httpStatus: status, httpError: status < 200 || status >= 300 } : {}) });
-        throw failure;
-      }
-      if (relayError) {
-        const failure = new AiError(status >= 500 ? 'server' : 'rejected', status, { fieldPath: 'channel.relay' });
-        attachFailureDiagnostic(failure, { phase: 'upstream_connect', ...(status >= 100 && status <= 599 ? { httpStatus: status, httpError: status < 200 || status >= 300 } : {}) });
-        throw failure;
-      }
-      let parsedProvider: unknown;
-      const vertex = snapshot?.channel.protocol === 'vertex';
-      const metadataOnly = snapshot?.stage === 'diary' || snapshot?.stage === 'assistant';
-      // Diary providers may return JSON without a JSON content type. Keep only the error category.
-      if (snapshot && ([400, 422].includes(status) || (status === 404 && snapshot.channel.protocol === 'openai'))
-        && (metadataOnly || ((snapshot.thinkingCapability !== 'none' || snapshot.channel.protocol === 'openai' || vertex || presetSampling)
-          && response.headers.get('content-type')?.includes('application/json')))) {
-        try {
-          const error: unknown = await response.json();
-          parsedProvider = error;
-          if (!signal.aborted) observe?.({ ...responseDiagnostics(error, snapshot.channel.protocol), transport: 'http', httpStatus: status, complete: true });
-          const provider = record(record(error).error);
-          const note = (failure: AiError): never => {
-            attachFailureDiagnostic(failure, classifyUpstreamPayload(error, { transport: 'json', httpStatus: status, metadataOnly }, secrets), secrets);
-            throw failure;
-          };
-          if (snapshot.channel.protocol === 'openai' && typeof provider.code === 'string' && ['model_not_found', 'InvalidEndpointOrModel.NotFound', 'ModelNotFound'].includes(provider.code))
-            note(new AiError('not_found', status, {fieldPath:'channel.model'}));
-          if (status === 404) note(new AiError('not_found', status));
-          if (!signal.aborted && snapshot.thinkingCapability !== 'none' && unsupportedThinkingParameter(error)) blockThinkingCapability(snapshot.channel, snapshot.model, snapshot.stage === 'assistant');
-          const sentBody = record(typeof init.body === 'string' ? JSON.parse(init.body) : undefined);
-          if (!signal.aborted && presetSampling && rememberPresetSamplingRejection(snapshot.channel, url, snapshot.model, error, sentBody))
-            note(new AiError('parameter_adjusted', status));
-          const parameter = snapshot.channel.protocol === 'openai' ? unsupportedParameter(error, {
-            maxTokens: Object.hasOwn(sentBody, 'max_tokens'),
-            temperature: !presetSampling && Object.hasOwn(sentBody, 'temperature'),
-          }) : undefined;
-          if (!signal.aborted && parameter) {
-            rememberUnsupported(snapshot.channel, snapshot.model, parameter, snapshot.stage === 'assistant');
-            note(new AiError('parameter_adjusted', status));
-          }
-          if (provider.code === 'unsupported_parameter' && typeof provider.param === 'string' && Object.hasOwn(sentBody, provider.param))
-            note(new AiError('rejected', status, {fieldPath:'channel.parameter'}));
-        } catch (error) { if (error instanceof AiError) throw error; /* 错误正文不外传，不猜测兼容能力，也不重发当前请求。 */ }
-      }
-      const retryAfterMs = status === 429 || status >= 500 ? parseRetryAfter(response.headers.get('retry-after')) : undefined;
-      let quotaBody: unknown;
-      const quota = parsedProvider === undefined && status === 429 && response.headers.get('content-type')?.toLowerCase().includes('json')
-        ? await response.json().then((body) => { quotaBody = body; return quotaExhausted(body); }, () => false)
-        : false;
-      const vertexCode = vertex ? vertexErrorCode(parsedProvider ?? { code: status }) : undefined;
-      const failureDetails = {
-        ...(vertexCode === 'authorization' ? { fieldPath: 'channel.vertex.auth' } : {}),
-        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-        ...(quota ? { quota: true as const } : {}),
-      };
-      const failure = new AiError(
-        vertexCode ?? (status === 401 || status === 403
-          ? 'authorization'
-          : status === 404
-            ? 'not_found'
-            : status === 429
-              ? 'rate_limit'
-              : status >= 500
-                ? 'server'
-                : 'rejected'),
-        status,
-        Object.keys(failureDetails).length ? failureDetails : undefined,
-      );
-      const body = quotaBody ?? parsedProvider;
-      if (body !== undefined) attachFailureDiagnostic(failure, classifyUpstreamPayload(body, { transport: 'http', httpStatus: status, metadataOnly }, secrets), secrets);
-      else if (status >= 100 && status <= 599) attachFailureDiagnostic(failure, { httpStatus: status, httpError: true });
-      throw failure;
-    }
-    return response;
-  }
   async generate(
     snapshot: RequestSnapshot,
     messages: readonly AiMessage[],
@@ -494,7 +276,7 @@ export class AiClient {
           relay.route = decision.route;
           if (decision.diagnostic) observe({ relayProbe: decision.diagnostic, automaticRelay: decision.route === 'relay' });
         } : undefined;
-      return await operation(options, async (signal) => {
+      return await runTransport(options, async (signal) => {
         if (signal.aborted) throw new AiError('cancelled');
         const send = (wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) => {
           diagnostics = wire.diagnostics;
@@ -505,16 +287,18 @@ export class AiClient {
           }
           try { if (options.recordInspection !== false) inspectionId = requestInspections.start(snapshot, wire.init.body, options.inspection, wire.presetSamplingInspection); }
           catch { /* Inspection cannot affect transport. */ }
-          // 酒馆路径在真正发出时由 response() 记录；确认续写的请求也要等到实际发送。
+          // 酒馆路径在真正发出时由 sendRequest() 记录；确认续写的请求也要等到实际发送。
           if (!trace) clock?.first('sentMs');
           sentMs ??= elapsedMs();
-          return this.response(wire.url, wire.init, requestSignal, relay, snapshot, observe,
-            wire.presetSamplingInspection !== undefined, trace, options.confirmedTransmission, clock,
-            options.onResponseBody && ((response) => {
+          return sendRequest(this.transport.bind(this), wire.url, wire.init, requestSignal, relay, {
+            snapshot, observe, presetSampling: wire.presetSamplingInspection !== undefined,
+            trace, confirmed: options.confirmedTransmission, clock, secrets,
+            onResponse: options.onResponseBody && (response => {
               void observeResponseBody(response, requestSignal, options.onResponseBody!, options.timeoutSeconds ?? 120,
                 snapshot.channel.protocol, [...secrets, ...browserCredentials()])
                 .catch(() => { /* Inspection cannot affect transport. */ });
-            }), secrets).catch(error => {
+            }),
+          }).catch(error => {
             if (oracle && !options.confirmedTransmission && !requestSignal.aborted && error instanceof AiError &&
                 ['channel.delivery_unknown', 'channel.http_delivery_unknown'].includes(error.details?.fieldPath ?? '')) {
               const directFailure = new AiError('network', undefined, { fieldPath: 'channel.oracle_direct_network' });
@@ -926,7 +710,7 @@ export class AiClient {
     if (snapshot.channel.protocol === 'vertex') throw new AiError('unsupported');
     const relay = relayAttempt(snapshot.channel);
     let lastEndpoint: string | undefined, lastHttpStatus: number | undefined, attempts = 0, pagesRead = 0;
-    try { return await operation(options, async (signal) => {
+    try { return await runTransport(options, async (signal) => {
       const candidates = modelListCandidates(snapshot), protocol = snapshot.channel.protocol;
       async function read(client: AiClient, url: string, candidate = false) {
         if (signal.aborted) throw new AiError('cancelled');
@@ -934,7 +718,7 @@ export class AiClient {
         lastEndpoint = url; lastHttpStatus = undefined;
         if (candidate) attempts++;
         let response: Response;
-        try { response = await client.response(url, { headers }, signal, relay); }
+        try { response = await sendRequest(client.transport.bind(client), url, { headers }, signal, relay); }
         catch (error) {
           if (error instanceof AiError && error.status === 0) throw new AiError('network');
           if (!signal.aborted && error instanceof AiError) lastHttpStatus = error.status;
