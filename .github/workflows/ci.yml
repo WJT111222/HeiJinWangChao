@@ -182,6 +182,10 @@ jobs:
           browser: none
           working-directory: ${{ needs.plan.outputs.target_dir }}
 
+      - name: 预取历史隔离测试的固定提交
+        if: needs.plan.outputs.isolated_target == 'true' && hashFiles('target-repo/src/tests/ci-architecture.test.ts') != ''
+        run: node src/tests/fixtures/ciHistory.ts target-repo
+
       - name: 补丁空白检查
         working-directory: ${{ needs.plan.outputs.target_dir }}
         env:

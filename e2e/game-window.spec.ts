@@ -288,14 +288,46 @@ test('设置、历史检索及创角长页仍可滚动，关闭资料保留阅�
   await expect.poll(() => form.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
 });
 
-test('工作流默认一行且无外置工具与冗余说明，展开保留入口和输入空间', async ({ page }, info) => {
+test('工作流默认一行且无外置工具与冗余说明，展开保留入口和输入空间', { tag: '@ui-webkit' }, async ({ page }, info) => {
   const before = await seed(page), workflow = page.getByRole('region', { name: '四阶段工作流', exact: true });
   const disclosure = page.locator('.workflow-disclosure'), summary = workflowSummary(page);
   await expect(disclosure).not.toHaveAttribute('open'); await expect(summary).toContainText('详情');
   const instructions = summary.getByRole('button', { name: '长期指令', exact: true });
   await expect(instructions).toBeVisible();
-  // 长期指令与详情同排。桌面另外保留四段的独立按钮。
-  await expect(workflow.locator('button:visible')).toHaveCount(info.project.name === 'desktop' ? 6 : 2);
+  const buttons = workflow.locator('button:visible');
+  await expect(buttons).toHaveCount(compact(page) ? 3 : 6);
+  if (compact(page)) {
+    const original = page.viewportSize()!;
+    const names = ['四阶段工作流详情', '跳转', '长期指令'];
+    for (const [width, height] of [[320, 640], [390, 844], [768, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.locator('.app-shell-game').evaluate(el => el.getBoundingClientRect().height)).toBe(height);
+      await fit(page);
+      let right = 0;
+      for (const [i, name] of names.entries()) {
+        const button = buttons.nth(i);
+        await expect(button).toHaveAccessibleName(name);
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const box = (await button.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(right);
+        right = box.x + box.width;
+      }
+      await page.screenshot({ path: info.outputPath('workflow-' + width + '.png'), scale: 'css' });
+    }
+    await page.setViewportSize(original);
+    const reader = page.getByTestId('story-reader');
+    await reader.evaluate(el => { el.scrollTop = 0; });
+    await workflow.getByRole('button', { name: '跳转', exact: true }).click();
+    const jumps = page.getByRole('navigation', { name: '正文快捷导航' });
+    await jumps.getByRole('button', { name: '回到底部' }).click();
+    await expect(jumps).toBeHidden();
+    await expect.poll(() => reader.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+    await instructions.click();
+    await expect(page.getByRole('textbox', { name: '长期指令内容' })).toBeVisible();
+    await page.getByRole('button', { name: '关闭玩家长期指令' }).click();
+  }
   const controls = await Promise.all([workflowTrigger(page).boundingBox(), instructions.boundingBox()]);
   expect(controls[0]!.x + controls[0]!.width).toBeLessThanOrEqual(controls[1]!.x);
   const centerY = (box: NonNullable<typeof controls[number]>) => box.y + box.height / 2;
@@ -306,7 +338,7 @@ test('工作流默认一行且无外置工具与冗余说明，展开保留入�
     await expect(page.getByText(text, { exact: false })).toHaveCount(0);
   const collapsedHeight = (await page.getByTestId('story-reader').boundingBox())!.height;
   await page.getByTestId('story-reader').evaluate(el => { el.scrollTop = 0; });
-  await fit(page); await page.screenshot({ path: `docs/screenshots/compact-workflow/after-${info.project.name}-collapsed.png` });
+  await fit(page); await page.screenshot({ path: info.outputPath('workflow-collapsed.png'), scale: 'css' });
   await workflowTrigger(page).click();
   await expect(page.getByRole('button', { name: '继续未完成阶段', exact: true })).toBeVisible();
   await expect(page.locator('.workflow-stages > li')).toHaveCount(4);
@@ -315,7 +347,7 @@ test('工作流默认一行且无外置工具与冗余说明，展开保留入�
     await openWorkflowDiagnostics(page);
     await expect(page.getByRole('button', { name: '重试与变更详情', exact: true })).toBeVisible();
   }
-  await fit(page); await page.screenshot({ path: `docs/screenshots/compact-workflow/after-${info.project.name}-expanded.png` });
+  await fit(page); await page.screenshot({ path: info.outputPath('workflow-expanded.png'), scale: 'css' });
   if (compact(page)) await closeWorkflowSheet(page);
   else await workflowTrigger(page).click();
   await fit(page);

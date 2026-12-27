@@ -31,11 +31,11 @@ async function mute(page: Page) {
 for (const releaseNotice of [release150, release145]) {
   test.describe(`V${releaseNotice.version}`, () => {
     test.use({ releaseNotice });
-    test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', checkReleaseNotice);
+    test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', { tag: '@ui-webkit' }, checkReleaseNotice);
   });
 }
 
-async function checkReleaseNotice({ page, releaseNotice }: NoticeOptions & { page: Page }, info: TestInfo) {
+async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptions & { page: Page; isMobile: boolean }, info: TestInfo) {
   await page.goto('/');
   const dialog = page.getByRole('dialog', { name: '黑金王朝 · 游玩须知与免责声明', exact: true });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(7);
@@ -43,7 +43,7 @@ async function checkReleaseNotice({ page, releaseNotice }: NoticeOptions & { pag
   for (const paragraph of privacy) await expect(dialog.getByLabel('免责声明内容')).toContainText(paragraph);
   await expect(dialog).not.toContainText('允许玩家自行配置');
   await expect(dialog).not.toContainText('第三方 AI 服务与费用');
-  if (info.project.name === 'mobile') {
+  if (isMobile) {
     const nav = dialog.getByRole('navigation', { name: '须知章节' });
     await nav.getByRole('button', { name: /个人信息与数据安全/ }).click();
     await expect(nav.getByRole('button', { name: /个人信息与数据安全/ })).toHaveAttribute('aria-current','true');
@@ -53,7 +53,7 @@ async function checkReleaseNotice({ page, releaseNotice }: NoticeOptions & { pag
   const notice = page.getByRole('dialog', { name: releaseNotice.title, exact: true });
   await expect(notice.getByRole('heading', { name: releaseNotice.theme, exact: true })).toBeVisible();
   const updates = notice.getByRole('listitem');
-  const updateText = info.project.name === 'mobile' ? updates.locator('p') : updates;
+  const updateText = isMobile ? updates.locator('p') : updates;
   await expect(updates).toHaveCount(releaseNotice.updates.length);
   await expect(updateText).toHaveText(releaseNotice.updates);
   await expect(updateText.first()).toContainText('到存档馆导出重要存档，并在「历史存档」单独导出要保留的收藏节点。');
@@ -98,18 +98,29 @@ async function checkReleaseNotice({ page, releaseNotice }: NoticeOptions & { pag
   await expect(message).toHaveClass('notice-message');
   await expect(message).toHaveText(releaseNotice.message);
   await expect(message).toContainText('王朝未央，来日方长。');
+  expect(await message.textContent()).toBe(releaseNotice.message);
   expect(await message.textContent()).toMatch(releaseNotice.version === '1.4.5'
     ? /平静。\n\n王朝未央，来日方长。$/u
-    : /窗外，去往另一座城的车也快开了。\n\n王朝未央，来日方长。$/u);
+    : /沿着走过无数次的街道慢慢回家。\n\n王朝未央，来日方长。$/u);
   await expect(message).toHaveCSS('white-space', 'pre-line');
   await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
-  if (info.project.name === 'mobile') {
-    // Scroll the document to its closing stamp so the whole paragraph clears the footer.
+  if (isMobile) {
+    // 短视口无法同时容纳整段寄语和印章，先确认文末可达，再把完整段落滚回可视区。
     await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
       content.scrollTo({ top: content.scrollHeight, behavior: 'instant' }));
+    await expect(notice.locator('.notice-stamp')).toBeInViewport({ ratio: 1 });
+    await message.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   } else await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled' });
+  await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled', scale: 'css' });
+  const close = notice.getByRole('button', { name: '关闭王朝公告' });
+  await close.click();
+  await expect(notice).toBeHidden();
+  await page.getByRole('button', { name: '王朝公告', exact: true }).click();
+  await expect(message).toBeVisible();
+  expect(await message.textContent()).toBe(releaseNotice.message);
+  await close.click();
+  await expect(notice).toBeHidden();
 }
 
 test('六站创角与模型设置：中性费用提示、技术字段及密钥安全仍完整', async ({ page }, info) => {

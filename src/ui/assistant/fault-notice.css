@@ -66,6 +66,17 @@
   .fault-notice :is(footer, .fault-body) button { min-height: 44px; font-size: 13px; }
 }
 
+/* 读档失败时，顶部提示、可滚动的恢复操作和浮生卡片各占一段。 */
+.app-shell-game > .app-error.feedback ~ main.page {
+  margin-block: min(12rem, 38dvh) 0;
+}
+.app-shell-game > main.page ~ .fault-notice {
+  position: static;
+  flex: none;
+  margin: 12px auto max(12px, env(safe-area-inset-bottom));
+  max-height: 35dvh;
+}
+
 /* The creation step rail and its fixed footer must stay usable after a failed draft write. */
 .creation-page .fault-notice {
   position: static;

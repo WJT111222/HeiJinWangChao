@@ -1,0 +1,46 @@
+{
+  "lines": [
+    true,
+    true
+  ],
+  "contrast": {
+    "color": "rgb(150, 57, 37)",
+    "strokeOnly": false,
+    "fontSize": 13.69595744680851,
+    "weight": "400",
+    "text": "无法读取此存档。存档可能已删除、版本较新或数据损坏，原始数据未被修改。可用「导出原始数据」保留存档和草稿，供恢复使用。",
+    "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+    "opacity": "1",
+    "large": false,
+    "pseudo": null,
+    "ratio": 4.745305014940303,
+    "worst": {
+      "foreground": [
+        150,
+        57,
+        37
+      ],
+      "background": [
+        224,
+        208,
+        174
+      ],
+      "x": 8,
+      "y": 8
+    },
+    "samples": 4160,
+    "threshold": 4.5
+  },
+  "box": {
+    "x": 400,
+    "y": 92,
+    "width": 640,
+    "height": 72.78125
+  },
+  "recovery": {
+    "x": 508.96875,
+    "y": 192,
+    "width": 422.046875,
+    "height": 652.421875
+  }
+}

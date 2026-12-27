@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/test';
+import { writeFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { openSettings } from './helpers/gameLayout';
 import { paintedContrast } from './helpers/readabilityContrast';
@@ -147,12 +148,48 @@ test('日间创角使用墨色和纸面，创角与存档读取失败提示可�
   await alert.getByRole('button', { name: '关闭提示' }).click();
   await expect(alert).toHaveCount(0);
 
+  await readFailure(page, 'day');
+});
+
+// 与创角存储配额失败后的跳转分开，覆盖正常动画下直接读档的两个主题。
+for (const appearance of ['day', 'night'] as const) {
+  test(appearance + ' 存档读取失败提示与浮生卡片互不遮挡', { tag: '@ui-webkit' }, async ({ page }) => {
+    await seed(page, appearance);
+    await readFailure(page, appearance);
+  });
+}
+
+async function readFailure(page: Page, appearance: 'day' | 'night') {
   await page.goto('/#game/missing-day-save');
+  const alert = page.locator('.app-error[role=alert]');
+  const message = alert.locator('.feedback-text');
   await expect(message).toContainText('无法读取此存档');
-  expect((await paintedContrast(page, message)).ratio).toBeGreaterThanOrEqual(4.5);
+  await expect(html(page)).toHaveAttribute('data-appearance', appearance);
+  const assistant = page.locator('.fault-notice');
+  await expect(assistant).toBeVisible();
+  await alert.evaluate(async el => { await Promise.allSettled(el.getAnimations().map(animation => animation.finished)); });
+  await expect(message).toBeInViewport({ ratio: 1 });
+  const box = (await alert.boundingBox())!;
+  const recovery = (await page.getByRole('main').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(recovery.y);
+  expect(recovery.y + recovery.height).toBeLessThanOrEqual((await assistant.boundingBox())!.y);
+  // 在真实文本的每行上确认命中正文，再用原有像素探针比较合成前景和背景。
+  const lines = await message.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()].map(r => [r.left + 1, r.right - 1].every(x =>
+      document.elementFromPoint(x, r.top + r.height / 2) === el));
+  });
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.every(Boolean)).toBe(true);
+  const contrast = await paintedContrast(page, message);
+  await writeFile(test.info().outputPath('read-' + appearance + '.json'), JSON.stringify({ lines, contrast, box, recovery }, null, 2));
+  expect(contrast.ratio).toBeGreaterThanOrEqual(4.5);
+  await page.screenshot({ path: test.info().outputPath('read-' + appearance + '.png'), animations: 'disabled', scale: 'css' });
   await alert.getByRole('button', { name: '关闭提示' }).click();
   await expect(alert).toHaveCount(0);
-});
+  await expect(assistant).toBeVisible();
+}
 
 const backgroundLuminance = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
   const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.map(Number);

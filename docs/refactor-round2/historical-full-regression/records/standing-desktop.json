@@ -1,0 +1,108 @@
+{
+  "turnId": "turn-1bd94adf-0f84-4525-b10f-8815376ac90b",
+  "revision": 2,
+  "settlement": {
+    "entities": {
+      "skipped": [],
+      "accepted": 1,
+      "formatWarning": true
+    },
+    "variables": {
+      "skipped": [],
+      "accepted": 0,
+      "formatWarning": true
+    },
+    "world": {
+      "skipped": [],
+      "accepted": 0
+    }
+  },
+  "receipts": [
+    {
+      "turnId": "turn-1bd94adf-0f84-4525-b10f-8815376ac90b",
+      "commandId": "entity-v1:s1:c1",
+      "fingerprint": "{\"changes\":[{\"from\":70,\"npcId\":\"family-b\",\"op\":\"score\",\"reason\":\"双方确认了地位调整\",\"to\":100}],\"commandId\":\"entity-v1:s1:c1\",\"evidence\":\"文本变量指令第1条\",\"expectedRevision\":1,\"type\":\"ApplyHaremChanges\"}"
+    }
+  ],
+  "before": {
+    "members": {
+      "family-a": {
+        "id": "family-a",
+        "identityKey": "identity-family-a",
+        "changes": [
+          {
+            "turnId": "auto-opening",
+            "at": "2026-10-18T08:00:00+08:00",
+            "reason": "双方确认了家庭安排",
+            "from": null,
+            "to": 100
+          }
+        ]
+      },
+      "family-b": {
+        "id": "family-b",
+        "identityKey": "identity-family-b",
+        "changes": [
+          {
+            "turnId": "auto-opening",
+            "at": "2026-10-18T08:00:00+08:00",
+            "reason": "双方确认了家庭安排",
+            "from": null,
+            "to": 70
+          }
+        ]
+      }
+    },
+    "pairs": [],
+    "children": []
+  },
+  "after": {
+    "members": {
+      "family-a": {
+        "id": "family-a",
+        "identityKey": "identity-family-a",
+        "changes": [
+          {
+            "turnId": "auto-opening",
+            "at": "2026-10-18T08:00:00+08:00",
+            "reason": "双方确认了家庭安排",
+            "from": null,
+            "to": 100
+          }
+        ]
+      },
+      "family-b": {
+        "id": "family-b",
+        "identityKey": "identity-family-b",
+        "changes": [
+          {
+            "turnId": "auto-opening",
+            "at": "2026-10-18T08:00:00+08:00",
+            "reason": "双方确认了家庭安排",
+            "from": null,
+            "to": 70
+          },
+          {
+            "turnId": "turn-1bd94adf-0f84-4525-b10f-8815376ac90b",
+            "at": "2026-10-18T08:00:00+08:00",
+            "reason": "双方确认了地位调整",
+            "from": 70,
+            "to": 100
+          }
+        ]
+      }
+    },
+    "pairs": [],
+    "children": []
+  },
+  "calls": [
+    "story",
+    "entities",
+    "variables",
+    "world",
+    "story",
+    "entities",
+    "variables",
+    "world"
+  ]
+}

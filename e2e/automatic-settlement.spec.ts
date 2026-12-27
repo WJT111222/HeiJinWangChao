@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import {stageFixtureReply} from '../src/tests/fixtures/variableReply';
 import { variableTextEnvelope } from '../src/tests/fixtures/variableReply';
 import { geminiWorldResponse } from '../src/tests/fixtures/worldCommandRecovery';
@@ -5,6 +6,7 @@ import { projectedTime } from '../src/tests/fixtures/world';
 import { expect, test } from './helpers/test';
 import type { Page } from '@playwright/test';
 import { closeWorkflowSheet, openGameTools, openWorkflowDiagnostics, openStageRaw, openStageTab, waitForCommittedTurn } from './helpers/gameLayout';
+import { openArchive } from './helpers/mobileArchives';
 import { closeNpcRoster, openNpcRoster, selectNpc } from './helpers/npcRoster';
 import { replyToModelProbe } from './helpers/modelProbe';
 
@@ -806,33 +808,92 @@ test('普通回合天气与环境结算后重载，下一次 Story 使用已保�
   expect(server.calls).toEqual(['story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world', 'story', 'entities', 'variables', 'world']);
 });
 
-test('后宫 Variables 开局登记、下一轮隔离非法双正宫更新并结算',async({page})=>{
-  await seed(page);const server=await mock(page);
-  const person=(id:string)=>'set npc['+id+'] = '+JSON.stringify({kind:'ordinary',identityKey:'identity-'+id,name:'家庭成员'+id,
-    age:26,gender:'female',aliases:[],skills:[],onScene:true,locationId:'chongqing',affinity:20,relationshipText:'共同生活',memories:[],knownInformation:[]});
-  const join=(id:string,to:number)=>({op:'join',npcId:id,identityKey:'identity-'+id,to,reason:'双方确认了家庭安排'});
-  const changes=(list:unknown[])=>'set harem.changes = '+JSON.stringify(list);
-  server.control.variables='<命令>\n'+[person('family-a'),person('family-b'),changes([join('family-a',100),join('family-b',70)])].join('\n')+'\n</命令>';
-  await page.getByRole('button',{name:'自动生成开局',exact:true}).click();
-  await expect.poll(async()=>(await stored(page)).state.turnNumber).toBe(1);
-  const before=(await stored(page)).state;
-  expect(before.harem?.members['family-a'].changes[0].to).toBe(100);
-  expect(server.calls).toEqual(['story','entities','variables','world']);
-  await closeWorkflowSheet(page);
-  server.control.variables='<命令>\n'+changes([{op:'score',npcId:'family-b',from:70,to:100,reason:'合成无效候选'}])+'\n</命令>';
-  await page.getByLabel('你的行动',{exact:true}).fill('继续商议安排');
-  await page.getByRole('button',{name:'发送',exact:true}).click();
-  await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(before.turnNumber + 1);
-  const saved = await stored(page);
-  expect(saved.state.revision).toBe(before.revision + 1);
-  expect(saved.state.harem).toEqual(before.harem);
-  expect(saved.state.journal.at(-1).settlement.entities).toMatchObject({accepted:0,skipped:[{group:'entities'}]});
-  expect(saved.state.journal.at(-1).story.narrative).toContain('第2幕');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.reload();
-  expect(await stored(page)).toEqual(saved);
-  expect(server.calls).toEqual(['story','entities','variables','world','story','entities','variables','world']);
-});
+for (const { from, result } of [
+  { from: 70, result: '接受并列 100 分且只追加一次变动' },
+  { from: 69, result: '隔离前值不符的地位变动' },
+]) {
+  test(`后宫开局登记、下一轮人物与实体${result}并结算`, { tag: '@ui-webkit' }, async ({ page }, info) => {
+    await seed(page);
+    const server = await mock(page);
+    const person = (id: string) => 'set npc[' + id + '] = ' + JSON.stringify({
+      kind: 'ordinary', identityKey: 'identity-' + id, name: '家庭成员' + id, age: 26, gender: 'female',
+      aliases: [], skills: [], onScene: true, locationId: 'chongqing', affinity: 20, relationshipText: '共同生活',
+      memories: [], knownInformation: [],
+    });
+    const join = (id: string, to: number) => ({ op: 'join', npcId: id, identityKey: 'identity-' + id, to, reason: '双方确认了家庭安排' });
+    const changes = (list: unknown[]) => 'set harem.changes = ' + JSON.stringify(list);
+    server.control.variables = '<命令>\n' + [person('family-a'), person('family-b'), changes([join('family-a', 100), join('family-b', 70)])].join('\n') + '\n</命令>';
+    await page.getByRole('button', { name: '自动生成开局', exact: true }).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
+    const before = (await stored(page)).state;
+    const members = before.harem.members;
+    for (const [id, to] of [['family-a', 100], ['family-b', 70]] as const) {
+      expect(members[id].changes).toEqual([{ turnId: 'auto-opening', at: before.worldClock, from: null, to, reason: '双方确认了家庭安排' }]);
+      expect(before.npc[id]).toMatchObject({ affinity: 20, relationshipText: '共同生活' });
+    }
+    const stages = ['story', 'entities', 'variables', 'world'];
+    expect(server.calls).toEqual(stages);
+    await closeWorkflowSheet(page);
+
+    // stageFixtureReply 将这里的 harem.changes 交给人物与实体。#460 允许地位并列，前值仍须匹配。
+    const score = { op: 'score', npcId: 'family-b', from, to: 100, reason: '双方确认了地位调整' };
+    server.control.variables = '<命令>\n' + changes([score]) + '\n</命令>';
+    await page.getByLabel('你的行动', { exact: true }).fill('继续商议安排');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(before.turnNumber + 1);
+    const saved = await stored(page);
+    const turn = saved.state.journal.at(-1);
+    const receipts = saved.state.appliedCommands.filter((row: { turnId: string }) => row.turnId === turn.turnId);
+    expect(saved.state.revision).toBe(before.revision + 1);
+    expect(saved.state.npc).toEqual(before.npc);
+    expect(turn.story.narrative).toContain('第2幕');
+    expect(server.responses.entities).toContain(changes([score]));
+    expect(server.responses.variables).not.toContain('harem.changes');
+    if (from === 70) {
+      expect(turn.settlement.entities).toMatchObject({ accepted: 1, skipped: [] });
+      expect(receipts).toHaveLength(1);
+      expect(JSON.parse(receipts[0].fingerprint)).toMatchObject({
+        commandId: expect.stringMatching(/^entity-v1:/), type: 'ApplyHaremChanges', expectedRevision: before.revision, changes: [score],
+      });
+      const change = { turnId: turn.turnId, at: before.worldClock, from: 70, to: 100, reason: score.reason };
+      const member = members['family-b'];
+      expect(saved.state.harem).toEqual({ ...before.harem, members: {
+        ...members, 'family-b': { ...member, changes: [...member.changes, change] },
+      } });
+    } else {
+      expect(saved.state.harem).toEqual(before.harem);
+      expect(turn.settlement.entities).toMatchObject({ accepted: 0, skipped: [{ group: 'entities', commandIndex: 0 }] });
+      expect(receipts).toEqual([]);
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.reload();
+    await waitForCommittedTurn(page, 2);
+    expect(await stored(page)).toEqual(saved);
+    if (from === 70) {
+      const panel = await openArchive(page, '后宫');
+      await expect(panel.getByText('并列正宫中的首位', { exact: true })).toBeVisible();
+      await expect(panel.locator('.household-card')).toHaveCount(2);
+      for (const id of ['family-a', 'family-b']) {
+        const card = panel.locator(`[data-member-id="${id}"]`);
+        await expect(card).toContainText(saved.state.npc[id].name);
+        await expect(card).toContainText('正宫 · 100 分');
+      }
+      await panel.screenshot({ path: info.outputPath('standing.png'), scale: 'css' });
+      const row = panel.locator('.hh-timeline li').filter({ hasText: '地位 70 → 100' });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('家庭成员family-b');
+      await expect(row).toContainText(score.reason);
+      await row.scrollIntoViewIfNeeded();
+      await panel.screenshot({ path: info.outputPath('standing-change.png'), scale: 'css' });
+      expect(await stored(page)).toEqual(saved);
+      await writeFile(info.outputPath('standing.json'), JSON.stringify({
+        turnId: turn.turnId, revision: saved.state.revision, settlement: turn.settlement, receipts,
+        before: before.harem, after: saved.state.harem, calls: server.calls,
+      }, null, 2));
+    }
+    expect(server.calls).toEqual([...stages, ...stages]);
+  });
+}
 
 test('文生图等待不阻断正式结算，跨标签重复通知和关闭开关不重发付费请求',async({page,context})=>{
   test.setTimeout(80000);

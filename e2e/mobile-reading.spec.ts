@@ -326,6 +326,7 @@ test('模拟安全区和软键盘改变可视高度，正文和退出键都可�
 
 async function runReadingTurn(page: Page, narrative: string, check: {
   preset?: string;
+  captureAnchor?: boolean;
   stream: (append: (text: string) => void) => Promise<void>;
   draft: (stage: string) => Promise<void>;
   history: () => Promise<void>;
@@ -355,11 +356,21 @@ async function runReadingTurn(page: Page, narrative: string, check: {
     const address = server.address();
     if (!address || typeof address === 'string') throw Error('mock port missing');
     await seed(page, { baseUrl: `http://127.0.0.1:${address.port}/v1`, preset: check.preset });
+    await expect(page).toHaveURL(/#game\/save-a$/);
     const navigations: string[] = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations.push(frame.url()); });
     await openGameTools(page);
-    await button(page, '自动生成开局').click();
+    // 抽屉测量输入栏并定位后才接收焦点。390px 的桌面项目也使用该抽屉。
+    const drawer = page.getByRole('dialog', { name: '四阶段工作流', exact: true });
+    await expect(drawer).toBeFocused();
+    const start = drawer.getByRole('button', { name: '自动生成开局', exact: true });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeEnabled();
+    if (check.captureAnchor) await page.screenshot({ path: test.info().outputPath('anchor-opening.png'), scale: 'css' });
+    if (test.info().project.use.hasTouch) await start.tap();
+    else await start.click();
     await closeWorkflowSheet(page);
+    await expect(drawer).toBeHidden();
     await expect(page.getByTestId('stream-narrative')).toContainText('到岸了');
     const story = pending.get('story')!;
     await check.stream(text => story.write(frame(text)));
@@ -377,6 +388,7 @@ async function runReadingTurn(page: Page, narrative: string, check: {
     await expect.poll(async () => (await stored(page)).state.turnNumber).toBe(1);
     await expect(reader(page).locator('.settled-story-content')).toBeVisible();
     await check.history();
+    if (check.captureAnchor) await page.screenshot({ path: test.info().outputPath('anchor-history.png'), scale: 'css' });
     expect(navigations).toEqual([]);
     expect(requests).toEqual(['story', 'variables', 'world']);
   } finally {
@@ -469,6 +481,7 @@ const anchorCases: { kind: string; preset?: string; narrative: string }[] = [
 
 for (const { kind, preset, narrative } of anchorCases) {
   test(`阅读锚点保留${kind}的后一次出现，流式转草稿再转历史`, { tag: '@ui-webkit' }, async ({ page }) => {
+    const started = Date.now();
     let occurrence = 15;
     let index: number;
     const align = async () => {
@@ -503,6 +516,7 @@ for (const { kind, preset, narrative } of anchorCases) {
     };
     await runReadingTurn(page, narrative + '\n【吴杰】到岸了。', {
       preset,
+      captureAnchor: kind === '跨段相同台词',
       async stream() {
         if (preset === 'peinture-1203') await expect(page.getByTestId('stream-narrative')).toContainText('昨日的约定');
         if (preset === 'creation-corridor-086') await expect(page.getByTestId('stream-narrative')).toContainText('极其');
@@ -535,6 +549,7 @@ for (const { kind, preset, narrative } of anchorCases) {
         await checkPosition();
       },
     });
+    if (kind === '跨段相同台词') console.log('reading-anchor', test.info().project.name, Date.now() - started, 'ms');
   });
 }
 
