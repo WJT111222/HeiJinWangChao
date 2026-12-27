@@ -244,3 +244,81 @@ test('跨标签手动编辑以后旧删除确认拒绝，刷新列表方可删�
   await expect(confirmation).not.toBeVisible();
   await expect(remove).toHaveCount(0);
 });
+
+test('备份比较：跨标签更新使旧覆盖确认失效，重新比较后导入并刷新读档', async ({ page, context, isMobile }, info) => {
+  const id = 'save-a', title = '沈砚 · 重庆';
+  await seed(page, [{ id, title, turns: 6 }]);
+  await openLibrary(page);
+  if (isMobile) await ticketAt(page, 0);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出备份', exact: true }).click();
+  const { file } = await backupFile(await download);
+  const panel = dialog(page);
+  const action = (name: string) => panel.getByRole('button', { name, exact: true });
+  const pick = async () => {
+    const button = page.getByRole('button', { name: '导入备份', exact: true });
+    if (isMobile) {
+      const chooser = page.waitForEvent('filechooser');
+      await button.click();
+      await (await chooser).setFiles(file!);
+    } else {
+      await button.click();
+      await panel.locator('input[type=file]').setInputFiles(file!);
+    }
+  };
+  const read = () => page.evaluate(async id => {
+    const path = '/src/services/storage/saveRepository.ts', { SaveRepository } = await import(path);
+    const repo = await SaveRepository.open();
+    try { return await repo.loadGame(id); } finally { repo.close(); }
+  }, id);
+
+  await removeSave(page, id);
+  await page.reload();
+  await openLibrary(page);
+  await pick();
+  await expect(panel.locator('.bk-tag')).toHaveText('新存档');
+  await action('导入存档').click();
+  await expect(panel).toHaveCount(0);
+  const imported = await read();
+  expect(imported.state).toMatchObject({ saveId: id, title, turnNumber: 6 });
+  await pick();
+  await expect(action('已是最新')).toBeDisabled();
+  await action('关闭').click();
+  await expect(panel).toHaveCount(0);
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await setProgress(other, id, 8, 8);
+  const beforeCancel = await rawSnapshot(other);
+  await pick();
+  await expect(panel.locator('.bk-compare')).toContainText('第 8 回合');
+  await action('取消').click();
+  await expect(panel).toHaveCount(0);
+  expect(await rawSnapshot(page)).toEqual(beforeCancel);
+
+  await pick();
+  await expect(panel.locator('.bk-compare')).toContainText('第 8 回合');
+  await setProgress(other, id, 9, 9);
+  const changed = await rawSnapshot(other);
+  await other.close();
+  await action('覆盖并导入').click();
+  await expect(panel.getByRole('alert')).toContainText('本机存档在确认后又有变化，这份没有导入');
+  expect(await rawSnapshot(page)).toEqual(changed);
+  const preserved = await read();
+  expect(preserved.state.turnNumber).toBe(9);
+  await page.screenshot({ path: info.outputPath('stale-confirmation.png') });
+
+  await action('重新比较').click();
+  await expect(panel.locator('.bk-compare')).toContainText('第 9 回合');
+  await page.screenshot({ path: info.outputPath('updated-comparison.png') });
+  await action('覆盖并导入').click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '已导入「沈砚 · 重庆」' })).toBeVisible();
+  const restored = await read();
+  expect(restored.state).toEqual(imported.state);
+  expect(restored.instance).toBeTruthy();
+  expect(restored.instance).not.toBe(preserved.instance);
+  await page.reload();
+  await openLibrary(page);
+  expect(await read()).toEqual(restored);
+});

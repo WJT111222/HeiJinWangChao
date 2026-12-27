@@ -5,7 +5,7 @@ import { DiaryRepository } from './diaryRepository';
 import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
 import { clearDraftInspection, deleteWorkflowInspection, inspectionTransaction, persistDraft, readWorkflowInspection,
-  recordTurnInspection, restoreTurnInspection, retainedTurnInspections, safeWorkflowInspection, workflowInspectionStore, writeWorkflowInspection } from './updateInspection';
+  recordTurnInspection, restoreTurnInspection, retainedTurnInspections, workflowInspectionStore, writeWorkflowInspection } from './updateInspection';
 import { canRemoveListEntry, listRemoval, listRemovalBusyMessage, removeListEntry, type ListRemoval } from '../../domain/listRemoval';
 import { openSaveDatabaseConnection } from './saveDatabaseConnection';
 import type { SaveDatabaseUpgradeDiagnostic } from './saveDatabaseOpen';
@@ -13,7 +13,7 @@ import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../
 import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
 import { applySystemDelivery } from '../../domain/commands';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
-import { assertSameRelationshipMode, assertSaveBindings } from '../../domain/playMode';
+import { assertSaveBindings } from '../../domain/playMode';
 import { BookCache, bookStore } from './bookCache';
 import { oracleStore, readSheet, writeSheet, rememberPaper, consumeOracleNote } from './oracleNotes';
 import { MomentEdit, editMomentActions, mergeMomentActions, partitionMomentActions } from '../../domain/momentActions';
@@ -29,7 +29,7 @@ import { HaremGenderPreferenceSchema } from '../../domain/harem/schema';
 import { reconcilePendingHaremJoins } from '../../domain/harem/apply';
 import { changeManualPartner } from '../../domain/pureLove/apply';
 import { reconcilePendingPureLove } from '../../domain/pureLove/pending';
-import { RelationshipModeSchema, type PartnerRef } from '../../domain/pureLove/schema';
+import type { PartnerRef } from '../../domain/pureLove/schema';
 import { assertPartnerSources, assertRelationshipCommands } from '../../domain/pureLove/validation';
 import { advanceSaveEpoch, newSaveControl, readControl, writeControl, controlInstance, clearUndoRecords, recordUndo, inspectUndo, restoreSnapshot, assertMemoryLineage, readTurnComparison, SnapshotSchema } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
@@ -40,10 +40,10 @@ import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
 import type { KnownChild } from '../../domain/pureLove/playerEdits';
 import { preparePlayerVariableSave, variableRecord } from '../../domain/playerVariables';
-import { currentSaveVersion, GameStateSchema } from '../../domain/state';
+import { GameStateSchema } from '../../domain/state';
 import type { GameState } from '../../domain/state';
 import { normalizeOpeningCity, openingCityScope } from '../../domain/openingCity';
-import { officialEditionSchema, openingEdition, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
+import { openingEdition, type OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { TurnDraftSchema, validateDraftUpdate, createTurnDraft, rerollStory } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { LegacyNotificationSelection } from '../../domain/events/legacyNotification';
@@ -62,68 +62,17 @@ import { exportRawSave, listRecord, listSaves, rawRecords, readState, storedEdit
 import type { RawSaveExport, SaveSummary } from './saveManagement';
 import { advanceTheaterVersion, clearTheaters, exportTheaters,
   notifyTheaterChange, putTheater, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
-import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, clearImages, exportImages, exportImageSources, normalizeBackupImages, restoreImages } from '../images/library';
-import type { PortableImages } from '../images/library';
-import { parseTheaters } from '../../domain/theater/record';
-import type { TheaterRecord } from '../../domain/theater/record';
+import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, clearImages, exportImages, exportImageSources, restoreImages } from '../images/library';
+import { createBackupComparison, readSnapshot, type BackupComparison, type BackupImportConfirmation, type BackupSource } from './backupComparison';
 import { backupSummary, compatibleDraft, maxBackupBytes } from './backup';
 import type { BackupEntry } from './backup';
-import { sameSnapshot, sameValue, snapshotStores } from './snapshotComparison';
-import type { LocalSnapshot } from './snapshotComparison';
+import { sameSnapshot, sameValue } from './snapshotComparison';
 
 export { saveDatabaseVersion } from './saveDatabaseConnection';
 
-declare const confirmationBrand: unique symbol;
-/**
- * compareBackup 给出的一次性确认凭据。只在内存中传递：本身是空的冻结对象，
- * 不含也不暴露任何存档内容（JSON 序列化结果为 {}）；导入时消耗，不能重复使用。
- */
-export interface BackupImportConfirmation { readonly [confirmationBrand]: true }
+export type { BackupComparison, BackupImportConfirmation } from './backupComparison';
 
-/**
- * 导入前与本机的比较结果（UI 合约）。
- * - new：本机没有该 saveId 的存档记录。
- * - same：正式存档完全相同（整份数据逐项比较，含记忆、NPC 管理等不推进回合版本的内容），
- *   且官方世界书版本、未结算草稿及备份中明确提供的附属数据也相同。UI 应显示「已是最新」。
- * - overwrite：本机存档可读取，正式存档、官方版本、草稿或附属数据有差异。
- * - overwrite-unreadable：本机同 ID 记录存在但无法读取。
- * - overwrite-orphaned：本机没有正式存档，但留有同 ID 的草稿、回执、撤回或控制记录；导入会清除它们，
- *   因此同样需要明确覆盖，不能当作新建。
- * 每种结果都附带 confirmation：它同时绑定本机快照与当时比较的备份内容；导入时备份内容必须与确认时完全一致，
- * 并在写事务内按它重新核对本机全部相关记录。
- */
-export type BackupComparison =
-  | { kind: 'new'; confirmation: BackupImportConfirmation }
-  | { kind: 'same'; local: BackupEntry['summary']; confirmation: BackupImportConfirmation }
-  | { kind: 'overwrite'; local: BackupEntry['summary']; differences: { state: boolean; draft: boolean; images?: boolean; theaters?: boolean; inspection?: boolean; officialEdition?: boolean }; confirmation: BackupImportConfirmation }
-  | { kind: 'overwrite-unreadable'; confirmation: BackupImportConfirmation }
-  | { kind: 'overwrite-orphaned'; records: { drafts: number; turnReceipts: number; turnUndo: number; saveControls: number }; confirmation: BackupImportConfirmation };
-
-const confirmations = new WeakMap<BackupImportConfirmation, { repository: SaveRepository; saveId: string; incoming: string; images?: PortableImages; snapshot: LocalSnapshot }>();
-const emptySnapshot = (snapshot: LocalSnapshot) => snapshotStores.every((name) => snapshot[name].length === 0);
-/** 备份条目的确定性内容指纹：规范化后的正式存档与兼容草稿（同步计算，可在事务外比较）。 */
-const incomingFingerprint = (state: GameState, draft: TurnDraft | undefined, theaters: TheaterRecord[] | undefined, inspection: WorkflowInspection,
-  officialEdition: OfficialEdition | undefined) =>
-  fingerprint({ state, draft: draft ?? null, theaters: theaters ?? null, inspection, officialEdition });
-type BackupSource = Pick<BackupEntry, 'state' | 'draft' | 'theaters' | 'images' | 'imageSources' | 'inspection' | 'officialEdition'>;
-function normalizeBackupSource(entry: BackupSource) {
-  const state = normalizeOpeningCity(GameStateSchema.parse(entry.state));
-  const officialEdition = officialEditionSchema.optional().parse(entry.officialEdition);
-  assertPartnerSources(state);
-  const { draft } = compatibleDraft(state, entry.draft);
-  const inspection = matchInspection(state, draft, entry.inspection ? safeWorkflowInspection(entry.inspection) : { turns: [] });
-  const theaters = entry.theaters === undefined ? undefined : parseTheaters(entry.theaters, state.saveId);
-  const images = normalizeBackupImages(entry, state);
-  return {
-    state,
-    officialEdition,
-    draft,
-    inspection,
-    theaters,
-    images,
-    incoming: incomingFingerprint(state, draft, theaters, inspection, officialEdition),
-  };
-}
+const backupComparison = createBackupComparison<SaveRepository>();
 const replacedMessage = '这份存档已被替换（例如在其他标签导入了备份），本次没有修改。请刷新后重新操作。';
 
 const ReceiptSchema = z.strictObject({
@@ -160,19 +109,6 @@ async function readStoredState(tx: IDBTransaction, saveId: string): Promise<Game
   if (raw.schemaVersion !== state.schemaVersion || raw.openingCityId === undefined || raw.phone?.version !== state.phone.version)
     await request(store.put(state));
   return state;
-}
-
-async function readSnapshot(tx: IDBTransaction, key: IDBValidKey): Promise<LocalSnapshot> {
-  return {
-    saves: await rawRecords(tx.objectStore('saves'), key),
-    drafts: await rawRecords(tx.objectStore('drafts'), key),
-    turnReceipts: await rawRecords(tx.objectStore('turnReceipts').index('saveId'), key),
-    turnUndo: await rawRecords(tx.objectStore('turnUndo').index('saveId'), key),
-    saveControls: await rawRecords(tx.objectStore('saveControls'), key),
-    oracleNotes: await rawRecords(tx.objectStore(oracleStore), key),
-    imageVersions: await rawRecords(tx.objectStore('imageVersions'),key),
-    theaters: await rawRecords(tx.objectStore('theaterIndex').index('saveId'), key),
-  };
 }
 
 /** 只读取实例身份，不严格解析整条控制记录：控制记录损坏时读档与删除仍按原行为工作（身份视为原存档）。 */
@@ -886,71 +822,9 @@ export class SaveRepository {
     });
   }
 
-  /**
-   * 导入前比较。在一个只读事务中按真实主键取得本机该存档在五个时间线仓库中的全部原始记录，
-   * 生成仅供本次确认的一次性凭据；不写入、不迁移任何记录。
-   */
+  /** 在同一只读事务中取得本机快照，返回比较结果和一次性导入凭据。 */
   async compareBackup(entry: BackupSource): Promise<BackupComparison> {
-    const { state: backup, officialEdition, draft: backupDraft, inspection, theaters, images, incoming } = normalizeBackupSource(entry);
-    const { snapshot, theaterDifference, imageDifference, localInspection } = await inspectionTransaction(this.database, [...workflowTimelineStores, oracleStore, ...theaterStores,...imageStores], 'readonly', async tx => {
-      const snapshot = await readSnapshot(tx, backup.saveId);
-      const theaterDifference = theaters !== undefined && fingerprint(await exportTheaters(tx, backup.saveId)) !== fingerprint(
-        [...theaters].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      let imageDifference = false;
-      if (images) {
-        const local = snapshot.imageVersions.length ? await request(tx.objectStore('imageCollections').get(backup.saveId)) : undefined;
-        imageDifference = !local || fingerprint(local) !== fingerprint({pictures: images.pictures, anchors: images.anchors});
-        if (!imageDifference) {
-          const files = tx.objectStore('imageFiles');
-          imageDifference = await request(files.index('saveId').count(backup.saveId)) !== images.files.length;
-          for (const file of images.files) {
-            if (imageDifference) break;
-            imageDifference = (await request(files.get([backup.saveId, file.id])))?.data !== file.data;
-          }
-        }
-      }
-      return { snapshot, theaterDifference, imageDifference, localInspection: entry.inspection !== undefined
-        ? await readWorkflowInspection(tx, backup.saveId) : undefined };
-    });
-    const confirmation = Object.freeze({}) as BackupImportConfirmation;
-    confirmations.set(confirmation, { repository: this, saveId: backup.saveId, incoming, images, snapshot });
-    if (!snapshot.saves.length) return emptySnapshot(snapshot) ? { kind: 'new', confirmation } : {
-      kind: 'overwrite-orphaned', confirmation, records: { drafts: snapshot.drafts.length, turnReceipts: snapshot.turnReceipts.length,
-        turnUndo: snapshot.turnUndo.length, saveControls: snapshot.saveControls.length } };
-    let local: GameState;
-    // 解析用副本：迁移与校验绝不能改动作为确认依据的原始快照。
-    try { local = readState(structuredClone(snapshot.saves[0].value), backup.saveId); }
-    catch {
-      // 损坏记录仍可能明确保存着模式或旧后宫数据。无法辨认时保留原有显式覆盖恢复路径。
-      const stored = z.object({ saveId: z.literal(backup.saveId), relationshipMode: RelationshipModeSchema.optional(),
-        schemaVersion: z.number().int().optional(), harem: z.unknown().optional(), pureLove: z.unknown().optional(),
-      }).safeParse(snapshot.saves[0].value);
-      if (stored.success) {
-        const { relationshipMode, schemaVersion, harem, pureLove } = stored.data;
-        // A damaged legacy save may have neither an explicit mode nor a household yet.
-        if (relationshipMode || harem || pureLove || (schemaVersion && schemaVersion <= currentSaveVersion))
-          assertSameRelationshipMode({ relationshipMode: relationshipMode ?? (pureLove ? 'pureLove' : 'harem') }, backup);
-      }
-      return { kind: 'overwrite-unreadable', confirmation };
-    }
-    assertSaveBindings(local, backup);
-    const rawDraft = snapshot.drafts[0]?.value === undefined ? undefined : structuredClone(snapshot.drafts[0].value);
-    const localDraft = rawDraft === undefined ? undefined : TurnDraftSchema.safeParse(rawDraft);
-    const inspectionDifference = entry.inspection !== undefined && fingerprint(inspection) !== fingerprint(localInspection);
-    const editionDifference = (storedEdition(snapshot.saveControls[0]?.value) ?? 'v2') !== (officialEdition ?? 'v2');
-    const differences = {
-      ...(editionDifference ? { officialEdition: true } : {}),
-      ...(inspectionDifference ? { inspection: true } : {}),
-      ...(imageDifference ? {images:true} : {}),
-      ...(theaterDifference ? { theaters: true } : {}),
-      state: fingerprint(local) !== fingerprint(backup),
-      draft: localDraft === undefined ? backupDraft !== undefined
-        : !localDraft.success || backupDraft === undefined || fingerprint(localDraft.data) !== fingerprint(backupDraft),
-    };
-    const summary = backupSummary(local);
-    return differences.state || differences.draft || differences.theaters || differences.images || differences.inspection || differences.officialEdition
-      ? { kind: 'overwrite', local: summary, differences, confirmation }
-      : { kind: 'same', local: summary, confirmation };
+    return backupComparison.compareBackup(this, this.database, entry);
   }
 
   /**
@@ -968,14 +842,8 @@ export class SaveRepository {
 
   async importBackupWithVersion(entry: BackupSource, confirmation: BackupImportConfirmation,
     options: { overwrite?: boolean } = {}): Promise<{ state: GameState; theaterVersion?: string; imageVersion?: string }> {
-    const { state, officialEdition, draft, inspection, theaters, images, incoming } = normalizeBackupSource(entry);
-    const confirmed = confirmations.get(confirmation);
-    confirmations.delete(confirmation);
-    requireData(confirmed?.repository === this && confirmed.saveId === state.saveId
-      && confirmed.incoming === incoming && sameValue(confirmed.images, images),
-      'IMPORT_CONFIRMATION_INVALID', '导入确认已失效或与所选备份不符，请重新选择文件导入。');
-    requireData(emptySnapshot(confirmed.snapshot) || options.overwrite === true, 'SAVE_EXISTS', confirmed.snapshot.saves.length
-      ? '本机已有这份存档，需要确认覆盖后才能导入。' : '本机留有这份存档的残留记录，需要确认覆盖后才能导入。');
+    const { state, officialEdition, draft, inspection, theaters, images, confirmed } =
+      backupComparison.prepareImport(this, entry, confirmation, options);
     const session = reserveStageSession(state.saveId);
     try {
       const result = await withBrowserLock(state.saveId, async () => {
