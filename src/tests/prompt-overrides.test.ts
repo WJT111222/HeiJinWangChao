@@ -21,6 +21,7 @@ import { runStageRequest } from '../services/ai/runtime';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
 import { restoreWorldview, worldviewDigest } from '../services/worldbook/mainWorldview';
 import { talentPromptInput } from './fixtures/talentPrompt';
+import { adventureTextContracts } from './fixtures/adventureContracts';
 import { builtInPresets } from '../presets/library';
 
 let storage: Map<string, string>;
@@ -335,3 +336,30 @@ it.each(['opening', 'regular'] as const)('%s 冒险规划保留整份覆盖、�
     expect(await planning()).toEqual(official);
   }
 });
+
+it.each(['shared.01_agency', 'shared.04_state_authority', 'shared.entity_output'])(
+  '%s 共享协议的自定义稿按整份覆盖，绝不回填剩余差异句', async id => {
+    const input = talentPromptInput('entities', 'regular');
+    const base = await readPromptResource(id);
+    const rules = adventureTextContracts.filter(rule => rule.modules.includes(id));
+    const official = rules.reduce((text, { from, to }) => text.replace(from, to), base);
+    const read = async () => {
+      const { messages, messageSources } = await composePrompt(input);
+      return messages.filter((_, i) => messageSources[i].includes(id));
+    };
+    const expected = (content: string) => content.trim() ? [{ role: 'system', content }] : [];
+    expect(await read()).toEqual(expected(base));
+    input.state.playMode = { kind: 'adventure', cityWorldview: '合成港城' };
+    expect(await read()).toEqual(expected(official));
+    for (const text of [base, official, '', '\t　\n', '  自定义 {{unknown}} \n',
+      ...rules.flatMap(({ from }) => [base.replace(from, ''), base.replace(from, '玩家句'), from + base]),
+      rules.reduce((t, { from }) => t.replace(from, '玩家句'), base)]) {
+      const legacy = { overrides: { [id]: text, 'old.retired': '保留' } };
+      savePromptOverrides(parsePromptScheme(legacy));
+      expect(await read()).toEqual(expected(text));
+      expect(await readEffectivePrompt(id)).toBe(text);
+      expect(JSON.parse(storage.get(promptOverridesKey)!)).toEqual(legacy);
+    }
+    savePromptOverrides({});
+    expect(await read()).toEqual(expected(official));
+  });

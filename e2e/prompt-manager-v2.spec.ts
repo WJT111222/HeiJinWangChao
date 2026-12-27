@@ -133,6 +133,138 @@ test('阶段旧方案沿用三个覆盖目标，逐项恢复默认且不新增�
   }
 });
 
+const sharedParts = ['01_agency', '04_state_authority', 'entity_output'];
+
+async function sharedEditions(part: string) {
+  const id = 'shared.' + part;
+  const official = await readFile(new URL('../prompts/shared/' + part + '.md', import.meta.url), 'utf8');
+  const history = await readFile(new URL('../docs/refactor-round2/phase1/evidence/replacement-adventure.csv', import.meta.url), 'utf8');
+  const rules = history.split('\n').map(line => line.split(',')).filter(row => row[2] === id);
+  expect(rules.map(row => row[0])).toEqual(part === '01_agency' ? ['A13'] :
+    part === '04_state_authority' ? ['A05', 'A15'] : ['A06', 'A14']);
+  const adventure = rules.reduce((text, [, , , , from, to]) => text.replace(from, to), official);
+  return { id, official, adventure, rules };
+}
+
+for (const part of sharedParts) {
+  test('冒险共享协议 ' + part + ' 等值旧方案、空白及局部编辑，刷新、恢复与导入导出', { tag: '@ui-webkit' }, async ({ page }) => {
+    const { id, official, adventure, rules } = await sharedEditions(part);
+    const legacy = { 'retired.shared': '保留旧键' };
+    const overrides: Record<string, string> = { ...legacy, [id]: official };
+    await page.goto('/');
+    await manager(page);
+    const library = page.getByRole('region', { name: '模块库' });
+    const details = page.getByRole('region', { name: '模块原文' });
+    const row = library.locator('[data-prompt-id^="' + id + '"]');
+    const editor = page.getByRole('dialog', { name: /^编辑提示词/u });
+    const input = editor.getByRole('textbox', { name: '自定义提示词正文' });
+    const file = library.getByLabel('提示词方案文件');
+    const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), store);
+    const current = () => details.getByLabel('当前模块内容').textContent();
+    await library.getByRole('button', { name: '提示词方案', exact: true }).click();
+    await file.setInputFiles({
+      name: 'legacy-shared.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ overrides })),
+    });
+    await expect(library.getByRole('status')).toContainText('已导入 2 项覆盖');
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-prompt-id', id);
+    await expect(row).toContainText('已自定义');
+    await row.getByRole('button').click();
+    await expect.poll(current).toBe(official);
+    // Only edit the first slot. In entity_output the other slot is on the very same line.
+    const edited = official.replace(rules[0][4], '玩家保留 {{自建}}');
+    expect(edited).not.toBe(official);
+    if (rules.length > 1) expect(edited).toContain(rules[1][4]);
+    for (const text of [adventure, ' \t　\n', edited]) {
+      await details.getByRole('button', { name: '编辑', exact: true }).click();
+      await expect(input).toHaveValue(overrides[id]);
+      await input.fill(text);
+      await editor.getByRole('button', { name: '保存修改' }).click();
+      await expect.poll(current).toBe(text);
+      overrides[id] = text;
+      expect(await saved()).toEqual({ overrides });
+    }
+    await page.reload();
+    await manager(page);
+    await library.getByRole('button', { name: '提示词方案', exact: true }).click();
+    const download = page.waitForEvent('download');
+    await library.getByRole('button', { name: '导出全部自定义' }).click();
+    const buffer = await readFile((await (await download).path())!);
+    expect(JSON.parse(buffer.toString())).toEqual({ overrides });
+    await row.getByRole('button').click();
+    await expect.poll(current).toBe(edited);
+    await details.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await expect(details.getByLabel('当前模块内容')).toHaveCount(0);
+    expect(await details.getByLabel('模块完整原文').textContent()).toBe(official);
+    expect(await saved()).toEqual({ overrides: legacy });
+    await details.getByRole('button', { name: /返回列表/u }).click();
+    await expect(row).toContainText('官方默认');
+    await file.setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer });
+    await expect.poll(saved).toEqual({ overrides });
+    await row.getByRole('button').click();
+    await expect.poll(current).toBe(edited);
+  });
+}
+
+for (const modified of [false, true]) {
+  test('冒险共享协议 浮生切换探索和冒险存档，分页读取默认稿和' + (modified ? '玩家稿' : '生效稿'),
+    { tag: '@ui-webkit' }, async ({ page, isMobile }) => {
+      const editions = await Promise.all(sharedParts.map(sharedEditions));
+      const overrides: Record<string, string> = {};
+      if (modified) {
+        for (const { id, official, adventure, rules } of editions) {
+          // Opposite equal-value overrides in the two saves and an A14-only edit retaining A06.
+          overrides[id] = id === 'shared.01_agency' ? adventure :
+            id === 'shared.04_state_authority' ? official : official.replace(rules[1][4], '玩家编辑后半句');
+        }
+      }
+      await page.goto('/');
+      await page.evaluate(async values => {
+        const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/organizationDomainScenarios.ts',
+          '/src/prompts/overrides.ts'];
+        const [{ SaveRepository }, { organizationDomainFixture }, { savePromptOverrides }] =
+          await Promise.all(paths.map(path => import(path)));
+        savePromptOverrides(values);
+        const repo = await SaveRepository.open();
+        try {
+          for (const mode of ['exploration', 'adventure']) {
+            const { state } = organizationDomainFixture(mode, 3, [], []);
+            state.saveId = mode;
+            const entry = { state };
+            await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation);
+          }
+        } finally { repo.close(); }
+      }, overrides);
+      const answer = '已读取三份共享协议的原文和当前稿。';
+      const calls: Call[] = [];
+      const wires = await mockAssistant(page, (_, round) => round % 2 ? askTools(...calls) : answer);
+      for (const mode of ['exploration', 'adventure']) {
+        calls.length = 0;
+        const expected = [];
+        for (const { id, official, adventure } of editions) {
+          const current = overrides[id] ?? (mode === 'adventure' ? adventure : official);
+          for (const [source, text] of Object.entries({ default: official, current })) {
+            const chars = Array.from(text);
+            for (let offset = 0; offset < chars.length; offset += 1600) {
+              const args = { id, stage: 'entities', mode: 'regular', source, offset };
+              calls.push({ id: mode + '-' + calls.length, name: 'prompt_read', args });
+              expected.push({ data: { ...args, modified, total: chars.length, text: chars.slice(offset, offset + 1600).join(''),
+                ...(offset + 1600 < chars.length && { nextOffset: offset + 1600 }) } });
+            }
+          }
+        }
+        await page.goto('/?shared=' + mode + '#game/' + mode);
+        await expect(page.getByTestId('story-reader')).toBeVisible();
+        await openAssistant(page, isMobile);
+        await ask(page, '请逐页读取当前存档三份共享协议的默认和当前模板。');
+        await expect(chat(page).locator('.assistant-answer')).toHaveText(answer);
+        expect(wires).toHaveLength(mode === 'exploration' ? 2 : 4);
+        expect(results(wires.at(-1)!)).toMatchObject(expected);
+      }
+      expect(wires.map(wire => wire.model)).toEqual(Array(4).fill('action-assistant'));
+    });
+}
+
 const variableSets = {
   A10: ['org_gang.init', 'org_government.init', 'org_civil.init', 'org_business.init'],
   A11: ['npc_ordinary.init', 'npc_special.init', 'items.init'],

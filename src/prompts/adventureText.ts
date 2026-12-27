@@ -15,21 +15,10 @@ import npcOrdinaryUpdate from './adventureVariables/npc_ordinary/update.md?raw';
 import npcSpecialUpdate from './adventureVariables/npc_special/update.md?raw';
 import itemsUpdate from './adventureVariables/items/update.md?raw';
 import economyUpdate from './adventureVariables/economy/update.md?raw';
+import agency from './adventureShared/01_agency.md?raw';
+import stateAuthority from './adventureShared/04_state_authority.md?raw';
+import entityOutput from './adventureShared/entity_output.md?raw';
 
-// A05/A06 and A13–A15 still apply to their original modules only.
-type TextContract = { modules: string[]; from: string; to: string };
-export const adventureReplacements: TextContract[] = [
-  { modules: ['shared.04_state_authority'],
-    from: '只提出被正文证据支持的状态变更提案', to: '根据现场事实以及客观世界因果和已有候选提出本段权属内的状态变更' },
-  { modules: ['shared.entity_output'],
-    from: '仅当Story或正式设定已经明确姓名，且有合理后续接触、持续关系或事件追踪价值时才建档', to: '为正文具名角色、蓝图及客观世界发展所需的具名核心人物建档' },
-  { modules: ['shared.01_agency'],
-    from: '任何变化应能追溯到玩家输入、正文已确立事件或上一轮已存在的状态', to: '现场变化追溯到正文和玩家授权；场外变化遵守客观设定、已有状态、有效实体及实际时间窗口' },
-  { modules: ['shared.entity_output'],
-    from: '人物后来获得姓名和持续关系才建档', to: '一次性路人后来具名且需要持续追踪时再建档；客观城市的具名核心人物可独立建档' },
-  { modules: ['shared.04_state_authority'],
-    from: '如果变量管理关闭，不能对主角余额、位置、装备、NPC现场状态或当前世界时钟产生正式变更；如动态世界仍开启但依赖缺失变量，输出仅供待校验预览，不能自动认定为有效世界结果。', to: '各阶段只写本段授权的变化。现场阶段关闭时使用正式时钟，不推算额外经过时间；现场阶段已开启而候选尚未就绪时，场外回复仅作预览。' },
-];
 export function adventureText(id: string, source: string): string {
   // Both callers already resolved literary exclusions and player overrides.
   if (id === 'planning.opening') return openingPlanning;
@@ -49,11 +38,8 @@ export function adventureText(id: string, source: string): string {
   if (id === 'variableGroups.npc_special.update') return npcSpecialUpdate;
   if (id === 'variableGroups.items.update') return itemsUpdate;
   if (id === 'variableGroups.economy.update') return economyUpdate;
-
-  let result = source;
-  for (const contract of adventureReplacements) {
-    if (!contract.modules.includes(id)) continue;
-    result = result.replace(contract.from, contract.to);
-  }
-  return result;
+  if (id === 'shared.01_agency') return agency;
+  if (id === 'shared.04_state_authority') return stateAuthority;
+  if (id === 'shared.entity_output') return entityOutput;
+  return source;
 }
