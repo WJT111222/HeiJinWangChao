@@ -2,6 +2,7 @@ import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-in
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as images from '../services/images/library';
 import { request, transaction } from '../services/storage/idb';
+import { readStoredState } from '../services/storage/saveLifecycle';
 import { SaveRepository } from '../services/storage/saveRepository';
 import * as theaters from '../services/storage/theaters';
 import { WorldbookLibrary } from '../services/storage/worldbookLibrary';
@@ -150,4 +151,22 @@ it('主库提交后依序通知；延迟的世界观清理只使用删除前观�
   expect(cleanup).toHaveBeenCalledExactlyOnceWith([old]);
   expect(order).toEqual(['keys', 'delete', 'commit', 'theater', 'images', 'cleanup']);
   expect((await repo.loadGame('save-a')).state.title).toBe('同键新档');
+});
+
+it('readStoredState 沿用传入事务，旧档投影的回写随调用方一起回滚', async () => {
+  const old = game();
+  old.title = '旧档 · 重庆';
+  delete old.openingCityId;
+  await transaction(db, ['saves'], 'readwrite', tx => request(tx.objectStore('saves').put(old)));
+  const projected = await repo.load(old.saveId);
+  expect(projected.openingCityId).toBe('chongqing');
+  const raw = () => transaction(db, ['saves'], 'readonly', tx => request(tx.objectStore('saves').get(old.saveId)));
+  expect(await raw()).toStrictEqual(old);
+  const failed = new Error('后续写入失败');
+  await expect(transaction(db, ['saves'], 'readwrite', async tx => {
+    expect(await readStoredState(tx, old.saveId)).toEqual(projected);
+    expect(await request(tx.objectStore('saves').get(old.saveId))).toEqual(projected);
+    throw failed;
+  })).rejects.toBe(failed);
+  expect(await raw()).toStrictEqual(old);
 });
