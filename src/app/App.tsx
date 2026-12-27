@@ -38,9 +38,9 @@ import { SettingsPanel } from '../ui/settings/SettingsPanel';
 import { PlayerInstructionsEditor } from '../ui/settings/PlayerInstructionsEditor';
 import { PresetEditorLauncher } from '../ui/settings/PresetEditorLauncher';
 import { UnsavedAiChanges } from '../ui/settings/UnsavedAiChanges';
-import { SettingsSchema, defaultSettings, settingsKey, mergeSettingsChanges } from '../ui/settings/model';
+import { appSettingsActions, loadAppSettings, subscribeAppSettings } from '../services/settings/appSettings';
+import { defaultSettings } from '../ui/settings/model';
 import { useAppearance } from './useAppearance';
-import type { Settings } from '../ui/settings/model';
 import type { StoryDifficulty } from '../ui/settings/storyDifficulty';
 import { MobileHomeScreen } from '../ui/home/MobileHomeScreen';
 import { HomeScreen } from '../ui/home/HomeScreen';
@@ -118,16 +118,13 @@ function orderedSaves(items: SaveSummary[]) {
 }
 function bootstrap() {
   const warnings: string[] = [];
-  let settings = defaultSettings();
+  const defaults = defaultSettings();
   let form = newCreation();
   let hasDraft = false;
   let legacyDraft = false;
   let selected = '';
-  try {
-    settings = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
-  } catch {
-    warnings.push('本地设置无法读取，当前使用默认偏好；原数据未被覆盖。');
-  }
+  const { settings, warning } = loadAppSettings(defaults);
+  if (warning) warnings.push(warning);
   try {
     const saved = readCreationDraft(localStorage);
     if (saved) {
@@ -164,17 +161,8 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
   const shell = useGameViewport(gameRoute);
   const [saves, setSaves] = useState<SaveSummary[]>([]);
   const [settings, setSettings] = useState(initial.settings);
-  useEffect(() => {
-    function syncSettings(event: StorageEvent) {
-      if (event.storageArea !== localStorage || event.key !== settingsKey) return;
-      try {
-        const next = readDocument(localStorage, settingsKey, SettingsSchema);
-        if (next) setSettings(next);
-      } catch { /* Existing settings remain visible. Memory dispatch independently verifies storage. */ }
-    }
-    window.addEventListener('storage', syncSettings);
-    return () => window.removeEventListener('storage', syncSettings);
-  }, []);
+  useEffect(() => subscribeAppSettings(setSettings), []);
+  const { saveSettings, savePlayerInstructions } = appSettingsActions(settings, setSettings);
   const appearance = useAppearance(settings.display.appearance);
   const [form, setForm] = useState(initial.form);
   const [hasDraft, setHasDraft] = useState(initial.hasDraft);
@@ -486,17 +474,6 @@ export function App({ storagePersistence }: { storagePersistence?: Promise<Stora
     openingStart.current?.revoke();
     setLoaded(current => current && current.instance === result.instance && current.state.createdAt === result.state.createdAt
       && canAcceptNpcView(current, result) ? { ...current, state: result.state, draft: result.draft } : current);
-  }
-  function saveSettings(next: Settings, base = settings) {
-    const latest = readDocument(localStorage, settingsKey, SettingsSchema) ?? settings;
-    const merged = mergeSettingsChanges(base, next, latest);
-    writeDocument(localStorage, settingsKey, SettingsSchema, merged);
-    setSettings(merged);
-    return merged;
-  }
-  function savePlayerInstructions(value: string, original: string) {
-    const base = { ...settings, prompts: { ...settings.prompts, playerInstructions: original } };
-    saveSettings({ ...base, prompts: { ...base.prompts, playerInstructions: value } }, base);
   }
   async function create(difficulty?: StoryDifficulty) {
     if (!repository || lock.current) return;
