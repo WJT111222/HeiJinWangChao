@@ -119,6 +119,9 @@ export function CreationWizard({
   const nextStep = editingReview ? creationStep.confirm : form.step + 1;
   function move(step: number, fromReview = false) {
     try {
+      // 从城市页退回玩法后，跨步导航仍要先完成校时。
+      if (form.step < creationStep.city && step > creationStep.city &&
+        (form.manualCityDraft?.timeZonePending || form.cityTimeZoneDraft !== undefined)) step = creationStep.city;
       if (step > form.step) validateWizardStep(form, form.step);
       setError('');
       setDirection(step<form.step?'back':'forward');

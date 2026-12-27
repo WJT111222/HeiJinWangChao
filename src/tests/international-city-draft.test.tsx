@@ -12,6 +12,7 @@ import {
 } from '../ui/creation/cityDraft';
 import { CreationReview } from '../ui/creation/CreationReview';
 import { readCreationDraft } from '../ui/creation/draftStorage';
+import { sameTimeZone } from '../ui/creation/useCityDefaultTimeZone';
 import {
   buildCreationState, createProfileSave, creationClock, creationKey, CreationSchema, creationStep, newCreation,
   type Creation,
@@ -19,6 +20,7 @@ import {
 import { applyOpeningPack, OpeningPackSchema, openingSettings } from '../ui/creation/openingPacks';
 import { creationCompletionInput, creationEdition } from '../ui/creation/useCreationCompletion';
 import { defaultSettings } from '../ui/settings/model';
+import { sfOpening } from './fixtures/openingSanFrancisco';
 import { authoredCompanions } from './fixtures/initialCompanions';
 import { talentAi, talentJson } from './fixtures/talentAi';
 import phase2 from './fixtures/phase2Creation.json';
@@ -264,4 +266,78 @@ it('台湾、港澳及多币共用地区的确认资料与有效日期一致，�
   const dated = { ...confirmInternationalCity(domestic(), panama), openingTimePending: undefined, worldClock: '2026-12-20T14:00:00-05:00' };
   expect(creationCurrencyLabel(dated)).toContain('暂无唯一建议');
   expect(review(dated)).not.toMatch(/USD|CNY/);
+});
+
+const newYork = { name: 'New York', country: { code: 'US', name: 'United States' },
+  admin1: { code: 'NY', name: 'New York' }, timeZone: 'America/New_York' };
+
+it('纽约改选旧金山后采用西岸时区，换回纽约或编辑时区再取消可恢复完整起点', () => {
+  const city = sfOpening.form.customCity;
+  const { name, ...geography } = newYork;
+  const ny = InternationalCitySchema.parse({ name, id: 'geo-gn-5128581', region: 'US · NY',
+    geography: { source: 'geonames', dataVersion: 'fixture', ...geography } });
+  const east = confirmInternationalCity(domestic(), ny);
+  expect(buildCreationState(east, defaultSettings()).timeZone).toBe('America/New_York');
+  const west = refresh({ ...confirmInternationalCity(beginInternationalCity(east, city), city), cityIntro: '海湾与薄雾' });
+  expect(buildCreationState(west, defaultSettings()).timeZone).toBe('America/Los_Angeles');
+  expect(cancelInternationalCity(refresh(beginInternationalCity(west, ny)))).toEqual(west);
+  const editing = refresh({ ...beginInternationalCity(west, city), cityTimeZoneDraft: 'Asia/Tokyo' });
+  expect(() => openingSettings(editing)).toThrow(/确认/);
+  expect(() => buildCreationState(editing, defaultSettings())).toThrow(/确认/);
+  expect(cancelInternationalCity(editing)).toEqual(west);
+  const override = { ...city, geography: { ...city.geography, timeZone: 'Asia/Tokyo' } };
+  const reselected = beginInternationalCity(confirmInternationalCity(editing, override), city);
+  expect(reselected.customCity).toEqual(override);
+  expect(confirmInternationalCity(reselected, city)).toEqual(west);
+});
+
+it.each([
+  { name: 'San Francisco' }, { admin1: { code: 'CA', name: 'California' } }, { admin1: undefined },
+])('手填城市身份变更 %j 后保留时区，刷新、跳步、直接确认与开局包均需重新确认', patch => {
+  const original = { ...confirmInternationalCity(domestic(), tokyo), cityIntro: '原稿' };
+  const start = editManualCity(original, newYork);
+  const changed = { ...newYork, ...patch };
+  const editing = editManualCity({ ...start, cityIntro: '新稿' }, changed);
+  const pending = refresh(switchCreationScope(refresh(switchCreationScope(editing, 'china')), 'international'));
+  expect(() => confirmInternationalCity(pending, confirmManualCity(changed))).toThrow(/重新确认/);
+  expect(pending.manualCityDraft).toMatchObject({ timeZone: newYork.timeZone, timeZonePending: true });
+  expect(internationalCityIssue(pending)).toContain('重新确认当地时区');
+  expect(() => openingSettings(pending)).toThrow(/重新确认/);
+  expect(() => buildCreationState(pending, defaultSettings())).toThrow(/重新确认/);
+  expect(cancelInternationalCity(pending)).toEqual(original);
+});
+
+it('手填别名、首尾空格、介绍和世界观不影响校时，换国清空，同行政区换城可直接确认原值', () => {
+  const start = editManualCity(domestic(), newYork);
+  const edited = editManualCity({ ...start, cityIntro: '介绍', cityWorldview: '背景' },
+    { ...newYork, name: ' New York ', localName: '纽约' });
+  expect(edited.manualCityDraft?.timeZonePending).toBeUndefined();
+  const changed = editManualCity(edited, { ...newYork, name: 'Brooklyn' });
+  expect(changed.manualCityDraft?.timeZonePending).toBe(true);
+  const foreign = editManualCity(changed, { ...newYork, country: { code: 'GB', name: '英国' } });
+  expect(foreign.manualCityDraft?.timeZone).toBe('');
+  expect(foreign.manualCityDraft?.timeZonePending).toBeUndefined();
+  const checked = editManualCity(changed, { ...changed.manualCityDraft!, timeZonePending: undefined });
+  const confirmed = confirmInternationalCity(checked, confirmManualCity({ ...newYork, name: 'Brooklyn' }));
+  expect(confirmed).toMatchObject({ cityIntro: '介绍', cityWorldview: '背景' });
+  expect(buildCreationState(confirmed, defaultSettings()).timeZone).toBe(newYork.timeZone);
+});
+
+it('同城再选、刷新及套用开局包保留自定义时区，恢复默认仅替换时区', () => {
+  const custom = { ...tokyo, geography: { ...tokyo.geography, timeZone: 'Europe/London' } };
+  const selected = refresh({ ...confirmInternationalCity(domestic(), custom), cityIntro: '不沿用伦敦资料' });
+  const preview = beginInternationalCity(selected, tokyo);
+  expect(preview.customCity).toEqual(custom);
+  const chosen = confirmInternationalCity(preview, custom);
+  const applied = applyOpeningPack({ ...phase2.pack, version: 1, settings: openingSettings(chosen) });
+  expect(buildCreationState(applied, defaultSettings())).toMatchObject({ timeZone: 'Europe/London',
+    openingCityId: tokyo.id, openingCityProfile: { geography: { timeZone: 'Europe/London' } } });
+  expect(review(applied)).toContain('Europe/London');
+  const restored = confirmInternationalCity(beginInternationalCity(applied, tokyo), tokyo);
+  expect(restored).toEqual({ ...applied, customCity: tokyo });
+  expect(buildCreationState(restored, defaultSettings()).timeZone).toBe('Asia/Tokyo');
+  expect(sameTimeZone('US/Pacific', 'America/Los_Angeles')).toBe(true);
+  expect(sameTimeZone('Etc/UTC', 'UTC')).toBe(true);
+  expect(sameTimeZone('Europe/London', 'UTC')).toBe(false);
+  expect(sameTimeZone('Unknown/Zone', 'UTC')).toBe(false);
 });

@@ -1,3 +1,6 @@
+import { editOpeningTimeZone, requireOpeningZone, resetOpeningScene } from '../../domain/openingTimeZoneEdit';
+import { validStoryOpeningWindow } from '../../domain/openingTime';
+import { parseStoryGuide } from '../validation/storyGuide';
 import { DiaryRepository } from './diaryRepository';
 import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
@@ -273,6 +276,19 @@ async function variableSnapshot(tx: IDBTransaction, saveId: string): Promise<Var
     'DRAFT_CONFLICT', '当前草稿与正式存档版本不符，请先恢复草稿。');
   const control = await readControl(tx, saveId);
   return { state, draft, instance: control?.instanceId, epoch: control?.epoch };
+}
+
+// An object-form opening hint rejected for the old offset leaves only its raw source.
+// Re-parse the complete original note under the new zone, never a partial or inferred clock.
+async function recoverOpeningGuide(draft: TurnDraft, timeZone: string) {
+  const story = draft.story;
+  if (!story?.variableGuideRaw || story.variableGuideRawTruncated || story.variableGuide.length) return;
+  const { guide } = parseStoryGuide(story.variableGuideRaw, timeZone);
+  const updated = { ...story, ...guide };
+  if (!validStoryOpeningWindow({ ...draft, story: updated }, timeZone)) return;
+  const before = await storySourceHash(draft);
+  draft.story = updated;
+  return { before, after: await storySourceHash(draft) };
 }
 
 async function checkStoryLease(tx: IDBTransaction, saveId: string, lease: StoryWorldview) {
@@ -627,6 +643,40 @@ export class SaveRepository {
       await writeControl(tx,control);
       return {state:next,draft:nextDraft,replayed:false,...instance};
     })); } finally {session.release();}
+  }
+
+  async setOpeningTimeZone(expected: VariableSnapshot, timeZone: string): Promise<VariableSnapshot> {
+    const saveId = IdSchema.parse(expected.state.saveId);
+    requireOpeningZone(timeZone);
+    const draft = expected.draft && structuredClone(expected.draft);
+    const stateBasis = fingerprint(expected.state), draftBasis = fingerprint(draft);
+    const { instance, epoch } = expected;
+    const session = reserveStageSession(saveId);
+    try {
+      return await withBrowserLock(saveId, async () => {
+        // Compute any new Story witness before opening IDB. The transaction checks the entire basis again.
+        const witness = draft && await recoverOpeningGuide(draft, timeZone);
+        return inspectionTransaction(this.database, workflowTimelineStores, 'readwrite', async tx => {
+          session.check();
+          const live = await variableSnapshot(tx, saveId);
+          requireData(live.instance === instance && (!epoch || live.epoch === epoch) && fingerprint(live.state) === stateBasis,
+            'REVISION_CONFLICT', '存档已变化，请重新读取。');
+          requireData(fingerprint(live.draft) === draftBasis, 'DRAFT_CONFLICT', '草稿已变化，请重新读取。');
+          requireData(!await request(tx.objectStore('turnReceipts').index('saveId').count(saveId)),
+            'OPENING_TIME', '此存档已有正式回合回执。');
+          if (!editOpeningTimeZone(live.state, live.draft, timeZone)) return live;
+          const state = GameStateSchema.parse({ ...live.state, updatedAt: new Date().toISOString() });
+          const control = await readControl(tx, saveId) ?? newSaveControl(saveId);
+          const origin = control.storyOrigin;
+          if (witness && origin?.sourceHash === witness.before) origin.sourceHash = witness.after;
+          advanceSaveEpoch(control);
+          await request(tx.objectStore('saves').put(state));
+          const saved = draft && await persistDraft(tx, resetOpeningScene(draft));
+          await writeControl(tx, control);
+          return { state, draft: saved, instance, epoch: control.epoch };
+        });
+      }, { required: true });
+    } finally { session.release(); }
   }
 
   /** 只在开局已结算、下一回合尚未开始时变更档案对象。沿用人物管理版本，使旧页面的选择失效。 */

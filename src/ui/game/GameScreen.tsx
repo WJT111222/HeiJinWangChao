@@ -60,6 +60,8 @@ import type { TheaterLeaveGuard } from './TheaterPanel';
 import { StoryStreamReading } from './StoryStreamReading';
 import { needsOpeningStoryReroll, openingTimeUnresolved, openingTimeSelection } from '../../domain/openingTime';
 import { openingTimeMessage } from '../../domain/openingTimeDiagnostic';
+import { canEditOpeningTimeZone } from '../../domain/openingTimeZoneEdit';
+import { OpeningTimeZoneDialog } from './OpeningTimeZoneDialog';
 import { storyRuleNames } from '../../domain/storyDiagnostics';
 import { openingSettlementIssue } from '../../services/validation/turnCommit';
 import { configureTurnStages, stageSwitch, workflowStages } from '../../domain/drafts';
@@ -78,7 +80,7 @@ import { Panels, panelsFor } from '../panels/Panels';
 import { archivePanelHeadings, desktopArchiveHeading } from '../panels/archivePanelHeadings';
 import type { PanelName } from '../panels/Panels';
 import { playerView, dateTime } from '../panels/playerView';
-import type { SaveRepository } from '../../services/storage/saveRepository';
+import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
 import { useStoryGeneration } from './useStoryGeneration';
 import { useVariableGeneration } from './useVariableGeneration';
 import { useWorldGeneration } from './useWorldGeneration';
@@ -262,6 +264,8 @@ export function GameScreen({
       <span aria-hidden="true">✎</span> 长期指令
     </button>
   );
+  const [zoneEdit, setZoneEdit] = useState<VariableSnapshot>();
+  const [zoneUpdate, setZoneUpdate] = useState<{ draft?: TurnDraft; failureId?: number }>();
   const [legacyRecoveryDialog,setLegacyRecoveryDialog] = useState<string>();
   const legacyRecoveryOptions = useMemo(() => legacyNotificationRecoveryOptions(state,draft),[state,draft]);
   const [confirmationError, setConfirmationError] = useState<{ draft: TurnDraft; message: string }>();
@@ -299,7 +303,9 @@ export function GameScreen({
   const runtimeLogs = currentRuntimeLogs(runtimeEntries, diagnosticScope);
   // Hook 错误可能在其他入口恢复成功后仍保留；展示优先使用最新运行结果。
   const latestResult = [...runtimeLogs].reverse().find((entry) => entry.stage !== 'memory' && !isAuxiliaryModelOperation(entry.stage) && entry.kind !== 'started');
-  const currentFailure = latestResult && latestResult.kind !== 'completed' ? latestResult : undefined;
+  // Keep the original log and feedback evidence, but don't offer the previous zone's offset as current advice.
+  const currentFailure = latestResult && latestResult.kind !== 'completed' && latestResult.id !== zoneUpdate?.failureId
+    ? latestResult : undefined;
   function clearLogs() { setRuntimeLogs([]); faults?.clear(); }
   const runtimeLogId = useRef(0);
   const feedbackCorrelation = useMemo(() => new FeedbackCorrelation(), [diagnosticScope]);
@@ -1100,6 +1106,9 @@ export function GameScreen({
   const errorSignature = hasWorkflowError && workflowError
     ? errorBannerKey({ saveId: state.saveId, turnId: draft?.turnId, storyRevision: draft?.storyRevision, failureSeq }, errorMessages, errorFailures)
     : '';
+  const zoneEntry = !busy && validDraft && canEditOpeningTimeZone(state, draft) &&
+    <button type="button" className="opening-zone-entry" aria-haspopup="dialog"
+      onClick={() => setZoneEdit({ state, draft, instance })}>检查开局时区</button>;
   const desktopNotices = (
     <>
       {state.playMode?.kind === 'adventure' && state.turnNumber > 0 && !useWorldStage &&
@@ -1140,6 +1149,7 @@ export function GameScreen({
           {(!openingGuidance || !useVariableStage) && <button onClick={() => openRuntimeSettings()} aria-controls="workflow-runtime-switches">前往阶段开关</button>}
         </div>
       )}
+      {zoneEntry}
       {!validDraft && (
         <div className="wf-banner" data-level="warn" role="note">
           <span className="wf-banner-tag" aria-hidden="true">注</span>
@@ -1440,6 +1450,8 @@ export function GameScreen({
               )}
             </section>
           </div>
+          {zoneUpdate && zoneUpdate.draft === draft && state.openingTimePending && !busy &&
+            <p role="status" className="undo-feedback">开局时区已更新为 {state.timeZone}，请主动继续开局。</p>}
           {undoNotice && <p role="status" className="undo-feedback">{undoNotice}</p>}
           {concurrencyBlocked && <p id="action-concurrency-error" role="alert" className="undo-feedback">{submitError}</p>}
           <div className="composer-action-row">
@@ -1486,6 +1498,7 @@ export function GameScreen({
           </div>
           {!busy && openingGuidance && <div id="action-recovery-guidance" className="wf-banner" data-level="warn" role="note" aria-label="开局时间恢复">
             <div className="wf-banner-msg"><p>{openingGuidance}</p></div>
+            {zoneEntry}
             {(openingFailure || unresolvedOpening) && nextStage === 'variables' && workflowAction.kind === 'continue' &&
               <button type="button" disabled={workflowAction.disabled} onClick={workflowAction.onClick}
                 title="从主角与现场继续生成并完成结算，可能产生费用">重试主角与现场</button>}
@@ -1548,6 +1561,14 @@ export function GameScreen({
           requestAnimationFrame(() => (action ? inputElement.current : document.querySelector<HTMLButtonElement>('[data-phone-entry]'))?.focus());
         }}
         showNpc={id => { changeOpener.current = document.querySelector('[data-phone-entry]'); openArchive('NPC', id); }}/>}
+      {zoneEdit && <OpeningTimeZoneDialog repository={repository} basis={zoneEdit} busy={busy} appearance={appearance}
+        diagnostic={currentFailure?.diagnostic?.openingTime ?? openingIssue}
+        onClose={() => setZoneEdit(undefined)}
+        onSaved={result => {
+          setZoneEdit(undefined);
+          setZoneUpdate({ draft: result.draft, failureId: currentFailure?.diagnostic?.openingTime ? currentFailure.id : undefined });
+          onNpcManaged(result);
+        }}/>}
       {legacyRecoveryDialog && legacyRecoveryDialog === recoveryDraftKey && draft?.story && legacyRecoveryOptions.length > 0 && (
         <LegacyNotificationRecoveryDialog options={legacyRecoveryOptions} narrative={draft.story.narrative}
           onClose={() => setLegacyRecoveryDialog(undefined)} onConfirm={selection => {

@@ -167,6 +167,20 @@
 .journey-zone-line b { flex: 1; }
 .journey-zone-line button, .journey-facts dt { flex: none; }
 .journey-ticket .journey-zone-line button { font-size: 12px; }
+.journey-zone-note {
+  background: var(--hover);
+  border-inline-start: 2px solid var(--gold);
+  border-radius: 3px 8px 8px 3px;
+  padding: 12px 12px 2px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--gold);
+}
+.journey-zone-note button { display: block; margin-left: auto; }
+.journey-opening .journey-ticket :is(.journey-zone-note, .journey-actions, .journey-zone-line) button {
+  min-height: 44px;
+}
 .journey-ticket-content .creation-completion-field { margin: 12px 0 0; padding-top: 10px; border-top: var(--journey-rule); }
 .journey-ticket-content .creation-completion-field textarea { min-height: 65px; padding: 7px 10px; font-size: 14px; line-height: 1.55; }
 .journey-ticket-content label { display: grid; min-width: 0; margin: 0; color: var(--muted); gap: 5px; font-size: 13px; }
@@ -174,7 +188,7 @@
 .journey-fields, .journey-ticket label.journey-zone { margin: 6px 0 14px; display: grid; gap: 8px; }
 .journey-fields select { text-overflow: ellipsis; }
 .journey-ticket .journey-notice { font-size: 13px; color: var(--warning-text); line-height: 1.65; margin-top: 8px; }
-.journey-actions { margin-top: 12px; justify-content: space-between; }
+.journey-actions { margin-top: 12px; justify-content: space-between; flex-wrap: wrap; }
 .journey-actions .primary { margin-left: auto; font-size: 14px; min-height: 40px; padding: 8px 16px; }
 .journey-actions span { color: var(--gold); font-size: 13px; margin-left: auto; }
 

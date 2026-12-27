@@ -1,0 +1,254 @@
+import type { Locator, Page } from '@playwright/test';
+import { aiConfigKey, type AiStage } from '../src/services/ai/configuration';
+import { inspectedContext } from '../src/services/ai/inspection';
+import { augustOpening as sf } from '../src/tests/fixtures/openingAugust';
+import { talentAi } from '../src/tests/fixtures/talentAi';
+import { settingsKey } from '../src/ui/settings/model';
+import { goToCreationStep } from './helpers/creation';
+import { closeWorkflowSheet, openWorkflow, waitForCommittedTurn, workflowTrigger } from './helpers/gameLayout';
+import { confirmCity, openInternational, searchCity, selectCountry, travelFile } from './helpers/international';
+import { beginCityChoice, setupJourney } from './helpers/internationalCreation';
+import { stored } from './helpers/storyReading';
+import { expect, test } from './helpers/test';
+
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });
+const draft = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('heijin.creation.v2')!));
+const zone = (page: Page | Locator) => page.getByLabel('IANA 时区', { exact: true });
+const local = sf.timeZone;
+const cityId = sf.form.customCity.id;
+
+async function inspect(page: Page, theme: string, name: string, focus: Locator) {
+  await expect(focus).toBeVisible();
+  await focus.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(focus).toBeInViewport();
+  expect(await focus.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (!process.env.TZ_SHOTS || test.info().repeatEachIndex) return;
+  await page.evaluate(() => document.fonts.ready);
+  const path = [process.env.TZ_SHOTS, [test.info().project.name, theme, name].join('-') + '.png'].join('/');
+  await page.screenshot({ path, animations: 'disabled', scale: 'css' });
+}
+
+async function createOpening(page: Page, theme: 'day' | 'night', timeZone: string) {
+  const calls: AiStage[] = [], context: ReturnType<typeof inspectedContext>[] = [];
+  const replies = { ...sf, variables: theme === 'day' ? sf.variables : sf.mixedVariables };
+  const { config, settings } = talentAi('deepseek');
+  config.channels[0].baseUrl = 'https://opening.mock.invalid/v1';
+  settings.display.appearance = theme;
+  const fields = structuredClone(sf.form);
+  fields.customCity.geography.timeZone = timeZone;
+  await page.goto('/prompts/manifest.json');
+  await page.evaluate(async ({ config, settings, aiConfigKey, settingsKey, fields }) => {
+    const { newCreation, creationKey, creationStep } = await import('/src/ui/creation/model.ts' as string);
+    const form = { ...newCreation(), ...fields, step: creationStep.confirm, saveId: 'save-a' };
+    localStorage.setItem(creationKey, JSON.stringify(form));
+    localStorage.setItem(aiConfigKey, JSON.stringify(config));
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    sessionStorage.setItem('heijin.credential.v1:' + config.channels[0].id, 'synthetic-opening-key');
+  }, { config, settings, aiConfigKey, settingsKey, fields });
+  // Intercept only the model transport. Playwright routing would disable browser caching on both reloads.
+  await page.exposeFunction('openingReply', (raw: string) => {
+    const payload = JSON.parse(raw);
+    const stage: AiStage = payload.model;
+    calls.push(stage);
+    context.push(inspectedContext(payload.messages));
+    return replies[stage];
+  });
+  await page.addInitScript(() => {
+    const native = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.origin === location.origin) return native(input, init);
+      if (url.href === 'https://opening.mock.invalid/v1/models' && init?.method === 'GET') return Response.json({ data: [] });
+      if (url.href !== 'https://opening.mock.invalid/v1/chat/completions' || init?.method !== 'POST')
+        throw Error('不允许外部请求');
+      const content = await Reflect.get(window, 'openingReply')(String(init.body));
+      return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] });
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /开始新游戏/ }).click();
+  await expect(page.locator('.creation-review-city')).toContainText(timeZone);
+  await button(page, '确认并创建存档').click();
+  await page.getByTestId('story-reader').waitFor();
+  return { calls, context };
+}
+
+for (const theme of ['day', 'night'] as const) {
+  const tags = { tag: theme === 'day' ? ['@core', '@ui-webkit'] : ['@ui-webkit'] };
+  const wrong = theme === 'day' ? 'Asia/Shanghai' : 'America/New_York';
+
+  test(`开局时区 · 目录自定义、刷新与主动恢复 · ${theme}`, tags, async ({ page, isMobile }) => {
+    const { calls } = await setupJourney(page, theme);
+    await beginCityChoice(page);
+    await inspect(page, theme, '01-china', button(page, '中国开局'));
+    await openInternational(page);
+    await searchCity(page, 'US', 'San Francisco', cityId);
+    await confirmCity(page);
+    const ticket = travelFile(page);
+    const intro = page.getByLabel('城市介绍（可选）');
+    await intro.fill('海湾上的桥与薄雾。');
+    await expect(ticket).toContainText(local);
+    await inspect(page, theme, '02-catalog', button(page, '修改时区'));
+    await button(page, '修改时区').click();
+    await zone(page).fill('US/Pacific');
+    await expect(button(page, '使用自定义时区')).toHaveCount(0);
+    await expect(button(page, '恢复默认时区')).toHaveCount(0);
+    await zone(page).fill(wrong);
+    await expect(ticket).toContainText('城市默认时区');
+    await expect(ticket).toContainText(local);
+    await expect(ticket).toContainText(wrong);
+    await inspect(page, theme, '03-different', button(page, '恢复默认时区'));
+    if (isMobile) await inspect(page, theme, '03b-confirm-custom', button(page, '使用自定义时区'));
+    await button(page, '使用自定义时区').click();
+    await expect(ticket).toContainText('起点已确认');
+    if (theme === 'night') {
+      const catalog = '**/geography/v1/**';
+      await page.route(catalog, route => route.fulfill({ status: 503 }));
+      await page.reload();
+      await expect(ticket).toContainText('无法获取城市默认时区');
+      await expect(ticket).toContainText(wrong);
+      await expect(button(page, '恢复默认时区')).toHaveCount(0);
+      await page.unroute(catalog);
+    }
+    await page.reload();
+    await expect(ticket).toContainText(wrong);
+    await expect(ticket).toContainText(local);
+    if (isMobile) await button(page, '更换城市').click();
+    await searchCity(page, 'US', 'San Francisco', cityId);
+    await expect(ticket).toContainText(wrong);
+    await button(page, '恢复默认时区').click();
+    await expect(ticket).not.toContainText('当前使用时区');
+    await confirmCity(page);
+    await expect(intro).toHaveValue('海湾上的桥与薄雾。');
+    await inspect(page, theme, '04-restored', button(page, '修改时区'));
+    await goToCreationStep(page, 6);
+    await expect(page.locator('.creation-review-city')).toContainText(local);
+    expect((await draft(page)).customCity).toMatchObject({ id: cityId, geography: { timeZone: local } });
+    expect(calls).toEqual([]);
+  });
+
+  test(`开局时区 · 手填地点更改需重新确认 · ${theme}`, tags, async ({ page, isMobile }) => {
+    const { calls } = await setupJourney(page, theme);
+    await beginCityChoice(page);
+    await openInternational(page);
+    await selectCountry(page, 'US');
+    await button(page, '手动填写城市').click();
+    const area = page.getByLabel('一级行政区（可选）');
+    const name = page.getByLabel('城市或聚落名称', { exact: true });
+    await area.selectOption('NY');
+    await name.fill('New York');
+    await zone(page).fill('America/New_York');
+    const reconfirm = button(page, '确认当前时区');
+    await name.fill(' New York ');
+    await expect(reconfirm).toHaveCount(0);
+    if (theme === 'day') await area.selectOption('CA');
+    else await name.fill('Brooklyn');
+    await expect(reconfirm).toBeVisible();
+    await expect(button(page, '确认起点')).toBeDisabled();
+    if (theme === 'day') await name.fill('San Francisco');
+    await inspect(page, theme, '05-manual', reconfirm);
+    await page.reload();
+    await expect(reconfirm).toBeVisible();
+    await page.getByRole('button', { name: /下一步/ }).click();
+    await expect(reconfirm).toBeVisible();
+    await button(page.getByRole('navigation', { name: '角色创建步骤' }), '确认与开局').click();
+    await expect(reconfirm).toBeVisible();
+    await expect(page.locator('.creation-review-city')).toHaveCount(0);
+    await reconfirm.click();
+    await confirmCity(page);
+    await expect(travelFile(page)).toContainText('America/New_York');
+    await expect(button(page, '恢复默认时区')).toHaveCount(0);
+    await button(page, '修改时区').click();
+    await zone(page).fill('UTC');
+    await button(page, '取消选择').click();
+    await expect(travelFile(page)).toContainText('America/New_York');
+    expect((await draft(page)).customCity.geography.timeZone).toBe('America/New_York');
+    await button(page, '修改时区').click();
+    if (isMobile) await page.setViewportSize({ width: 320, height: 380 });
+    const longZone = 'America/Argentina/ComodRivadavia';
+    await zone(page).fill(longZone);
+    await expect(zone(page)).toBeFocused();
+    await confirmCity(page);
+    await inspect(page, theme, '06-long-zone', travelFile(page).getByText(longZone, { exact: true }));
+    expect(calls).toEqual([]);
+  });
+
+  test(`开局时区 · 旧金山纠正 ${wrong}、保留候选与主动续开 · ${theme}`, tags, async ({ page, isMobile }) => {
+    const { calls, context } = await createOpening(page, theme, wrong);
+    const note = page.getByRole('note', { name: '开局时间恢复' });
+    await expect(note).toContainText('UTC-07:00');
+    await expect(note).toContainText(theme === 'day' ? 'UTC+08:00' : 'UTC-04:00');
+    const failed = await stored(page);
+    expect(failed.state).toMatchObject({ turnNumber: 0, openingTimePending: true, timeZone: wrong });
+    expect(failed.draft.stageStatus).toMatchObject({ story: 'ready', entities: 'ready', variables: 'failed' });
+    const inspectZone = button(note, '检查开局时区');
+    await inspect(page, theme, '07-failure', inspectZone);
+    await inspectZone.click();
+    const dialog = page.getByRole('dialog', { name: '检查开局时区' });
+    await expect(dialog).toContainText('旧金山');
+    await expect(dialog).toContainText('美国');
+    await expect(zone(dialog)).toHaveValue(wrong);
+    await expect(button(dialog, '确认修改')).toBeDisabled();
+    await expect(dialog).toContainText(local);
+    await expect(dialog).toContainText('保留正文');
+    await inspect(page, theme, '08-repair', dialog);
+    if (isMobile) {
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height: 380 });
+      await zone(dialog).fill('UTC');
+      await expect(zone(dialog)).toBeFocused();
+      await inspect(page, theme, '08b-keyboard', button(dialog, '确认修改'));
+      await page.setViewportSize(viewport);
+    }
+    await button(dialog, '恢复默认时区').click();
+    await expect(zone(dialog)).toHaveValue(local);
+    await button(dialog, '取消').click();
+    await expect(dialog).toHaveCount(0);
+    expect(await stored(page)).toEqual(failed);
+    await inspectZone.click();
+    if (theme === 'night') await zone(dialog).fill(local);
+    else await button(dialog, '恢复默认时区').click();
+    await expect(zone(dialog)).toHaveValue(local);
+    const save = button(dialog, '确认修改');
+    await inspect(page, theme, '09-impact', save);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/开局时区已更新为/)).toContainText(local);
+    await page.reload();
+    await expect(page.locator('.composer-workflow-action')).toHaveAccessibleName('继续生成主角与现场');
+    await openWorkflow(page);
+    await button(page, '检查开局时区').click();
+    await expect(zone(dialog)).toHaveValue(local);
+    await expect(button(dialog, '确认修改')).toBeDisabled();
+    await button(dialog, '取消').click();
+    if (isMobile) await closeWorkflowSheet(page);
+    else if (await page.locator('.workflow-disclosure[open]').count()) await workflowTrigger(page).click();
+    const restored = await stored(page);
+    expect(restored.state).toMatchObject({ timeZone: local, turnNumber: 0, openingCityProfile: { geography: { timeZone: local } } });
+    expect(restored.draft.story).toEqual(failed.draft.story);
+    expect(restored.draft.entities).toEqual(failed.draft.entities);
+    expect(restored.draft.userInput).toEqual(failed.draft.userInput);
+    expect(calls).toEqual(['story', 'entities', 'variables']);
+    await page.locator('.composer-workflow-action').click();
+    await waitForCommittedTurn(page, 1);
+    const { state } = await stored(page);
+    expect(state).toMatchObject({ timeZone: local, worldClock: sf.endAt,
+      protagonist: { locationId: 'motel-taohua-base' }, protagonistFaction: { organizationId: 'taohua_gang' },
+      economy: { balances: { USD: { cash: 430000 } }, properties: { 'motel-asset': { name: '桃花汽车旅馆' } } },
+      journal: [{ scene: { worldClock: sf.startAt }, story: failed.draft.story }] });
+    await expect(button(page, '检查开局时区')).toHaveCount(0);
+    await inspect(page, theme, '10-settled', page.getByTestId('story-reader'));
+    expect(calls).toEqual(['story', 'entities', 'variables', 'variables', 'world']);
+    // Prompt examples may mention Beijing. The live game context must contain only the effective zone.
+    expect(context[0]?.OPENING_TIME).toMatchObject({ status: 'pending', timeZone: wrong });
+    for (const [index, timeZone] of [[2, wrong], [3, local]] as const) {
+      expect(context[index]).toMatchObject({ OPENING_TIME: { status: 'pending' },
+        CURRENT_TIME: { timeZone }, SAVE_STATE: { timeZone, worldClock: null } });
+    }
+    expect(JSON.stringify(context[3])).not.toContain(wrong);
+    await page.reload();
+    await waitForCommittedTurn(page, 1);
+    expect((await stored(page)).state).toEqual(state);
+    expect(calls).toHaveLength(5);
+  });
+}

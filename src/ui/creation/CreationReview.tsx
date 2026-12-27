@@ -15,6 +15,7 @@ import { CreationReviewCard } from './MobileCreation';
 import { partnerStatus } from '../panels/partnerLabels';
 import { haremGenderPreference } from '../../domain/harem/schema';
 import { preferenceLabels } from './CompanionEditor';
+import { sameTimeZone, useCityDefaultTimeZone } from './useCityDefaultTimeZone';
 import './creation-review.css';
 
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -28,6 +29,8 @@ function CityReview({ form }: { form: Creation }) {
   const name = official?.name ?? city?.name;
   const localName = city && 'geography' in city ? city.geography.localName : undefined;
   const zone = openingCityTimeZone(id ?? city?.id, city);
+  const catalogCity = city && 'geography' in city && city.geography.source === 'geonames' ? city : undefined;
+  const { defaultTimeZone, loading } = useCityDefaultTimeZone(catalogCity);
   const intro = official?.intro ?? (city && form.cityIntro?.trim());
   const issue = internationalCityIssue(form);
   const scale = scaleKeys.filter(key => form.initialScale?.[key] !== undefined)
@@ -39,6 +42,8 @@ function CityReview({ form }: { form: Creation }) {
       {localName && localName !== name && <Detail label="当地名称">{localName}</Detail>}
       {city && !official && <Detail label="所属地区">{city.region}</Detail>}
       <Detail label="城市时区">{zone || '待确认'}</Detail>
+      {catalogCity && !loading && (!defaultTimeZone || !zone || !sameTimeZone(zone, defaultTimeZone)) &&
+        <Detail label="城市默认时区">{defaultTimeZone ?? '无法获取'}</Detail>}
       {!form.clockMode && !form.openingTimePending && <Detail label="开局日历">UTC+08:00（旧草稿）</Detail>}
       <Detail label="建议币种">{creationCurrencyLabel(form)}</Detail>
       <Detail label="官方世界书">{edition === 'v3' ? 'V3.0 · 全球篇' : 'V2.0 · 现代中国'}</Detail>

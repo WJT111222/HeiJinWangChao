@@ -89,6 +89,20 @@ export class InternationalCatalog {
       .map(area => ({ ...area })) ?? [];
   }
 
+  // The snapshot stores the player's choice. Read the original by stable ID from its regional shard.
+  async defaultTimeZone(id: string, country: string, admin1: string | undefined, signal: AbortSignal) {
+    const { pages } = await this.manifest(signal);
+    const candidates = pages.filter(page => page.country === country && (!admin1 || Object.hasOwn(page.counts, admin1)));
+    // The picker normally has the selected page in memory already.
+    candidates.sort((a, b) => Number(this.cache.has(b.file)) - Number(this.cache.has(a.file)));
+    for (const page of candidates) {
+      signal.throwIfAborted();
+      const rows = await this.read<CityRow[]>(page, signal);
+      const row = rows.find(([key]) => 'geo-gn-' + key === id);
+      if (row) return row[4] ?? undefined;
+    }
+  }
+
   async search(options: Search = {}) {
     this.active?.abort();
     const controller = new AbortController();
