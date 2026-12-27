@@ -101,6 +101,10 @@ jobs:
           browser: none
           working-directory: target-repo
 
+      - name: 预取历史隔离测试的固定提交
+        if: hashFiles('target-repo/src/tests/ci-architecture.test.ts') != ''
+        run: node src/tests/fixtures/ciHistory.ts target-repo
+
       - name: 运行 npm run check 与 prompts:check
         working-directory: target-repo
         env:

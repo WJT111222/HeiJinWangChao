@@ -1,8 +1,9 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { requireHistory } from './fixtures/ciHistory';
 import {
   evaluateGate,
   evaluateTier3Gate,
@@ -36,8 +37,6 @@ import {
 } from '../../scripts/ci-prepare-tier3.mjs';
 
 const ROOT_DIR = resolve(import.meta.dirname, '../..');
-// PR #463 merge commit and the base of PR #464, before the new CI infrastructure.
-const PRE_CI_ARCHITECTURE_SHA = '2c5d6fc894e6f727d45aa242fb1cfe86ac6ded66';
 
 function makeAllPassedShards(): ShardReport[] {
   return Array.from({ length: 8 }, (_, idx) => ({
@@ -904,18 +903,9 @@ describe('三级 CI 架构：真实依赖图影响路由、浏览器镜像容灾
     expect(currentInspection.webkitMatrix.include.length).toBe(3);
     expect(currentInspection.expectedJobs).toContain('international-5x');
 
-    // A full checkout already has this object. In an isolated depth-one checkout
-    // fetch only the pinned commit and leave the checked-out target unchanged.
-    const prePr464Sha = PRE_CI_ARCHITECTURE_SHA;
+    // CI preloads the pinned fixture outside the timed test.
+    const prePr464Sha = requireHistory();
     expect(validateCommitShaInput(prePr464Sha)).toBe(prePr464Sha);
-    const historicalCommit = spawnSync('git', ['-C', ROOT_DIR, 'cat-file', '-e', prePr464Sha + '^{commit}'], {
-      stdio: 'ignore',
-    });
-    if (historicalCommit.status !== 0) {
-      execFileSync('git', ['-C', ROOT_DIR, 'fetch', '--no-tags', '--depth=1', 'origin', prePr464Sha], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    }
 
     const archiveDir = mkdtempSync(join(tmpdir(), 'ci-hist-tree-'));
     try {
@@ -981,6 +971,11 @@ describe('三级 CI 架构：真实依赖图影响路由、浏览器镜像容灾
     expect(ciYml).toContain('contents: read');
     expect(ciYml).toContain('cancel-in-progress: true');
     expect(ciYml).not.toMatch(/--retries=[1-9]/);
+
+    for (const workflow of [ciYml, fullYml]) {
+      expect(workflow).toContain("hashFiles('target-repo/src/tests/ci-architecture.test.ts') != ''");
+      expect(workflow).toContain('run: node src/tests/fixtures/ciHistory.ts target-repo');
+    }
 
     expect(fullYml).toContain('contents: read');
     expect(fullYml).toContain("cron: '17 19 * * *'");
