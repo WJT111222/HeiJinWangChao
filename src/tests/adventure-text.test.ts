@@ -29,3 +29,26 @@ for (const { modules: [id], from, to } of planningContracts) {
     }
   });
 }
+
+it('仅保留 A05、A06、A10 至 A15 的 17 个运行时绑定，普通场外不做变换', async () => {
+  expect(adventureReplacements).toEqual([5, 6, 10, 11, 12, 13, 14, 15].map(n => adventureTextContracts[n - 1]));
+  expect(adventureReplacements.flatMap(c => c.modules)).toHaveLength(17);
+  expect(adventureReplacements.flatMap(c => c.modules).some(id => id.startsWith('stages.'))).toBe(false);
+  const id = 'stages.regular.world';
+  const base = await readPromptResource(id);
+  expect(adventureText(id, base)).toBe(base);
+  expect(adventureText(id, '独立内容')).toBe('独立内容');
+});
+
+it.each(['stages.opening.entities', 'stages.regular.entities', 'stages.opening.world'])(
+  '%s 整稿与原先连续替换逐字节一致，不再依赖命中原句', async id => {
+    const base = await readPromptResource(id);
+    const rules = adventureTextContracts.filter(row => row.modules.includes(id));
+    const previous = rules.reduce((text, { from, to }) => text.replace(from, to), base);
+    for (const source of [base, '', base + base]) {
+      expect(Buffer.from(adventureText(id, source)).equals(Buffer.from(previous))).toBe(true);
+    }
+    for (const rule of adventureTextContracts.filter(row => row.modules.some(key => key.startsWith('stages.')))) {
+      expect(previous.split(rule.to).length - 1).toBe(rule.modules.includes(id) ? 1 : 0);
+    }
+  });

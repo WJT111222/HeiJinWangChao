@@ -100,6 +100,37 @@ test('首页模块库编辑常驻规则、保留空覆盖、合并导入未知�
   expect(external).toEqual([]);
 });
 
+test('阶段旧方案沿用三个覆盖目标，逐项恢复默认且不新增冒险版入口', { tag: '@ui-webkit' }, async ({ page }) => {
+  const overrides = {
+    'stages.opening.entities': '  旧方案开局人物\n',
+    'stages.regular.entities': '旧方案普通回合人物',
+    'stages.opening.world': '旧方案开局场外世界',
+  };
+  await page.goto('/');
+  await manager(page);
+  const library = page.getByRole('region', { name: '模块库' });
+  const details = page.getByRole('region', { name: '模块原文' });
+  await library.getByRole('button', { name: '提示词方案', exact: true }).click();
+  await library.getByLabel('提示词方案文件').setInputFiles({
+    name: 'legacy-stages.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ overrides })),
+  });
+  await expect(library.getByRole('status')).toContainText('已导入 3 项覆盖');
+  for (const [target, text] of Object.entries(overrides)) {
+    const row = library.locator(`[data-prompt-id^="${target}"]`);
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute('data-prompt-id', target);
+    await expect(row).toContainText('已自定义');
+    await row.getByRole('button').click();
+    await expect.poll(() => details.getByLabel('当前模块内容').textContent()).toBe(text);
+    await details.getByRole('button', { name: '恢复默认', exact: true }).click();
+    await expect(details.getByLabel('当前模块内容')).toHaveCount(0);
+    const official = await readFile(new URL(`../prompts/${target.replaceAll('.', '/')}.md`, import.meta.url), 'utf8');
+    expect(await details.getByLabel('模块完整原文').textContent()).toBe(official);
+    await details.getByRole('button', { name: /返回列表/u }).click();
+    await expect(row).toContainText('官方默认');
+  }
+});
+
 test('存档直接组装，编辑静态来源立即刷新且实际出站保持同序', { tag: '@core' }, async ({ page, context }, info) => {
   const calls: {role:string; content:string}[][] = [];
   await context.route('https://manager-v2.mock.invalid/**', async route => {
