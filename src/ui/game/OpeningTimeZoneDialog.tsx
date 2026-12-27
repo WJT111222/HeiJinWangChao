@@ -7,6 +7,7 @@ import { AiError } from '../../services/ai/errors';
 import type { FailureDiagnostic } from '../../services/ai/failureDiagnostic';
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
 import { Dialog } from '../Dialog';
+import { useDesktopFeedback } from '../Feedback';
 import { ZoneField } from '../creation/InternationalCityFields';
 import { sameTimeZone, useCityDefaultTimeZone } from '../creation/useCityDefaultTimeZone';
 import './opening-time-zone.css';
@@ -67,9 +68,18 @@ export function OpeningTimeZoneDialog({ repository, basis, diagnostic, busy, app
     setInput(value);
   }
 
+  const desktop = useDesktopFeedback();
+  const actions = (
+    <div className="dialog-actions">
+      <button type="button" onClick={onClose} disabled={saving}>取消</button>
+      <button type="button" className="primary" onClick={() => void save()} disabled={!changed || saving || busy}>
+        {saving ? '保存中…' : '确认修改'}
+      </button>
+    </div>
+  );
   return <Dialog title="检查开局时区" eyebrow="行旅档案 · 开局城市" seal="时" className="opening-zone" small
     tone={appearance === 'day' ? 'paper' : 'ink'} paperPalette
-    mobileVariant="sheet" fitVisualViewport closeDisabled={saving} onClose={() => { if (!lock.current) onClose(); }}>
+    mobileVariant="sheet" footer={actions} fitVisualViewport closeDisabled={saving} onClose={() => { if (!lock.current) onClose(); }}>
     <div className="opening-zone-city">
       <h3>{profile?.name}</h3>
       <span>{geography?.country.name}{geography?.admin1 && ' · ' + geography.admin1.name}</span>
@@ -96,11 +106,6 @@ export function OpeningTimeZoneDialog({ repository, basis, diagnostic, busy, app
         && '原有的主角与现场、场外与网络候选将失效，继续时需重新生成已启用的阶段。'}
       保存不会调用模型，你可以稍后继续开局。</p>
     {failure && <p role="alert">{failure}</p>}
-    <div className="dialog-actions">
-      <button type="button" onClick={onClose} disabled={saving}>取消</button>
-      <button type="button" className="primary" onClick={() => void save()} disabled={!changed || saving || busy}>
-        {saving ? '保存中…' : '确认修改'}
-      </button>
-    </div>
+    {desktop && actions}
   </Dialog>;
 }

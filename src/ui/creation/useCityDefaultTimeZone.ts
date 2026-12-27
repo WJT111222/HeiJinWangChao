@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { InternationalCity } from '../../domain/cities/international';
 import type { InternationalCatalog } from '../../services/geography/catalog';
+import { timeZoneLinks } from './timeZoneLinks';
 
 // Compare IANA identities, never the offset at a single instant.
 export function sameTimeZone(a: string, b: string) {
   if (a === b) return true;
-  const canonical = (timeZone: string) => new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+  const canonical = (timeZone: string) => {
+    const name = new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone.toLowerCase();
+    return timeZoneLinks[name] ?? name;
+  };
   try { return canonical(a) === canonical(b); }
   catch { return false; }
 }

@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { confirmManualCity, InternationalCitySchema } from '../domain/cities/international';
 import { AiClient } from '../services/ai/client';
 import { completeCreation } from '../services/ai/creationCompletion';
@@ -340,4 +340,26 @@ it('同城再选、刷新及套用开局包保留自定义时区，恢复默认�
   expect(sameTimeZone('Etc/UTC', 'UTC')).toBe(true);
   expect(sameTimeZone('Europe/London', 'UTC')).toBe(false);
   expect(sameTimeZone('Unknown/Zone', 'UTC')).toBe(false);
+});
+
+it('Intl 保留传入时区名时识别 IANA 链接，仍区分同偏移地区及独立城市', () => {
+  const formatter = new Proxy(Intl.DateTimeFormat, {
+    construct(target, args) {
+      const result = Reflect.construct(target, args);
+      const options = result.resolvedOptions();
+      result.resolvedOptions = () => ({ ...options, timeZone: args[1].timeZone });
+      return result;
+    },
+  });
+  vi.stubGlobal('Intl', Object.create(Intl, { DateTimeFormat: { value: formatter } }));
+  try {
+    expect(sameTimeZone('US/Pacific', 'America/Los_Angeles')).toBe(true);
+    expect(sameTimeZone('us/eastern', 'America/New_York')).toBe(true);
+    expect(sameTimeZone('Asia/Calcutta', 'Asia/Kolkata')).toBe(true);
+    expect(sameTimeZone('Europe/Kyiv', 'Europe/Kiev')).toBe(true);
+    expect(sameTimeZone('Etc/UTC', 'UTC')).toBe(true);
+    expect(sameTimeZone('Europe/Vatican', 'Europe/Rome')).toBe(false);
+    expect(sameTimeZone('US/Pacific', 'Canada/Pacific')).toBe(false);
+    expect(sameTimeZone('Europe/London', 'UTC')).toBe(false);
+  } finally { vi.unstubAllGlobals(); }
 });
