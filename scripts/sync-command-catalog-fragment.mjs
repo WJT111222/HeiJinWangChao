@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  accessSync, closeSync, constants, fchmodSync, fsyncSync, lstatSync, openSync, readFileSync,
-  realpathSync, renameSync, rmSync, statSync, writeFileSync,
+  accessSync, closeSync, constants, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync,
+  realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
@@ -22,7 +22,8 @@ const args = process.argv.slice(2);
 const offscene = args[0] === '--offscene';
 const planning = args[0] === '--planning';
 const stages = args[0] === '--stages';
-if (offscene || planning || stages) args.shift();
+const variables = args[0] === '--variables';
+if (offscene || planning || stages || variables) args.shift();
 const group = offscene ? 'L001' : 'L002';
 const slots = offscene
   ? world.map(domain => ({ domain, parts: domain.startsWith('org_') ? ['init_world', 'offscreen'] : ['offscreen'],
@@ -42,7 +43,7 @@ function read(file) {
 }
 
 // Keep the old module (or receipt) intact until its complete replacement is ready.
-function replaceFile(path, content, permissions = statSync(path).mode & 0o777) {
+function replaceFile(path, content, permissions) {
   const temp = `${path}.${randomUUID()}.tmp`;
   const fd = openSync(temp, 'wx', 0o600);
   try {
@@ -61,62 +62,81 @@ function replaceFile(path, content, permissions = statSync(path).mode & 0o777) {
   }
 }
 
+const variableTemplates = [
+  ['org_gang/init', ['A10']],
+  ['org_government/init', ['A10']],
+  ['org_civil/init', ['A10']],
+  ['org_business/init', ['A10']],
+  ['npc_ordinary/init', ['A11', 'L002']],
+  ['npc_special/init', ['A11', 'L002']],
+  ['items/init', ['A11', 'L002']],
+  ['protagonist/update', ['A12', 'L002']],
+  ['npc_ordinary/update', ['A12', 'L002']],
+  ['npc_special/update', ['A12', 'L002']],
+  ['items/update', ['A12', 'L002']],
+  ['economy/update', ['A12']],
+];
+const adventureVariables = 'src/prompts/adventureVariables';
+const paired = new Set(variableTemplates.filter(([, ids]) => ids.includes('L002')).map(([name]) => name));
+
 // Each template owns both complete outputs. Slots are ordered and may share a rule across modules.
-function syncVersions(mode) {
-  const group = stages ? 'stages' : 'planning';
+function planVersions(mode, changes, catalogRule, last) {
+  const group = variables ? 'variables' : stages ? 'stages' : 'planning';
   const folder = `scripts/prompt-fragments/${group}`;
-  const adventure = stages ? 'src/prompts/adventureStages' : 'src/prompts/adventurePlanning';
-  const templates = stages ? [
+  const adventure = variables ? adventureVariables : stages ? 'src/prompts/adventureStages' : 'src/prompts/adventurePlanning';
+  const templates = variables ? variableTemplates : stages ? [
     ['opening/entities', ['A03', 'A04']],
     ['regular/entities', ['A03']],
     ['opening/world', ['A07', 'A08', 'A09']],
   ] : [['opening', ['A01']], ['regular', ['A02']]];
   const variants = JSON.parse(read(`${folder}/modes.json`));
-  const changes = new Map();
+  const defaults = variables ? 'prompts/variableGroups' : `prompts/${group}`;
   for (const [name, ids] of templates) {
     const source = `${folder}/${name}.md`;
-    const parts = read(source).split(/\[\[(A\d+)\]\]/u);
+    const parts = read(source).split(/\[\[(A\d+|L002)\]\]/u);
     if (parts.length !== ids.length * 2 + 1 || ids.some((id, i) => parts[2 * i + 1] !== id)
       || parts.some(part => !part.trim() || part.includes('[[')))
       throw Error(`${source} 须依次各含一个插槽 ${ids.join('、')}`);
-    for (const [kind, dir] of [['exploration', `prompts/${group}`], ['adventure', adventure]]) {
+    for (const [kind, dir] of [['exploration', defaults], ['adventure', adventure]]) {
       const file = `${dir}/${name}.md`;
       const content = parts.map((part, index) => {
         if (index % 2 === 0) return part;
+        if (part === 'L002') return catalogRule;
         const rule = variants[part]?.[kind];
         if (typeof rule !== 'string' || !rule.trim() || rule.includes('[['))
           throw Error(`${folder}/modes.json 中 ${part}.${kind} 无效`);
         return rule;
       }).join('');
+      if (ids.includes('L002')) {
+        const domain = name.split('/')[0];
+        locate(file, content.split('\n'), catalog[domain], catalogRule, last);
+      }
       if (mode === '--list') {
-        const params = ids.map(id => `${id}.${kind}`).join('、');
+        const params = ids.map(id => id === 'L002' ? 'L002' : `${id}.${kind}`).join('、');
         process.stdout.write(`${source} + modes.json ${params} → ${file}\n`);
         continue;
       }
-      const path = join(root, file);
-      const existing = lstatSync(path, { throwIfNoEntry: false });
-      if (existing && read(file) === content) continue;
-      changes.set(file, { content, existing });
+      if (!lstatSync(join(root, file), { throwIfNoEntry: false }) || read(file) !== content)
+        changes.set(file, content);
     }
   }
-  if (mode === '--list') return;
-  if (mode === '--check' && changes.size)
-    throw Error(`请执行 --${group} --sync 同步${stages ? '阶段稿' : '正文规划'}\n${[...changes.keys()].join('\n')}`);
-  for (const [file, { existing }] of changes) {
-    const path = join(root, file);
-    if (realpathSync(dirname(path)) !== dirname(path)) throw Error(`${file} 目录不能是链接`);
-    accessSync(existing ? path : dirname(path), constants.W_OK);
-  }
-  for (const [file, { content, existing }] of changes)
-    replaceFile(join(root, file), content, existing ? existing.mode & 0o777 : 0o644);
-  const label = stages ? 'A03/A04/A07–A09 六份阶段稿' : 'A01/A02 四份正文规划';
-  process.stdout.write(`${label}一致，写入 ${changes.size} 个文件。\n`);
 }
 
-function run(mode) {
-  if (args.length !== 1 || !['--list', '--check', '--sync'].includes(mode))
-    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning | --stages] --list | --check | --sync');
-  if (planning || stages) return syncVersions(mode);
+function locate(file, rows, anchor, rule, last) {
+  const lines = rows.map(row => row.replace(/\r$/u, ''));
+  const matches = lines.flatMap((line, i) => line === rule || sha(line) + '\n' === last ? [i] : []);
+  const [index] = matches;
+  const isAnchor = line => offscene ? line.startsWith(anchor) : line.includes(anchor);
+  const anchors = lines.flatMap((line, i) => isAnchor(line) ? [i] : []);
+  const neighbor = offscene
+    ? lines.findLastIndex((line, i) => i < index && line.trim())
+    : lines.findIndex((line, i) => i > index && line.trim());
+  if (matches.length !== 1 || anchors.length !== 1 || neighbor !== anchors[0] || isAnchor(rule))
+    throw Error(`${file} 共享行或${offscene ? '前置' : '后继'}位置缺失、重复或漂移，未写入`);
+  return { index, current: lines[index] };
+}
+
+function planFragment(mode, changes) {
   const text = read(source);
   if (!text.trim() || !/^[^\r\n\uFEFF]+\n$/u.test(text))
     throw Error(`${source} 应是一行非空白 UTF-8 原文，以 LF 结束`);
@@ -124,39 +144,63 @@ function run(mode) {
   const last = read(receipt);
   if (!/^[a-f0-9]{64}\n$/u.test(last)) throw Error(`${receipt} 同步摘要损坏`);
   const next = sha(rule) + '\n';
-  const changes = new Map();
   if (mode === '--list') process.stdout.write(`${group}  ${source}\n${text}`);
 
   // Accept only the last expansion or the new source (also safe after an interrupted sync).
+  // The catalog command edits only the shared line in both editions. Full generation
+  // owns the paired files and must also advance protagonist/init before the receipt.
+  function planLine(file, id, anchor) {
+    const rows = read(file).split('\n');
+    const { index, current } = locate(file, rows, anchor, rule, last);
+    if (mode === '--list') process.stdout.write(`${id}  ${file}:${index + 1}\n`);
+    if (current !== rule) {
+      rows[index] = rule + (rows[index].endsWith('\r') ? '\r' : '');
+      changes.set(file, rows.join('\n'));
+    }
+  }
   for (const { domain, parts, anchor } of slots) {
     for (const part of parts) {
-      const file = `prompts/variableGroups/${domain}/${part}.md`;
-      const rows = read(file).split('\n');
-      const lines = rows.map(row => row.replace(/\r$/u, ''));
-      const matches = lines.flatMap((line, i) => line === rule || sha(line) + '\n' === last ? [i] : []);
-      const [index] = matches;
-      const isAnchor = line => offscene ? line.startsWith(anchor) : line.includes(anchor);
-      const anchors = lines.flatMap((line, i) => isAnchor(line) ? [i] : []);
-      const neighbor = offscene
-        ? lines.findLastIndex((line, i) => i < index && line.trim())
-        : lines.findIndex((line, i) => i > index && line.trim());
-      if (matches.length !== 1 || anchors.length !== 1 || neighbor !== anchors[0] || isAnchor(rule))
-        throw Error(`${file} 共享行或${offscene ? '前置' : '后继'}位置缺失、重复或漂移，未写入`);
-      if (mode === '--list')
-        process.stdout.write(`variableGroups.${domain}.${part.replace('_', '.')}  ${file}:${index + 1}\n`);
-      if (lines[index] !== rule) {
-        rows[index] = rule + (rows[index].endsWith('\r') ? '\r' : '');
-        changes.set(file, rows.join('\n'));
-      }
+      const name = `${domain}/${part}`;
+      if (variables && paired.has(name)) continue;
+      planLine(`prompts/variableGroups/${name}.md`, `variableGroups.${domain}.${part.replace('_', '.')}`, anchor);
+    }
+  }
+  if (variables) planVersions(mode, changes, rule, last);
+  else if (!offscene) {
+    for (const name of paired) {
+      const [domain, part] = name.split('/');
+      planLine(`${adventureVariables}/${name}.md`, `variableGroups.${domain}.${part} (冒险)`, catalog[domain]);
     }
   }
   if (last !== next) changes.set(receipt, next);
+}
+
+function run(mode) {
+  if (args.length !== 1 || !['--list', '--check', '--sync'].includes(mode))
+    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning | --stages | --variables] --list | --check | --sync');
+  const changes = new Map();
+  if (planning || stages) planVersions(mode, changes);
+  else planFragment(mode, changes);
   if (mode === '--list') return;
+  const label = variables ? 'A10–A12 二十四份变量稿及 L002' : stages ? 'A03/A04/A07–A09 六份阶段稿'
+    : planning ? 'A01/A02 四份正文规划' : offscene ? 'L001 十三处' : 'L002 八处及七份冒险稿';
   if (mode === '--check' && changes.size)
-    throw Error(`请执行 ${offscene ? '--offscene ' : ''}--sync 同步 ${group}\n${[...changes.keys()].join('\n')}`);
-  for (const file of changes.keys()) accessSync(join(root, file), constants.W_OK);
-  for (const [file, content] of changes) replaceFile(join(root, file), content);
-  process.stdout.write(`${group} ${offscene ? '十三' : '八'}处一致，写入 ${changes.size} 个文件（含同步摘要）。\n`);
+    throw Error(`请执行 ${process.argv.slice(2, -1).join(' ')} --sync 同步 ${label}\n${[...changes.keys()].join('\n')}`);
+  const permissions = new Map();
+  for (const file of changes.keys()) {
+    const path = join(root, file);
+    const existing = lstatSync(path, { throwIfNoEntry: false });
+    let parent = dirname(path);
+    while (!lstatSync(parent, { throwIfNoEntry: false })) parent = dirname(parent);
+    if (realpathSync(parent) !== parent) throw Error(`${file} 目录不能是链接`);
+    accessSync(existing ? path : parent, constants.W_OK);
+    permissions.set(file, existing ? existing.mode & 0o777 : 0o644);
+  }
+  for (const [file, content] of changes) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    replaceFile(join(root, file), content, permissions.get(file));
+  }
+  process.stdout.write(`${label}一致，写入 ${changes.size} 个文件。\n`);
 }
 
 try {

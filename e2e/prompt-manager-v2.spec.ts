@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
+import { pureLoveNpcText } from '../src/prompts/pureLoveText';
+import { ask, askTools, chat, mockAssistant, open as openAssistant, results, type Call } from './helpers/assistantActions';
 import { replyToModelProbe } from './helpers/modelProbe';
 
 const store = 'heijin.prompt-overrides.v1';
@@ -130,6 +132,112 @@ test('阶段旧方案沿用三个覆盖目标，逐项恢复默认且不新增�
     await expect(row).toContainText('官方默认');
   }
 });
+
+const variableSets = {
+  A10: ['org_gang.init', 'org_government.init', 'org_civil.init', 'org_business.init'],
+  A11: ['npc_ordinary.init', 'npc_special.init', 'items.init'],
+  A12: ['protagonist.update', 'npc_ordinary.update', 'npc_special.update', 'items.update', 'economy.update'],
+};
+
+for (const [rule, parts] of Object.entries(variableSets)) {
+  test('冒险变量组 ' + rule + ' 旧方案往返，原入口逐项编辑、保存与恢复', { tag: '@ui-webkit' }, async ({ page }) => {
+    const legacy = { 'retired.entry': '保留旧键' };
+    const overrides: Record<string, string> = { ...legacy, ...Object.fromEntries(parts.map(part => ['variableGroups.' + part, '  旧方案 ' + part + '\n'])) };
+    await page.goto('/');
+    await manager(page);
+    const library = page.getByRole('region', { name: '模块库' });
+    const details = page.getByRole('region', { name: '模块原文' });
+    const editor = page.getByRole('dialog', { name: /^编辑提示词/u });
+    const input = editor.getByRole('textbox', { name: '自定义提示词正文' });
+    const file = library.getByLabel('提示词方案文件');
+    const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), store);
+    await library.getByRole('button', { name: '提示词方案', exact: true }).click();
+    await file.setInputFiles({
+      name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ overrides })),
+    });
+    await expect(library.getByRole('status')).toContainText('已导入 ' + (parts.length + 1) + ' 项覆盖');
+    const download = page.waitForEvent('download');
+    await library.getByRole('button', { name: '导出全部自定义' }).click();
+    const buffer = await readFile((await (await download).path())!);
+    expect(JSON.parse(buffer.toString())).toEqual({ overrides });
+    for (const part of parts) {
+      const [domain, step] = part.split('.');
+      const target = 'variableGroups.' + part;
+      const official = await readFile(new URL('../prompts/variableGroups/' + domain + '/' + step + '.md', import.meta.url), 'utf8');
+      const button = library.locator('[data-domain="' + domain + '"]').getByRole('button',
+        { name: step === 'init' ? /初始化规则$/u : /常规更新规则$/u });
+      await expect(button).toHaveAttribute('data-content-status', '已自定义');
+      await button.click();
+      await expect.poll(() => details.getByLabel('当前模块内容').textContent()).toBe(overrides[target]);
+      expect(await details.getByLabel('模块完整原文').textContent()).toBe(official);
+      await details.getByRole('button', { name: '编辑', exact: true }).click();
+      await expect(input).toHaveValue(overrides[target]);
+      const edited = official + own;
+      await input.fill(edited);
+      await editor.getByRole('button', { name: '保存修改' }).click();
+      await expect.poll(() => details.getByLabel('当前模块内容').textContent()).toBe(edited);
+      expect((await saved()).overrides[target]).toBe(edited);
+      await details.getByRole('button', { name: '恢复默认', exact: true }).click();
+      await expect(details.getByLabel('当前模块内容')).toHaveCount(0);
+      expect(await details.getByLabel('模块完整原文').textContent()).toBe(official);
+      await details.getByRole('button', { name: /返回列表/u }).click();
+      await expect(button).toHaveAttribute('data-content-status', '官方默认');
+    }
+    expect(await saved()).toEqual({ overrides: legacy });
+    await file.setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer });
+    await expect.poll(saved).toEqual({ overrides });
+  });
+}
+
+for (const modified of [false, true]) {
+  test('冒险变量组 浮生分页读取纯爱开局与更新的默认稿和' + (modified ? '局部编辑稿' : '生效稿'),
+    { tag: '@ui-webkit' }, async ({ page, isMobile }) => {
+      const history = await readFile(new URL('../docs/refactor-round2/phase1/evidence/replacement-adventure.csv', import.meta.url), 'utf8');
+      const calls: Call[] = [];
+      const expected = [];
+      const overrides: Record<string, string> = {};
+      for (const mode of ['opening', 'regular']) {
+        const step = mode === 'opening' ? 'init' : 'update';
+        const id = 'variableGroups.npc_ordinary.' + step;
+        const official = await readFile(new URL('../prompts/variableGroups/npc_ordinary/' + step + '.md', import.meta.url), 'utf8');
+        const [, , , , from, to] = history.split('\n').map(line => line.split(',')).find(row => row[2] === id)!;
+        if (modified) overrides[id] = official.replace('后宫专属事实', '玩家保留的事实');
+        const pure = pureLoveNpcText(overrides[id] ?? official, official);
+        const current = modified ? pure : pure.replace(from, to);
+        for (const [source, text] of Object.entries({ default: official, current })) {
+          const chars = Array.from(text);
+          for (let offset = 0; offset < chars.length; offset += 1600) {
+            calls.push({ id: 'read-' + calls.length, name: 'prompt_read', args: { id, mode, source, offset } });
+            expected.push({ data: { id, mode, source, offset, modified, total: chars.length, text: chars.slice(offset, offset + 1600).join('') } });
+          }
+        }
+      }
+      await page.goto('/');
+      await page.evaluate(async values => {
+        const paths = ['/src/services/storage/saveRepository.ts', '/src/tests/fixtures/organizationDomainScenarios.ts',
+          '/src/domain/pureLove/schema.ts', '/src/prompts/overrides.ts'];
+        const [{ SaveRepository }, { organizationDomainFixture }, { emptyPureLove }, { savePromptOverrides }] =
+          await Promise.all(paths.map(path => import(path)));
+        const { state } = organizationDomainFixture('adventure', 3, [], []);
+        state.relationshipMode = 'pureLove';
+        state.pureLove = emptyPureLove();
+        savePromptOverrides(values);
+        const repo = await SaveRepository.open();
+        const entry = { state };
+        try { await repo.importBackup(entry, (await repo.compareBackup(entry)).confirmation); }
+        finally { repo.close(); }
+      }, overrides);
+      const answer = '已读取普通人物两阶段的原文与当前模板。';
+      const wires = await mockAssistant(page, (_, round) => round === 1 ? askTools(...calls) : answer);
+      await page.goto('/?adventure-prompts#game/save-a');
+      await expect(page.getByTestId('story-reader')).toBeVisible();
+      await openAssistant(page, isMobile);
+      await ask(page, '请读取普通人物开局和更新的默认与当前模板。');
+      await expect(chat(page).locator('.assistant-answer')).toHaveText(answer);
+      expect(wires.map(wire => wire.model)).toEqual(['action-assistant', 'action-assistant']);
+      expect(results(wires[1])).toMatchObject(expected);
+    });
+}
 
 test('存档直接组装，编辑静态来源立即刷新且实际出站保持同序', { tag: '@core' }, async ({ page, context }, info) => {
   const calls: {role:string; content:string}[][] = [];

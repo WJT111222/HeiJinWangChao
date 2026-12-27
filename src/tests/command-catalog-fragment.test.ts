@@ -10,7 +10,8 @@ const receipt = 'scripts/prompt-fragments/command-catalog.sha256';
 const targets = ['protagonist', 'items', 'npc_ordinary', 'npc_special'].flatMap(domain =>
   ['init', 'update'].map(part => `prompts/variableGroups/${domain}/${part}.md`));
 const independent = 'prompts/variableGroups/org_business/update.md';
-const files = [...targets, independent, source, receipt, script];
+const adventures = targets.slice(1).map(file => file.replace('prompts/variableGroups', 'src/prompts/adventureVariables'));
+const files = [...targets, ...adventures, independent, source, receipt, script];
 const rule = readFileSync(source, 'utf8').slice(0, -1);
 const edited = (rule.startsWith('仅') ? '只' : '仅') + rule.slice(1);
 let root: string;
@@ -89,6 +90,7 @@ it.each([
   [3, 3002, 'throw'],
   [3, 3002, 'short'],
   [9, 10, 'exit'],
+  [16, 10, 'exit'],
 ] as const)('第 %i 次写入只完成 %i 字节后 %s，重跑保留所有独立内容', (nth, bytes, fault) => {
   const before = targets.map(read);
   const after = before.map(text => text.replace(rule, edited));

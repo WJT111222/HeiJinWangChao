@@ -19,7 +19,8 @@ it('单个替换锚点变化时仍可装配其余模板', () => {
   expect(adventureText('shared.entity_output', first.from + first.from)).toBe(first.to + first.from);
 });
 
-for (const { modules: [id], from, to } of planningContracts) {
+const explicit = [...planningContracts, ...adventureTextContracts.slice(9, 12)];
+for (const { modules, from, to } of explicit) for (const id of modules) {
   it(`${id}：冒险整稿与原转换逐字节相同，运行时不再依赖基础句`, async () => {
     const base = await readPromptResource(id);
     const previous = Buffer.from(base.replace(from, to));
@@ -30,9 +31,12 @@ for (const { modules: [id], from, to } of planningContracts) {
   });
 }
 
-it('仅保留 A05、A06、A10 至 A15 的 17 个运行时绑定，普通场外不做变换', async () => {
-  expect(adventureReplacements).toEqual([5, 6, 10, 11, 12, 13, 14, 15].map(n => adventureTextContracts[n - 1]));
-  expect(adventureReplacements.flatMap(c => c.modules)).toHaveLength(17);
+it('仅保留 A05、A06、A13 至 A15 的 5 个运行时绑定，普通场外不做变换', async () => {
+  expect(adventureReplacements).toEqual([5, 6, 13, 14, 15].map(n => adventureTextContracts[n - 1]));
+  expect(adventureReplacements.flatMap(c => c.modules)).toHaveLength(5);
+  expect(adventureReplacements.flatMap(c => c.modules)).toEqual([
+    'shared.04_state_authority', 'shared.entity_output', 'shared.01_agency', 'shared.entity_output', 'shared.04_state_authority',
+  ]);
   expect(adventureReplacements.flatMap(c => c.modules).some(id => id.startsWith('stages.'))).toBe(false);
   const id = 'stages.regular.world';
   const base = await readPromptResource(id);

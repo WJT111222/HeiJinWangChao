@@ -1,0 +1,11 @@
+变量组：黑帮势力 / init
+[[A10]]黑帮有自己的产业、活动范围和组织现实，不预设固定帮派名单或合并为同一种模式。
+新组织用set organizations[id]与目录中的本类对象；先确认稳定ID，引用用实际已存在的档案。
+遵守共享“势力组织当前状态”：已有组织用set organizations[id].state局部更新territoryText/powerText/industries/internalStatus，必要的funds及共通字段；不重新set整个已有实体。主动核对并记录有依据的变化。管理层、稀疏关系、明确NPC关联与金额依据遵守共享协议。与主角关系仍用set organizations[id].protagonistRelation={relation,reason}，未接触可为闻所未闻。
+示例：
+<命令>
+set organizations[org_local] = {"kind":"gang","name":"地方黑帮势力","description":"本幕涉及的组织","protagonistRelation":"闻所未闻","relationHistory":[],"keyNpcIds":[],"currentTaskIds":[],"industries":[]}
+set organizations[org_local].state = {"internalStatus":"负责人交接已经完成，现有成员与产业保持稳定"}
+</命令>
+
+只用TEXT_COMMAND_CATALOG，未支持的变化写<说明>，后台行动交给World。
