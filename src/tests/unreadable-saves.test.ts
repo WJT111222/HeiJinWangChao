@@ -1,8 +1,9 @@
 import { checkImageStores } from '../services/images/library';
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTheaterStores, createTheaterVersionStore } from '../services/storage/theaters';
 import { SaveRepository, saveDatabaseVersion } from '../services/storage/saveRepository';
+import { legacyMoneyFixture } from './fixtures/legacyMoney';
 import { game } from './fixtures/game';
 import { saveKeyText, serializeRawSave } from '../services/storage/saveManagement';
 import * as migrations from '../services/storage/migrations';
@@ -15,10 +16,10 @@ beforeEach(async () => {
   });
 });
 afterEach(() => { vi.restoreAllMocks(); database.close(); repository.close(); });
-async function put(store: string, value: unknown) {
+async function put(store: string, value: unknown, key?: IDBValidKey) {
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction(store, 'readwrite');
-    tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error); tx.objectStore(store).put(value);
+    tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error); tx.objectStore(store).put(value, key);
   });
 }
 async function all() {
@@ -49,6 +50,36 @@ describe('unreadable saves stay individually manageable', () => {
     expect(await repository.loadGame('save-a')).toMatchObject({ state: { saveId: 'save-a' } });
     expect(await repository.loadGame('save-b')).toMatchObject({ state: { saveId: 'save-b' } });
     expect(await all()).toEqual(before);
+  });
+  it('同一只读视图按物理键列出新旧及损坏档，按需投影控制行和附属版本', async () => {
+    const current = game('current'), old = game('legacy');
+    current.npcManagementRevision = 0;
+    current.phone.momentEditVersion = 'moment-a';
+    old.title = '旧档 · 重庆';
+    delete old.openingCityId;
+    const legacy = legacyMoneyFixture({ ...old, schemaVersion: 14 });
+    await put('saves', legacy);
+    await put('saves', broken);
+    await put('saves', current);
+    await put('saveControls', { saveId: 'current', instanceId: 'new', officialEdition: 'v3', undo: 'damaged' });
+    await put('saveControls', { saveId: 'broken', instanceId: 'other', officialEdition: 'invalid' });
+    await put('imageVersions', 'picture', 'current');
+    await put('imageVersions', 1, 'legacy');
+    await put('theaterVersions', 'stage', 'legacy');
+
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    const stores = vi.spyOn(FakeTransaction.prototype, 'objectStore');
+    expect(await repository.list()).toStrictEqual([
+      { status: 'unreadable', storageKey: 'broken', saveId: 'broken', title: broken.title },
+      { status: 'readable', storageKey: 'current', saveId: 'current', title: current.title, revision: 0, turnNumber: 0,
+        schemaVersion: 17, updatedAt: current.updatedAt, openingCityId: null, npcManagementRevision: 0,
+        momentEditVersion: 'moment-a', instance: 'new', officialEdition: 'v3', imageVersion: 'picture' },
+      { status: 'readable', storageKey: 'legacy', saveId: 'legacy', title: old.title, revision: 0, turnNumber: 0,
+        schemaVersion: 17, updatedAt: old.updatedAt, openingCityId: 'chongqing', theaterVersion: 'stage' },
+    ]);
+    expect(transactions.mock.calls).toEqual([[['saves', 'saveControls', 'theaterVersions', 'imageVersions'], 'readonly']]);
+    expect(stores.mock.calls.flat()).toEqual(['saves', 'saveControls', 'imageVersions', 'theaterVersions']);
+    expect((await repository.exportRaw('legacy')).records.saves).toStrictEqual([{ key: 'legacy', value: legacy }]);
   });
   it('uses a generic title for malformed metadata, without hiding the physical key', async () => {
     await put('saves', { saveId: 42, title: { invalid: true }, updatedAt: 'not-a-date' });
@@ -113,6 +144,40 @@ describe('raw export never validates or rewrites game data', () => {
     expect(await all()).toEqual(before);
     raw.records.saves[0].value = null; expect(await all()).toEqual(before);
   });
+  it('原始导出按物理键隔离撤回、控制和诊断记录，保留结构化键值', async () => {
+    const date = new Date('2026-01-01'), other = date.toISOString();
+    for (const saveId of [other, date]) {
+      await put('saves', { ...broken, saveId });
+      await put('turnUndo', { saveId, turnId: 'same', data: new Uint8Array([1, 2]) });
+      await put('saveControls', { saveId, payload: undefined });
+      await put('workflowInspection', { saveId }, saveId);
+    }
+    expect((await repository.list()).map(row => row.storageKey)).toStrictEqual([date, other]);
+    const raw = await repository.exportRaw(date);
+    expect(raw.records).toStrictEqual({
+      saves: [{ key: date, value: { ...broken, saveId: date } }], drafts: [], turnReceipts: [],
+      workflowInspection: [{ key: date, value: { saveId: date } }],
+      turnUndo: [{ key: [date, 'same'], value: { saveId: date, turnId: 'same', data: new Uint8Array([1, 2]) } }],
+      saveControls: [{ key: date, value: { saveId: date, payload: undefined } }],
+    });
+    expect(() => serializeRawSave(raw)).toThrow(expect.objectContaining({ code: 'RAW_EXPORT_FORMAT' }));
+  });
+
+  it.each(['list', 'exportRaw'] as const)('%s 最后一个请求成功后事务中止仍拒绝，不返回部分结果或重读', async method => {
+    await seedRaw();
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    const original = IDBObjectStore.prototype.getAll;
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, ...args) {
+      const result = original.apply(this, args);
+      if (this.name === (method === 'list' ? 'theaterVersions' : 'saveControls'))
+        result.addEventListener('success', () => this.transaction.abort());
+      return result;
+    });
+    await expect(method === 'list' ? repository.list() : repository.exportRaw('broken'))
+      .rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+    expect(transactions).toHaveBeenCalledTimes(1);
+  });
+
   it('absent related records remain absent; a missing save fails explicitly', async () => {
     await put('saves', broken);
     expect((await repository.exportRaw('broken')).records).toMatchObject({ drafts: [], turnReceipts: [] });

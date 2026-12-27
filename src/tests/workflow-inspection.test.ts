@@ -1,4 +1,4 @@
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createElement } from 'react';
@@ -61,6 +61,38 @@ function failInspection(method: 'get' | 'put' | 'delete', timing: FaultTiming, s
   });
   return { calls: () => calls, restore: () => fault.mockRestore() };
 }
+
+it.each(['sync', 'async', 'abort'] as const)('原始导出遇到 %s 诊断读取错误，仅在诊断中断且已回滚时重读', async mode => {
+  const repo = await SaveRepository.open('inspection-raw', new IDBFactory());
+  try {
+    await repo.create(worldState());
+    const { saveId } = await capture(repo);
+    const before = await repo.exportRaw(saveId);
+    expect(before.records.workflowInspection).toHaveLength(1);
+    const expected = structuredClone(before);
+    delete expected.records.workflowInspection;
+    const fault = failInspection('get', mode);
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    const stores = vi.spyOn(FakeTransaction.prototype, 'objectStore');
+    try {
+      expect(await repo.exportRaw(saveId)).toStrictEqual(expected);
+      expect(fault.calls()).toBe(1);
+      const timeline = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls'];
+      expect(transactions.mock.calls).toEqual([
+        [[...timeline, 'workflowInspection'], 'readonly'],
+        ...(mode === 'abort' ? [[timeline, 'readonly']] : []),
+      ]);
+      const reads = stores.mock.calls.flat();
+      expect(reads.slice(0, 4)).toEqual(['saves', 'drafts', 'turnReceipts', 'workflowInspection']);
+      expect(reads.slice(-2)).toEqual(['turnUndo', 'saveControls']);
+    } finally {
+      stores.mockRestore();
+      transactions.mockRestore();
+      fault.restore();
+    }
+    expect(await repo.exportRaw(saveId)).toStrictEqual(before);
+  } finally { repo.close(); }
+});
 
 it.each(['sync', 'async', 'abort'] as const)('recovers from a %s diagnostic read during commit and inspection', async mode => {
   const repo = await SaveRepository.open(`inspection-get-${mode}`, new IDBFactory());
