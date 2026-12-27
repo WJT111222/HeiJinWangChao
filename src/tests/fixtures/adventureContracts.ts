@@ -1,4 +1,5 @@
 import { adventureReplacements } from '../../prompts/adventureText';
+import stages from '../../../scripts/prompt-fragments/stages/modes.json';
 
 // Keep the original A01–A15 order for #471, including equal overrides of both planning modules.
 export const planningContracts = [
@@ -8,4 +9,18 @@ export const planningContracts = [
     from: '哪些只能作为待后续世界阶段处理的场外可能性', to: '哪些已有的客观变化仍在主角视野外，哪些独立发展应在实体规划和场外执行阶段按实际经过的时间落实' },
 ];
 
-export const adventureTextContracts = [...planningContracts, ...adventureReplacements];
+function stageRule(id: keyof typeof stages, ...modules: string[]) {
+  return { modules, from: stages[id].exploration, to: stages[id].adventure };
+}
+
+// Preserve the audit order and the grouping of equal overrides in the native HTTP archive.
+export const adventureTextContracts = [
+  ...planningContracts,
+  stageRule('A03', 'stages.opening.entities', 'stages.regular.entities'),
+  stageRule('A04', 'stages.opening.entities'),
+  ...adventureReplacements.slice(0, 2),
+  stageRule('A07', 'stages.opening.world'),
+  stageRule('A08', 'stages.opening.world'),
+  stageRule('A09', 'stages.opening.world'),
+  ...adventureReplacements.slice(2),
+];

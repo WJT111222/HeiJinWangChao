@@ -21,7 +21,8 @@ const world = ['protagonist', 'npc_ordinary', 'npc_special', 'items', 'economy',
 const args = process.argv.slice(2);
 const offscene = args[0] === '--offscene';
 const planning = args[0] === '--planning';
-if (offscene || planning) args.shift();
+const stages = args[0] === '--stages';
+if (offscene || planning || stages) args.shift();
 const group = offscene ? 'L001' : 'L002';
 const slots = offscene
   ? world.map(domain => ({ domain, parts: domain.startsWith('org_') ? ['init_world', 'offscreen'] : ['offscreen'],
@@ -60,24 +61,36 @@ function replaceFile(path, content, permissions = statSync(path).mode & 0o777) {
   }
 }
 
-// A01/A02 own their entire outputs. Never take common text from a generated file.
-function syncPlanning(mode) {
-  const folder = 'scripts/prompt-fragments/planning';
+// Each template owns both complete outputs. Slots are ordered and may share a rule across modules.
+function syncVersions(mode) {
+  const group = stages ? 'stages' : 'planning';
+  const folder = `scripts/prompt-fragments/${group}`;
+  const adventure = stages ? 'src/prompts/adventureStages' : 'src/prompts/adventurePlanning';
+  const templates = stages ? [
+    ['opening/entities', ['A03', 'A04']],
+    ['regular/entities', ['A03']],
+    ['opening/world', ['A07', 'A08', 'A09']],
+  ] : [['opening', ['A01']], ['regular', ['A02']]];
   const variants = JSON.parse(read(`${folder}/modes.json`));
   const changes = new Map();
-  for (const [turn, id] of [['opening', 'A01'], ['regular', 'A02']]) {
-    const source = `${folder}/${turn}.md`;
-    const parts = read(source).split(`[[${id}]]`);
-    if (parts.length !== 2 || parts.some(part => !part.trim() || part.includes('[[')))
-      throw Error(`${source} 需要唯一的 [[${id}]] 插槽`);
-    for (const [kind, dir] of [['exploration', 'prompts/planning'], ['adventure', 'src/prompts/adventurePlanning']]) {
-      const rule = variants[id]?.[kind];
-      if (typeof rule !== 'string' || !rule.trim() || rule.includes('[['))
-        throw Error(`${folder}/modes.json 中 ${id}.${kind} 无效`);
-      const file = `${dir}/${turn}.md`;
-      const content = parts[0] + rule + parts[1];
+  for (const [name, ids] of templates) {
+    const source = `${folder}/${name}.md`;
+    const parts = read(source).split(/\[\[(A\d+)\]\]/u);
+    if (parts.length !== ids.length * 2 + 1 || ids.some((id, i) => parts[2 * i + 1] !== id)
+      || parts.some(part => !part.trim() || part.includes('[[')))
+      throw Error(`${source} 须依次各含一个插槽 ${ids.join('、')}`);
+    for (const [kind, dir] of [['exploration', `prompts/${group}`], ['adventure', adventure]]) {
+      const file = `${dir}/${name}.md`;
+      const content = parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        const rule = variants[part]?.[kind];
+        if (typeof rule !== 'string' || !rule.trim() || rule.includes('[['))
+          throw Error(`${folder}/modes.json 中 ${part}.${kind} 无效`);
+        return rule;
+      }).join('');
       if (mode === '--list') {
-        process.stdout.write(`${source} + modes.json ${id}.${kind} → ${file}\n`);
+        const params = ids.map(id => `${id}.${kind}`).join('、');
+        process.stdout.write(`${source} + modes.json ${params} → ${file}\n`);
         continue;
       }
       const path = join(root, file);
@@ -88,7 +101,7 @@ function syncPlanning(mode) {
   }
   if (mode === '--list') return;
   if (mode === '--check' && changes.size)
-    throw Error(`请执行 --planning --sync 同步正文规划\n${[...changes.keys()].join('\n')}`);
+    throw Error(`请执行 --${group} --sync 同步${stages ? '阶段稿' : '正文规划'}\n${[...changes.keys()].join('\n')}`);
   for (const [file, { existing }] of changes) {
     const path = join(root, file);
     if (realpathSync(dirname(path)) !== dirname(path)) throw Error(`${file} 目录不能是链接`);
@@ -96,13 +109,14 @@ function syncPlanning(mode) {
   }
   for (const [file, { content, existing }] of changes)
     replaceFile(join(root, file), content, existing ? existing.mode & 0o777 : 0o644);
-  process.stdout.write(`A01/A02 四份正文规划一致，写入 ${changes.size} 个文件。\n`);
+  const label = stages ? 'A03/A04/A07–A09 六份阶段稿' : 'A01/A02 四份正文规划';
+  process.stdout.write(`${label}一致，写入 ${changes.size} 个文件。\n`);
 }
 
 function run(mode) {
   if (args.length !== 1 || !['--list', '--check', '--sync'].includes(mode))
-    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning] --list | --check | --sync');
-  if (planning) return syncPlanning(mode);
+    throw Error('用法：node scripts/sync-command-catalog-fragment.mjs [--offscene | --planning | --stages] --list | --check | --sync');
+  if (planning || stages) return syncVersions(mode);
   const text = read(source);
   if (!text.trim() || !/^[^\r\n\uFEFF]+\n$/u.test(text))
     throw Error(`${source} 应是一行非空白 UTF-8 原文，以 LF 结束`);

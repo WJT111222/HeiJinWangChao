@@ -10,6 +10,9 @@ import { prepareTheater, theaterMessages } from '../workflows/theater';
 import { composePrompt } from '../prompts/composer';
 import { buildStagePreviews } from '../prompts/preview';
 import { readEffectivePrompt, readPromptResource } from '../prompts/loader';
+import { promptManifest } from '../prompts/manifest';
+import { movePromptOrder } from '../prompts/order';
+import { adventureText } from '../prompts/adventureText';
 import { parsePromptScheme, promptOverrides, promptOverridesKey, savePromptOverrides } from '../prompts/overrides';
 import { defaultAiConfig, newChannel, type AiStage } from '../services/ai/configuration';
 import { AiClient } from '../services/ai/client';
@@ -274,6 +277,38 @@ it('冒险模式实际请求分别读取已冻结和新捕获的内置世界书'
     }
   } finally { lib.close(); }
 });
+
+it.each([['opening', 'entities'], ['regular', 'entities'], ['opening', 'world']] as const)(
+  '%s %s 阶段稿按原 ID 读取旧方案，切换玩法、空白及恢复操作不污染其他模块', async (mode, stage) => {
+    const id = `stages.${mode}.${stage}`;
+    const modules = promptManifest.modules.filter(m => m.id.startsWith(id));
+    expect(modules).toMatchObject([{ id, activation: 'always', reorderable: false, defaultOrder: 300 }]);
+    expect(() => movePromptOrder({}, id, 'writing.no_control')).toThrow();
+    const input = talentPromptInput(stage, mode);
+    const original = await readPromptResource(id);
+    const adventure = adventureText(id, original);
+    const contents = async (kind: 'exploration' | 'adventure') => {
+      input.state.playMode = kind === 'exploration' ? { kind } : { kind, cityWorldview: '合成港城' };
+      const { messages, messageSources } = await composePrompt(input);
+      return messages.filter((_, i) => messageSources[i].includes(id)).map(m => m.content);
+    };
+    expect(await contents('exploration')).toEqual([original]);
+    expect(await contents('adventure')).toEqual([adventure]);
+    for (const text of [original, '  玩家原文\n' + original, '', ' \n\t　']) {
+      const legacy = { overrides: { [id]: text, 'old.removed': '保留旧项' } };
+      savePromptOverrides(parsePromptScheme(legacy));
+      const exported = JSON.stringify({ overrides: promptOverrides() });
+      savePromptOverrides({});
+      savePromptOverrides(parsePromptScheme(JSON.parse(exported)));
+      for (const kind of ['adventure', 'exploration'] as const) {
+        expect(await contents(kind)).toEqual(text.trim() ? [text] : []);
+        expect(JSON.parse(storage.get(promptOverridesKey)!)).toEqual(legacy);
+      }
+      savePromptOverrides({ 'old.removed': '保留旧项' });
+      expect(await contents('adventure')).toEqual([adventure]);
+      expect(await contents('exploration')).toEqual([original]);
+    }
+  });
 
 it.each(['opening', 'regular'] as const)('%s 冒险规划保留整份覆盖、文学跳过和还原顺序', async mode => {
   const input = talentPromptInput('story', mode);

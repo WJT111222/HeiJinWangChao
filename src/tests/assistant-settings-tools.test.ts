@@ -135,19 +135,20 @@ async function readTemplate(run: ReturnType<typeof setup>['run'], id: string, so
   return text;
 }
 
-it.each([0, 3])('冒险档已有 %s 回合，浮生区分规划默认原文、当前稿和等值覆盖', async turns => {
-  const { state, draft } = organizationDomainFixture('adventure', turns, [], []);
-  const { run, current } = setup({ scope: { saveId: state.saveId, createdAt: state.createdAt }, game: async () => ({ state, draft }) });
-  const id = 'planning.' + draft.turnKind;
-  const base = await readPromptResource(id);
-  const prompt = await composePrompt({ stage: 'story', mode: draft.turnKind, state, draft, userInput: draft.userInput, settings: current });
-  const official = prompt.messages[prompt.messageSources.findIndex(ids => ids.includes(id))].content;
-  expect(official).not.toBe(base);
-  expect(await readTemplate(run, id, 'default')).toBe(base);
-  expect(await readTemplate(run, id, 'current')).toBe(official);
-  docs.set(promptOverridesKey, JSON.stringify({ overrides: { [id]: base } }));
-  expect(await readTemplate(run, id, 'current')).toBe(base);
-});
+it.each([[0, 'story'], [3, 'story'], [0, 'entities'], [3, 'entities'], [0, 'world']] as const)(
+  '冒险档已有 %s 回合，浮生区分 %s 默认原文、当前稿和等值覆盖', async (turns, stage) => {
+    const { state, draft } = organizationDomainFixture('adventure', turns, [], []);
+    const { run, current } = setup({ scope: { saveId: state.saveId, createdAt: state.createdAt }, game: async () => ({ state, draft }) });
+    const id = stage === 'story' ? 'planning.' + draft.turnKind : `stages.${draft.turnKind}.${stage}`;
+    const base = await readPromptResource(id);
+    const prompt = await composePrompt({ stage, mode: draft.turnKind, state, draft, userInput: draft.userInput, settings: current });
+    const official = prompt.messages[prompt.messageSources.findIndex(ids => ids.includes(id))].content;
+    expect(official).not.toBe(base);
+    expect(await readTemplate(run, id, 'default')).toBe(base);
+    expect(await readTemplate(run, id, 'current')).toBe(official);
+    docs.set(promptOverridesKey, JSON.stringify({ overrides: { [id]: base } }));
+    expect(await readTemplate(run, id, 'current')).toBe(base);
+  });
 
 it.each([[0, 'init'], [2, 'update']] as const)('纯爱档已有 %s 回合，当前 NPC 模板与正式组装逐字一致，覆盖保留玩家补充', async (turns, suffix) => {
   const { state, draft } = organizationDomainFixture('exploration', turns, [], []);
