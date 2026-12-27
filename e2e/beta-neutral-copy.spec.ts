@@ -105,9 +105,11 @@ async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptio
   await expect(message).toHaveCSS('white-space', 'pre-line');
   await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
   if (isMobile) {
-    // Scroll the document to its closing stamp so the whole paragraph clears the footer.
+    // 短视口无法同时容纳整段寄语和印章，先确认文末可达，再把完整段落滚回可视区。
     await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
       content.scrollTo({ top: content.scrollHeight, behavior: 'instant' }));
+    await expect(notice.locator('.notice-stamp')).toBeInViewport({ ratio: 1 });
+    await message.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   } else await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled', scale: 'css' });

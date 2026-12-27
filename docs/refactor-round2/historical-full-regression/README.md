@@ -39,6 +39,14 @@ npm run test:e2e -- e2e/automatic-settlement.spec.ts:809 e2e/beta-neutral-copy.s
 
 [桌面结尾](images/announcement-desktop.png) · [手机结尾](images/announcement-mobile.png)
 
+### 首轮 iPhone WebKit 复核
+
+提交 `8b7aae35` 的 [PR 专项](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52084958529/job/161050382880) 和 [全量中的界面专项](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52084986775/job/161050673867) 均为 116 通过、1 失败。新增 iPhone 13 覆盖发现短视口的另一处采样问题。390 × 664 时滚至最底端印章，寄语顶端已经滚出，段落可见比例为 0.843675。两次原跨段锚点均已通过，用例体分别为 8,936 和 7,339 ms。
+
+取证后仅调整测试滚动定位。手机先滚到底，断言印章完整可见，再居中寄语，保留整段可见比例 1、原始文案和双换行断言。两版公告常规双端 4/4，补测相同短视口 Chromium 2/2。后续同提交的 WebKit 结果见 PR 附表。
+
+[首次 WebKit 末帧](images/announcement-webkit-first.jpeg) · [同尺寸 Chromium 复核](images/announcement-390x664.png)
+
 ## 3. 读档失败界面
 
 桌面 1440 × 1000 时，纸面错误条位于 (400, 92)，宽 640，层级 40。浮生故障卡片从 (942, 84) 开始，层级 82。文字框内原最差采样点 (492, 8) 命中卡片，前后两次采样均为边框色 (164, 135, 82)，产生比值 1。文字和错误条不透明，未见遮罩，关闭按钮也被挡住。移动端顶层弹出提示反过来盖住浮生卡片。首次移开卡片后复查发现顶部提示仍遮住恢复说明，补留了恢复区域上边距。
@@ -88,7 +96,7 @@ npm run test:e2e -- e2e/automatic-settlement.spec.ts:809 e2e/beta-neutral-copy.s
 |项目|结果|
 |---|---|
 |同步后受影响的核心文件|`npm run test:e2e:core -- e2e/international-journey.spec.ts` 20/20，含 #482 新增双端 12 项|
-|四项原场景及关联专项|8 个文件 40/40，零重试。跨段锚点用例体桌面 8,497 ms、手机 8,945 ms。截图与数据使用这一轮结果|
+|四项原场景及关联专项|8 个文件 40/40，零重试。跨段锚点用例体桌面 8,497 ms、手机 8,945 ms。读档、后宫、工作流及锚点取证使用这一轮结果|
 |`npm run check`|456 个文件 10,311/10,311。ESLint、提示词预算、命令目录、类型检查及 Vite 生产构建通过。预算仍有既有 18 条字数差异提示|
 |`npm run prompts:check`|6 个文件 141/141|
 |单独抽查|12 个文件 456/456，含 CI 隔离、后宫、正式请求、原生和文学基线、存档持久化、历史和备份升级，完整检出 P2 为 78 ms|
