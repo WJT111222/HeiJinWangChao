@@ -341,11 +341,12 @@ async function readPrompt(ctx: ReadContext, request: z.output<typeof promptInput
   const raw = source === 'default' ? await readPromptResource(module.id) : await readEffectivePrompt(module.id, overrides);
   let content = source === 'default' ? raw : storyModuleText(module, raw, literary, custom !== undefined);
   if (source === 'current' && content !== undefined) {
+    // Select the official edition before applying the two independent pure-love NPC lines.
+    if (custom === undefined && game?.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
     if (game?.state.relationshipMode === 'pureLove' && pureLoveNpcModule(module.id)) {
       content = pureLoveNpcText(content, custom === undefined ? raw : await readPromptResource(module.id));
       refs.push('src/prompts/pureLoveText.ts#pureLoveNpcText');
     }
-    if (custom === undefined && game?.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
   }
   const description = describe(module);
   const order = module.reorderable ? readPromptOrder(localStorage).overrides[module.id] : undefined;

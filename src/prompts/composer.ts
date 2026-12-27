@@ -131,11 +131,12 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       : readPromptResource(module.id));
     let content = storyModuleText(module, original, Boolean(preset), saved !== undefined);
     if (content === undefined) continue;
+    // Select the official edition before applying the two independent pure-love NPC lines.
+    if (saved === undefined && input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
     if (input.state.relationshipMode === 'pureLove' && pureLoveNpcModule(module.id)) {
       const source = saved === undefined ? original : await readPromptResource(module.id);
       content = pureLoveNpcText(content, source);
     }
-    if (saved === undefined && input.state.playMode?.kind === 'adventure') content = adventureText(module.id, content);
     const templateHash = saved === undefined && content === original ? module.contentSha256 : await sha256Hex(content);
     content = content.replace(/\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g, (match, key: string) => {
       const value = Object.hasOwn(replacements, key) ? replacements[key] : undefined;

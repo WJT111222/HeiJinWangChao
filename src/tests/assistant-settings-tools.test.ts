@@ -10,6 +10,8 @@ import { composePrompt } from '../prompts/composer';
 import { readPromptResource } from '../prompts/loader';
 import { editablePrompt, promptManifest } from '../prompts/manifest';
 import { promptOverridesKey } from '../prompts/overrides';
+import { pureLoveNpcText } from '../prompts/pureLoveText';
+import { adventureTextContracts } from './fixtures/adventureContracts';
 import { aiConfigKey, assistantRouteKey, defaultAiConfig, newChannel, ProtocolSchema } from '../services/ai/configuration';
 import { defaultSettings } from '../ui/settings/model';
 import { organizationDomainFixture } from './fixtures/organizationDomainScenarios';
@@ -170,6 +172,41 @@ it.each([[0, 'init'], [2, 'update']] as const)('纯爱档已有 %s 回合，当�
     expect(await readTemplate(run, id, 'default')).toBe(original);
   }
 });
+
+for (const mode of ['exploration', 'adventure'] as const) for (const relation of [undefined, 'harem', 'pureLove'] as const) {
+  it.each([[0, 'init'], [2, 'update']] as const)(`${mode} / ${relation ?? '旧档'} / %s 回合：浮生和组装保留原先先纯爱后冒险的结果`,
+    async (turns, suffix) => {
+      const { state, draft } = organizationDomainFixture(mode, turns, [], []);
+      if (relation) state.relationshipMode = relation;
+      else delete state.relationshipMode;
+      if (relation === 'pureLove') state.pureLove = emptyPureLove();
+      const { run, current } = setup({ scope: { saveId: state.saveId, createdAt: state.createdAt }, game: async () => ({ state, draft }) });
+      const id = 'variableGroups.npc_ordinary.' + suffix;
+      const original = await readPromptResource(id);
+      const { from, to } = adventureTextContracts.find(c => c.modules.includes(id))!;
+      const membership = original.split('\n').find(line => line.startsWith('后宫专属事实'))!;
+      expect(membership).toBeTruthy();
+      for (const saved of [undefined, original, '  {{oldKey}} ' + original + '\t', original.replace(membership, '单行编辑'),
+        original + '\n' + membership, original.replace(from, ''), from + original, '', ' \t　', undefined]) {
+        const overrides = saved === undefined ? {} : { [id]: saved };
+        docs.set(promptOverridesKey, JSON.stringify({ overrides }));
+        const raw = saved ?? original;
+        const previous = relation === 'pureLove' ? pureLoveNpcText(raw, original) : raw;
+        const expected = mode === 'adventure' && saved === undefined ? previous.replace(from, to) : previous;
+        const prompt = await composePrompt({ stage: 'entities', mode: draft.turnKind, state, draft,
+          userInput: draft.userInput, settings: current, domains: ['npc_ordinary'] });
+        const index = prompt.messageSources.findIndex(ids => ids.includes(id));
+        if (!expected.trim()) {
+          expect(index).toBe(-1);
+          expect(await run('prompt_read', { id })).toMatchObject({ data: { modified: true, status: 'disabled', text: expected } });
+        } else {
+          expect(prompt.messages[index].content).toBe(expected);
+          expect(await readTemplate(run, id, 'current')).toBe(expected);
+          expect(await readTemplate(run, id, 'default')).toBe(original);
+        }
+      }
+    });
+}
 
 it('独立操作模板可按清单发现并只列修改项，按 ID 读取无需正文预设或存档', async () => {
   const { run } = setup();

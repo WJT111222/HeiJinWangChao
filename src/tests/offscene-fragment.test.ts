@@ -25,7 +25,7 @@ const snapshot = () => [...files, source, receipt, catalog, catalogReceipt].map(
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'l001-'));
-  for (const path of ['prompts', 'scripts/prompt-fragments', script])
+  for (const path of ['prompts', 'scripts/prompt-fragments', 'src/prompts/adventureVariables', script])
     cpSync(path, join(root, path), { recursive: true });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
