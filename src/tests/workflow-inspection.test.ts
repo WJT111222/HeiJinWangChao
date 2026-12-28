@@ -1,3 +1,4 @@
+import { purchase } from './fixtures/game';
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -346,5 +347,37 @@ it('a formal write failure still rolls back the draft, main record, control and 
     } finally { formal.mockRestore(); auxiliary.restore(); }
     expect(await repo.exportRaw(saveId)).toEqual(before);
     expect(await repo.loadDraft(saveId)).toEqual(draft);
+  } finally { repo.close(); }
+});
+
+it('兼容保存仅在首次推进时清除草稿诊断，保留草稿、回执并更新控制行', async () => {
+  const repo = await SaveRepository.open('legacy-inspection', new IDBFactory());
+  try {
+    const { saveId } = await repo.create(worldState());
+    const { state } = await repo.commitTurn(submission(await capture(repo), ''));
+    await capture(repo);
+    const before = (await repo.exportRaw(saveId)).records;
+    expect(before.turnReceipts).toHaveLength(1);
+    expect(before.drafts).toHaveLength(1);
+    const { turns } = await repo.loadWorkflowInspection(saveId);
+    expect(turns).toHaveLength(1);
+    const oldControl = before.saveControls![0].value as { epoch: string };
+    const write = () => repo.save(saveId, state.revision, 'standalone', [purchase()]);
+    const next = await write();
+    expect(next.revision).toBe(state.revision + 1);
+    const after = (await repo.exportRaw(saveId)).records;
+    expect(after.drafts).toStrictEqual(before.drafts);
+    expect(after.turnReceipts).toStrictEqual(before.turnReceipts);
+    expect(after.turnUndo).toEqual([]);
+    const control = after.saveControls![0].value;
+    expect(control).toMatchObject({ records: [], notice: 'legacy_write', input: '', epoch: expect.any(String) });
+    expect(control).not.toMatchObject({ epoch: oldControl.epoch });
+    expect(control).not.toHaveProperty('storyOrigin');
+    expect(control).not.toHaveProperty('lastUndo');
+    expect(after.workflowInspection?.[0].value).toMatchObject({ inspection: { turns } });
+    expect(after.workflowInspection?.[0].value).not.toHaveProperty('inspection.draft');
+    expect((await repo.loadWorkflowInspection(saveId)).draft).toBeUndefined();
+    expect(await write()).toEqual(next);
+    expect((await repo.exportRaw(saveId)).records).toStrictEqual(after);
   } finally { repo.close(); }
 });

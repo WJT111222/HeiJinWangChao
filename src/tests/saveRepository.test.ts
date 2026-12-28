@@ -1,10 +1,12 @@
 import { sceneWorldDraft as createTurnDraft } from './fixtures/stageScope';
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SaveRepository } from '../services/storage/saveRepository';
 import { TurnDraftSchema, rerollStory, startStageAttempt } from '../domain/drafts';
 import type { TurnDraft } from '../domain/drafts';
 import { game, purchase, story } from './fixtures/game';
+import { completeDraft, elapsedVariables, submission } from './fixtures/turn';
+import { worldResult, worldState } from './fixtures/world';
 
 let factory: IDBFactory;
 let repository: SaveRepository;
@@ -116,6 +118,43 @@ describe('IndexedDB 正式存档', () => {
     await expect(repository.save('save-a', 0, 'turn-a', [purchase()])).rejects.toThrow();
     vi.restoreAllMocks();
     expect(await repository.load('save-a')).toEqual(before);
+  });
+  it('兼容保存末笔请求成功后中止，正式档、控制行、撤回与草稿诊断全部回滚', async () => {
+    const { saveId } = await repository.create(worldState());
+    for (let i = 0; i < 2; i++) {
+      const variables = await elapsedVariables(repository, '继续日常生活', 60);
+      await repository.commitTurn(submission(await completeDraft(repository, { variables }), ''));
+    }
+    const draft = await completeDraft(repository, { world: { ...worldResult(), settlement: {
+      accepted: 0, skipped: [{ commandIndex: 0, groupIndex: 0, group: 'worldCommands', reason: 'permission', category: 'person',
+        detail: { action: 'edit', target: { kind: 'npc', id: 'npc-a', name: '同事', internal: true },
+          command: 'UpdateNpc', fields: ['lastInteractionAt'], rule: 'actor_permission', partial: false } }],
+    } } });
+    const before = await repository.exportRaw(saveId);
+    expect(before.records.turnUndo).toHaveLength(1);
+    expect(before.records.workflowInspection).toHaveLength(1);
+    expect((await repository.loadWorkflowInspection(saveId)).draft).toBeDefined();
+
+    // 只有草稿诊断时，正式档 put 之后还有一次诊断删除。
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    const remove = IDBObjectStore.prototype.delete;
+    const events: string[] = [];
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      const pending = remove.call(this, key);
+      if (this.name === 'workflowInspection' && key === saveId) {
+        this.transaction.addEventListener('abort', () => events.push('abort'));
+        pending.addEventListener('success', () => {
+          events.push('success');
+          this.transaction.abort();
+        });
+      }
+      return pending;
+    });
+    await expect(repository.save(saveId, draft.baseSaveRevision, 'standalone', [purchase()]))
+      .rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+    expect(events).toEqual(['success', 'abort']);
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(await repository.exportRaw(saveId)).toStrictEqual(before);
   });
   it('并发重复提交只扣款一次，重开数据库后仍幂等', async () => {
     await repository.create(game());
