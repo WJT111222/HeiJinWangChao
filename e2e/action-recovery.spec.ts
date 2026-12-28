@@ -137,7 +137,11 @@ test('A missing-done: complete blocks at EOF recover once and preserve the inter
     await info.attach('完整正文在 EOF 后的恢复', { contentType: 'application/json',
         body: JSON.stringify({ recovery, stages, turn: after.state.turnNumber, next: after.draft.stageStatus }) });
 });
-for (const stage of ['variables', 'world'])
+for (const [stage, label, remaining] of [
+    ['entities', '继续生成人物与实体', ['entities', 'variables', 'world']],
+    ['variables', '继续生成主角与现场', ['variables', 'world']],
+    ['world', '继续生成场外与网络', ['world']],
+] as const)
     test(`B ${stage}: disabled send versus legal stage continuation`, async ({ page }, info) => {
         await setup(page);
         const original = await data(page);
@@ -154,14 +158,14 @@ for (const stage of ['variables', 'world'])
         expect(failed.draft?.story).toBeTruthy();
         await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
         await expect(page.getByText('当前正文建议（本回合尚未结算）', { exact: false })).toBeVisible();
-        await expect(page.locator('#action-recovery-guidance')).toContainText(stage === 'variables' ? '继续生成主角与现场' : '继续生成场外与网络');
+        await expect(page.locator('#action-recovery-guidance')).toContainText(label);
         await record(page, stage, info.project.name);
         await page.reload();
         await expect(page.getByTestId('story-reader')).toBeVisible();
         expect(await data(page)).toEqual(failed);
         await button(page).click();
         await expect.poll(async () => (await data(page)).state.turnNumber,{timeout:20_000}).toBe(2);
-        expect((await calls(page)).map(c => c.stage)).toEqual(stage === 'variables' ? ['variables', 'world'] : ['world']);
+        expect((await calls(page)).map(c => c.stage)).toEqual(remaining);
     });
 test('B commit: real atomic failure, saving lock, retry without new models', async ({ page }, info) => {
     await setup(page);
