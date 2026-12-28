@@ -1,4 +1,5 @@
 import { AiError } from './errors';
+import { openTransportReader } from './transportReader';
 // After a real OpenAI finish, continue consuming optional usage and any errors already in flight.
 export const FINISH_TAIL_MS = 250;
 export async function* readSse(
@@ -8,36 +9,25 @@ export async function* readSse(
     tailDeadline?: () => number | undefined; onTail?: (incomplete: boolean) => void; onBytes?: (length: number) => void;
     onEof?: () => void; onReadError?: () => void },
 ): AsyncGenerator<{ event: string; data: string }> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const reader = openTransportReader(body, signal);
   let buffer = '',
     event = '',
     data: string[] = [];
   let skipLineFeed = false;
-  const cancel = () => {
-    void reader.cancel().catch(() => undefined);
-  };
-  signal.addEventListener('abort', cancel, { once: true });
   try {
     while (true) {
       if (signal.aborted) throw new AiError('cancelled');
       const deadline = options?.tailDeadline?.();
-      let timer: ReturnType<typeof setTimeout> | undefined;
       let chunk: ReadableStreamReadResult<Uint8Array> | undefined;
       try {
-        if (deadline === undefined) chunk = await reader.read();
-        else {
-          const remaining = deadline - performance.now();
-          if (remaining > 0) chunk = await Promise.race([reader.read(), new Promise<undefined>(resolve => {
-            timer = setTimeout(() => resolve(undefined), remaining);
-          })]);
-        }
+        const pending = reader.read(deadline);
+        if (pending) chunk = await pending;
       } catch (error) { if (!signal.aborted) options?.onReadError?.(); throw error; }
-      finally { clearTimeout(timer); }
+      finally { reader.clearDeadline(); }
       if (signal.aborted) throw new AiError('cancelled');
       if (!chunk) {
         let incomplete = Boolean(event || data.length || (buffer.trim() && !buffer.startsWith(':')));
-        try { decoder.decode(); } catch { incomplete = true; }
+        if (reader.hasPartialCharacter()) incomplete = true;
         options?.onTail?.(incomplete);
         // A partial data/error frame cannot be silently discarded at the deadline.
         if (incomplete) throw new AiError('stream_interrupted');
@@ -45,8 +35,7 @@ export async function* readSse(
       }
       if (chunk.done) options?.onEof?.();
       else if (chunk.value.byteLength) options?.onBytes?.(chunk.value.byteLength);
-      try { buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true }); }
-      catch { throw new AiError('stream_interrupted', undefined, options?.utf8 ? { fieldPath: options.utf8 } : undefined); }
+      buffer += reader.decode(chunk, options?.utf8);
       if (buffer.length > 8_000_000) throw new AiError('invalid_output');
       while (buffer.length) {
         if (skipLineFeed && buffer.startsWith('\n')) buffer = buffer.slice(1);
@@ -80,10 +69,6 @@ export async function* readSse(
     if (error instanceof AiError) throw error;
     throw new AiError('stream_interrupted');
   } finally {
-    signal.removeEventListener('abort', cancel);
-    // A wrapper's cancel promise can wait for a sibling stream indefinitely.
-    // Once iteration has ended, cleanup cannot supply more protocol evidence.
-    void reader.cancel().catch(() => undefined);
-    reader.releaseLock();
+    reader.release();
   }
 }

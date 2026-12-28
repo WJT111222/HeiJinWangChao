@@ -1,22 +1,12 @@
+import { assemblyText } from './promptInspectorOutput';
 import { InjectionDetails } from './WorldbookControls';
 import { isStableContextMessage } from '../../prompts/contextMessage';
 import { useState } from 'react';
-import type { GameState } from '../../domain/state';
-import { composeSystemShop } from '../../workflows/systemShop';
-import { redactInspection } from '../../services/ai/inspection';
-import { browserCredentials } from '../../services/ai/credentials';
+import type { ReadablePreview } from '../../services/prompt/promptInspectorState';
 import { promptManifest } from '../../prompts/manifest';
-import { contextStatistics, estimateTokens } from '../../prompts/statistics';
-import type { StagePreview } from '../../prompts/preview';
+import { estimateTokens } from '../../prompts/statistics';
 
-type Preview = Extract<StagePreview, { ok: true }>;
-type ReadablePreview = {
-  injection?:Preview['injection'];
-  prompt: Pick<Preview['prompt'], 'messages' | 'messageSources'> & {
-    modules: Pick<Preview['prompt']['modules'][number], 'id' | 'customized'>[];
-  };
-  statistics: Preview['statistics'];
-};
+export { shopPromptPreview } from '../../services/prompt/promptInspectorState';
 
 type AssemblyActions = {
   onEdit: (id: string) => void;
@@ -26,7 +16,6 @@ type AssemblyActions = {
 export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyActions & { result: ReadablePreview }) {
   const [full, setFull] = useState(false);
   const { messages, messageSources, modules } = result.prompt;
-  const fullText = () => messages.map((message, index) => '[' + (index + 1) + ' · ' + message.role + ']\n' + message.content).join('\n\n');
   return <>
     {result.injection && <InjectionDetails report={result.injection} offline/>}
     <div className="pm-assembly-tools">
@@ -34,10 +23,10 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyA
         <button type="button" aria-pressed={!full} onClick={() => setFull(false)}>分块视图</button>
         <button type="button" aria-pressed={full} onClick={() => setFull(true)}>完整视图</button>
       </div>
-      <button type="button" onClick={() => onCopy(fullText())}>复制全文</button>
+      <button type="button" onClick={() => onCopy(assemblyText(messages))}>复制全文</button>
     </div>
     <p className="pm-sub">{messages.length} 条消息 · {result.statistics.characters.toLocaleString()} 字符 · 约 {result.statistics.estimatedTokens.toLocaleString()} Token</p>
-    {full ? <pre tabIndex={0} aria-label="完整组装全文">{fullText()}</pre> : <ol className="pm-message-list">
+    {full ? <pre tabIndex={0} aria-label="完整组装全文">{assemblyText(messages)}</pre> : <ol className="pm-message-list">
       {messages.map((message, index) => {
         const sources = messageSources[index] ?? [];
         const items = sources.flatMap(id => promptManifest.modules.find(item => item.id === id) ?? []);
@@ -61,16 +50,4 @@ export function PromptAssembly({ result, onEdit, onLongTerm, onCopy }: AssemblyA
       })}
     </ol>}
   </>;
-}
-
-export async function shopPromptPreview(state: GameState): Promise<ReadablePreview> {
-  const { messages, modules } = await composeSystemShop(state);
-  return {
-    prompt: {
-      messages: redactInspection(messages, browserCredentials()),
-      messageSources: messages.map(message => modules.filter(module => module.role === message.role).map(module => module.id)),
-      modules,
-    },
-    statistics: contextStatistics(messages),
-  };
 }

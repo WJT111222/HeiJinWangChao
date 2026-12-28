@@ -1,60 +1,26 @@
 import { DialogHeading } from '../DialogHeading';
 import { nativeLiteraryModule } from '../../prompts/literaryStory';
 import { narrativeRange } from './model';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { editablePrompt, promptManifest } from '../../prompts/manifest';
-import { loadMainWorldview } from '../../services/worldbook/mainWorldview';
 import { activeOfficialIds, type MainWorldview } from '../../domain/worldbook/mainWorldbook';
-import { WorldbookLibrary } from '../../services/storage/worldbookLibrary';
-import { watchWorldbookChanges } from './worldbookChanges';
-import { moduleActivation, selectPromptModules, comparePromptModes } from '../../prompts/selection';
-import {
-  browserPromptOrder,
-  movePromptOrder,
-  projectPromptOrder,
-  savePromptOrder,
-} from '../../prompts/order';
+import { moduleActivation } from '../../prompts/selection';
 import { estimateTokens } from '../../prompts/statistics';
 import { readPromptResource } from '../../prompts/loader';
-import { buildStagePreviews, inspectionStages, previewRoute } from '../../prompts/preview';
-import type { StagePreview } from '../../prompts/preview';
-import { creationInspectionEnabled, requestInspections, redactInspection, setCreationInspectionEnabled } from '../../services/ai/inspection';
-import { creationCompletionNames } from '../../services/ai/creationObservation';
-import { stageResponses } from '../../services/ai/stageResponses';
-import { StageResponseContent } from '../game/StageResponsesPanel';
-import { browserCredentials } from '../../services/ai/credentials';
-import { defaultAiConfig, readAiConfig } from '../../services/ai/configuration';
-import type { AiStage, AiTask } from '../../services/ai/configuration';
+import { inspectionStages } from '../../prompts/preview';
+import type { AiStage } from '../../services/ai/configuration';
 import { safeAiError } from '../../services/ai/errors';
 import type { SaveRepository } from '../../services/storage/saveRepository';
-import { loadCompanionProfile } from '../../services/local/companionProfile';
 import type { Settings } from './model';
-import { ContextInspection, TokenStatistics } from './ContextInspection';
 import type { PromptModule } from '../../prompts/manifest';
-import { parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides, subscribePromptOverrides } from '../../prompts/overrides';
-import { nativeDeliveryId, presetSettingsKey } from '../../presets/settings';
-import { listenForMode } from './TavernAssistant';
-import { captureAssistantSelection } from '../../presets/library';
-import { isOracleId } from '../../presets/meowssiah/versions';
-import { PromptAssembly, shopPromptPreview } from './PromptAssembly';
+import { parsePromptScheme, promptOverride, promptOverrides, savePromptOverrides } from '../../prompts/overrides';
+import { usePromptInspector } from './usePromptInspector';
+import { PromptRequestInspection, stages } from './PromptRequestInspection';
+import { downloadPromptScheme } from './promptInspectorOutput';
+import { PromptAssembly } from './PromptAssembly';
 import { PromptModuleEditor } from './PromptModuleEditor';
 import './prompt-manager.css';
 
-const stages: Record<AiTask, string> = {
-  story: '正文生成',
-  entities: '人物与实体', variables: '主角与现场',
-  world: '场外与网络',
-  memory: '记忆维护（独立任务）',
-};
-
-function CreationResponse({ id, label }: { id: string; label: string }) {
-  const responses = useSyncExternalStore(stageResponses.subscribe, stageResponses.getSnapshot);
-  const record = responses.find(item => item.stage === 'creation' && item.id === id);
-  return <details>
-    <summary>查看创角补全响应</summary>
-    {record ? <StageResponseContent record={record} label={label} /> : <p>本次响应已从临时缓存移除。</p>}
-  </details>;
-}
 const categories: Record<string, string> = {
   identity: '身份',
   worldbook: '世界书',
@@ -163,26 +129,6 @@ function variableModule(domain: string, part: VariablePart, format: 'json' | 'te
   const modules = promptManifest.modules;
   return (format === 'text' && modules.find((item) => item.id === `${id}.text`)) || modules.find((item) => item.id === id);
 }
-function initialOrder() {
-  try {
-    return { orders: browserPromptOrder(), error: '' };
-  } catch {
-    return {
-      orders: {},
-      error: '排序配置损坏或无法读取；未覆盖原数据，请主动恢复默认或重新保存合法排序。',
-    };
-  }
-}
-function configuration() {
-  try {
-    return readAiConfig(localStorage);
-  } catch {
-    return defaultAiConfig();
-  }
-}
-function currentPresetSettings() {
-  try { return localStorage.getItem(presetSettingsKey); } catch { return null; }
-}
 
 export function PromptInspector({
   settings, presetOwnsWriting = false,
@@ -204,134 +150,31 @@ export function PromptInspector({
   onClearLegacyTheater?: () => void;
   onPromptChange?: <K extends keyof PromptSettings>(key: K, value: PromptSettings[K]) => void;
 }) {
-  const [initial] = useState(initialOrder);
-  const overrides = useSyncExternalStore(subscribePromptOverrides, promptOverrides, promptOverrides);
-  const presetConfiguration = useSyncExternalStore(listenForMode, currentPresetSettings);
+  const {
+    overrides, flags, notice, setNotice, page, setPage, advancedOpened, showAdvanced,
+    stage, busy, preview, safe, invalidate, copy, order, assembly, advanced, inspection,
+  } = usePromptInspector({
+    settings, savedSettings, presetOwnsWriting, repository, activeSaveId, currentSaveId, currentRevision, onOrderDirtyChange,
+  });
+  const { selectionInput, modeDifference, ordered, effective } = order;
+  const { shopPreview, selectedShop } = assembly;
+  const { mode, domains, saves, saveId } = advanced;
   const [editId, setEditId] = useState<string>();
   const [editingTextDirty, setEditingTextDirty] = useState(false);
   const [schemeOpen, setSchemeOpen] = useState(false);
   const importSchemeFile = useRef<HTMLInputElement>(null);
-  const [worldbookRevision, setWorldbookRevision] = useState(0);
   const custom = (id: string) => promptOverride(id, overrides)
     ?? (id === 'theater.novel' ? savedSettings.theaterPrompt : undefined);
   const label = (id: string) => editId === id && editingTextDirty ? '尚未保存'
     : custom(id) === undefined ? '官方默认' : '已自定义';
-  const [orders, setOrders] = useState(initial.orders);
-  const [dirty, setDirty] = useState(false);
-  useLayoutEffect(() => { onOrderDirtyChange?.(dirty); }, [dirty, onOrderDirtyChange]);
-  const [notice, setNotice] = useState(initial.error);
-  const [stage, setStage] = useState<AiStage>('story');
-  const [mode, setMode] = useState<'opening' | 'regular'>('opening');
-  const [domains, setDomains] = useState<string[]>([]);
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState<'list' | 'read' | 'advanced' | 'assembled'>(currentSaveId ? 'assembled' : 'list');
-  // Keep disclosure state once opened, without building the advanced view on every library visit.
-  const [advancedOpened, setAdvancedOpened] = useState(false);
-  function showAdvanced() {
-    setAdvancedOpened(true);
-    setPage('advanced');
-  }
   const [group, setGroup] = useState<GroupKey | 'all'>('all');
   const [variable, setVariable] = useState<{ domain: string; part: VariablePart; format: 'json' | 'text' } | null>(null);
   const [moduleId, setModuleId] = useState('');
   const [editorSource, setEditorSource] = useState<{ id: string; official: string; current: string }>();
   const [source, setSource] = useState('');
   const [sourceModuleId, setSourceModuleId] = useState('');
-  const [saves, setSaves] = useState<Awaited<ReturnType<SaveRepository['list']>>>([]);
-  const [saveId, setSaveId] = useState(activeSaveId ?? '');
-  const [previews, setPreviews] = useState<Partial<Record<AiStage, StagePreview>>>({});
-  const [shopPreview, setShopPreview] = useState<{ saveId: string; result?: Awaited<ReturnType<typeof shopPromptPreview>> }>();
-  const [shopSelected, setShopSelected] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [view, setView] = useState('preview');
-  const [requestId, setRequestId] = useState('');
-  const [recordCreation, setRecordCreation] = useState(creationInspectionEnabled);
-  const generation = useRef(0);
-  const records = useSyncExternalStore(
-    requestInspections.subscribe,
-    requestInspections.getSnapshot,
-  );
-  const secrets = browserCredentials();
-  const config = configuration();
-  const route = previewRoute(config, stage);
-  const [flags, setFlags] = useState<Pick<MainWorldview, 'edition' | 'official'>>();
-  const selectedSave = page === 'assembled' ? currentSaveId : saveId;
-  useEffect(() => {
-    let ticket = 0;
-    async function refresh() {
-      const current = ++ticket;
-      const opened = await WorldbookLibrary.open();
-      if (!opened.ok) {
-        if (current === ticket) {
-          setFlags(undefined);
-          setNotice(opened.code === 'blocked' || opened.code === 'outdated' ? opened.message : '世界书库不可用，无法确认官方开关。');
-        }
-        return;
-      }
-      try {
-        const result = await opened.library.shelf();
-        const edition = selectedSave && repository ? await repository.readOfficialEdition(selectedSave) : undefined;
-        if (current === ticket) {
-          setFlags(result.ok ? { official: result.official, edition } : undefined);
-          if (!result.ok) setNotice(result.code === 'outdated' ? result.message : '世界书配置读取失败，请在世界书页面检查书库。');
-        }
-      } catch {
-        if (current === ticket) {
-          setFlags(undefined);
-          setNotice('当前存档的世界书版本读取失败，请重新选择存档。');
-        }
-      } finally { opened.library.close(); }
-    }
-    void refresh();
-    const stop = watchWorldbookChanges(() => { generation.current++; setBusy(false); setPreviews({}); setWorldbookRevision(value => value + 1); void refresh(); });
-    return () => { ticket++; stop(); };
-  }, [repository, selectedSave]);
-  const preview = previews[stage];
-  const selectedBooks = preview?.ok && preview.prompt.official
-    ? { official: preview.prompt.official, edition: preview.prompt.edition } : flags;
-  const selectionInput = { worldview: selectedBooks && { ...selectedBooks, books: [] }, stage, mode, settings, domains, cotAllowed: route.cotAllowed };
-  const selected = selectPromptModules(selectionInput);
-  const modeDifference = comparePromptModes(selectionInput);
-  const effective = projectPromptOrder(orders, selected);
-  const ordered = [...selected].sort(
-    (a, b) => (effective[a.id] ?? a.defaultOrder) - (effective[b.id] ?? b.defaultOrder),
-  );
   const module = promptManifest.modules.find((item) => item.id === moduleId);
-  const stageRecords = records.filter(
-    (record) =>
-      record.scope?.kind === 'stage' &&
-      record.stage === stage &&
-      record.scope.mode === mode &&
-      (!(page === 'assembled' ? currentSaveId : saveId) || record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId)),
-  );
-  const connectionRecords = records.filter((record) => !record.scope);
-  const selectedShop = shopSelected && !!shopPreview && currentSaveId === shopPreview.saveId;
-  const shopRecords = records.filter(record => record.scope?.kind === 'system-shop' && record.scope.saveId === (page === 'assembled' ? currentSaveId : saveId));
-  const memoryRecords = records.filter((record) => record.scope?.kind === 'memory' && (!saveId || record.scope.saveId === saveId));
-  const creationRecords = records.filter(record => record.scope?.kind === 'creation');
-  const availableRecords = [...stageRecords, ...shopRecords, ...memoryRecords, ...creationRecords, ...connectionRecords];
-  const actual = availableRecords.find((record) => record.id === requestId) ?? stageRecords[0] ?? creationRecords[0];
-  const safe = <T,>(value: T) => redactInspection(value, secrets);
-  useEffect(() => {
-    let disposed = false;
-    if (repository)
-      repository
-        .list()
-        .then((list) => {
-          if (!disposed) {
-            const readable = list.filter(save => save.status === 'readable');
-            setSaves(readable);
-            setSaveId((current) => current || readable[0]?.saveId || '');
-          }
-        })
-        .catch(() => {
-          if (!disposed) setNotice('存档列表读取失败，未修改任何存档。');
-        });
-    return () => {
-      disposed = true;
-      generation.current++;
-    };
-  }, [repository]);
   useEffect(() => {
     let disposed = false;
     if (!moduleId) return;
@@ -351,94 +194,11 @@ export function PromptInspector({
       disposed = true;
     };
   }, [moduleId]);
-  function invalidate() {
-    generation.current++;
-    setPreviews({});
-    setBusy(false);
-    setRequestId('');
-  }
   function changePrompt(field: SwitchField, value: boolean) {
     // 在通知父组件之前使当前预览和所有在途组装失效。
     invalidate();
     setNotice('写作偏好已修改，请重新组装预览。');
     onPromptChange?.(field, value);
-  }
-  async function assemble(live = false) {
-    const target = live ? currentSaveId : saveId;
-    if (!repository || !target) {
-      setNotice('没有已选存档，无法组装游戏上下文。仍可浏览模块原文与固定顺序。');
-      return;
-    }
-    const ticket = ++generation.current;
-    setPreviews({});
-    if (live) setShopPreview(undefined);
-    setBusy(true);
-    setNotice('正在读取存档并组装预览，不发送模型请求。');
-    const captured = structuredClone({ settings: live ? savedSettings : settings, mode, domains, orders, config: configuration() });
-    try {
-      const { state, draft, instance } = await repository.loadGame(target);
-      if (live && state.system) {
-        const result = await shopPromptPreview(state).catch(() => undefined);
-        if (ticket !== generation.current) return;
-        setShopPreview({ saveId: target, result });
-      }
-      const actualMode = draft?.turnKind ?? (state.turnNumber ? 'regular' : 'opening');
-      const companionProfile = loadCompanionProfile(localStorage, state);
-      const preset = live && captureAssistantSelection();
-      const [historyActions, oracle] = await Promise.all([
-        preset && preset !== nativeDeliveryId && state.journal.length
-          ? repository.recentStoryActions(state, captured.settings.memory.immediateWindowSize) : undefined,
-        typeof preset === 'object' && isOracleId(preset?.definition.id) ? repository.readOracleNote(target) : undefined,
-      ]);
-      const result = await buildStagePreviews(
-        {
-          state,
-          draft,
-          settings: captured.settings,
-          mode: live ? actualMode : captured.mode,
-          domains: live ? undefined : captured.domains,
-          orderPreferences: live ? browserPromptOrder() : captured.orders,
-          userInput: draft?.userInput ?? '',
-          companionProfile,
-          historyActions,
-          oracleNote: oracle?.note?.text,
-        },
-        captured.config,
-        draft && (() => repository.prepareWorldview(draft, true, instance ?? null).then(source => source.worldview)),
-        async () => loadMainWorldview(await repository.readOfficialEdition(target, instance ?? null)),
-      );
-      if (ticket !== generation.current) return;
-      if (live) setMode(actualMode);
-      const safeResult = redactInspection(result, browserCredentials());
-      for (const value of inspectionStages) {
-        const original = result[value], safePreview = safeResult[value];
-        if (original.ok && safePreview.ok) safePreview.contentRedacted = safePreview.prompt.messages.some((message, index) => message.content !== original.prompt.messages[index].content);
-      }
-      setPreviews(safeResult);
-      setNotice('预览已组装；未发送 API 请求、未执行回合、未写入正式存档。');
-    } catch {
-      if (ticket === generation.current) setNotice('预览无法读取合法存档或设置；原数据未被修改。');
-    } finally {
-      if (ticket === generation.current) setBusy(false);
-    }
-  }
-  useEffect(() => {
-    if (page === 'assembled') void assemble(true);
-    else setBusy(false);
-    return () => { generation.current++; };
-    // Only a new saved basis triggers reassembly; progress and selected stage reuse the result.
-  }, [page, currentSaveId, currentRevision, savedSettings, overrides, worldbookRevision, presetOwnsWriting, presetConfiguration]);
-  function openRecentRequest() {
-    const record = selectedShop ? shopRecords[0] : records.find(item => item.stage === stage && item.scope?.kind === 'stage' && item.scope.saveId === currentSaveId);
-    setSaveId(currentSaveId ?? '');
-    if (record?.scope) setMode(record.scope.mode);
-    setRequestId(record?.id ?? '');
-    setView('actual');
-    showAdvanced();
-  }
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); setNotice('已复制。'); }
-    catch { setNotice('未能访问剪贴板，可选中文本复制。'); }
   }
   async function edit(id: string) {
     try {
@@ -462,46 +222,6 @@ export function PromptInspector({
       savePromptOverrides({ ...promptOverrides(), ...added });
       setNotice('已导入 ' + Object.keys(added).length + ' 项覆盖。');
     } catch { setNotice('未能读取或保存提示词方案。'); }
-  }
-  function exportScheme() {
-    const theater = savedSettings.theaterPrompt;
-    const next = { ...(theater === undefined ? {} : { 'theater.novel': theater }), ...promptOverrides() };
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ overrides: next }, null, 2) + '\n'], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'heijin-prompt-overrides.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  function move(id: string, direction: number) {
-    const item = ordered.find((entry) => entry.id === id)!;
-    const peers = ordered.filter(
-      (entry) => entry.reorderable && entry.orderGroup === item.orderGroup,
-    );
-    const other = peers[peers.findIndex((entry) => entry.id === id) + direction];
-    if (!other) return;
-    try {
-      setOrders(movePromptOrder(orders, id, other.id));
-      setDirty(true);
-      invalidate();
-      setNotice('合法排序尚未保存；切换阶段/模式会保留此编辑。');
-    } catch {
-      setNotice('排序不合法，固定模块和跨组交换已拒绝。');
-    }
-  }
-  function saveOrder(reset = false) {
-    try {
-      const next = reset ? {} : orders;
-      savePromptOrder(localStorage, next);
-      setOrders(next);
-      setDirty(false);
-      invalidate();
-      setNotice(
-        reset ? '已恢复并保存默认排序。' : '排序已独立保存，后续阶段请求及重新预览会应用。',
-      );
-    } catch {
-      setNotice('排序保存失败，原配置未被覆盖。');
-    }
   }
   const text = query.trim().toLowerCase();
   const matches = (item: PromptModule) =>
@@ -649,7 +369,7 @@ export function PromptInspector({
             <button type="button" aria-label="关闭提示词方案" onClick={() => setSchemeOpen(false)}>关闭 ×</button>
           </DialogHeading>
           <div className="pm-assembly-tools">
-            <button type="button" onClick={exportScheme}>导出全部自定义</button>
+            <button type="button" onClick={() => downloadPromptScheme(savedSettings.theaterPrompt)}>导出全部自定义</button>
             <button type="button" onClick={() => importSchemeFile.current?.click()}>导入方案</button>
             <button type="button" onClick={() => restore()}>全部恢复默认</button>
           </div>
@@ -820,12 +540,12 @@ export function PromptInspector({
         <div className="pm-pagebar">
           <h4 className="pm-title">完整组装</h4>
           <button type="button" onClick={() => setPage('list')}>模块库</button>
-          <button type="button" onClick={openRecentRequest} disabled={selectedShop && !shopRecords.length}>最近实际请求</button>
+          <button type="button" onClick={assembly.openRecentRequest} disabled={selectedShop && !assembly.hasShopRecord}>最近实际请求</button>
           <button type="button" className="pm-advanced" onClick={() => showAdvanced()}>高级</button>
         </div>
         <div className="pm-seg pm-stage-tabs" role="group" aria-label="当前组装阶段">
-          {inspectionStages.map(value => <button type="button" key={value} aria-pressed={!selectedShop && stage === value} onClick={() => { setShopSelected(false); setStage(value); }}>{stages[value]}</button>)}
-          {shopPreview && shopPreview.saveId === currentSaveId && <button type="button" aria-pressed={selectedShop} onClick={() => setShopSelected(true)}>商城刷新</button>}
+          {inspectionStages.map(value => <button type="button" key={value} aria-pressed={!selectedShop && stage === value} onClick={() => assembly.selectStage(value)}>{stages[value]}</button>)}
+          {shopPreview && shopPreview.saveId === currentSaveId && <button type="button" aria-pressed={selectedShop} onClick={assembly.selectShop}>商城刷新</button>}
         </div>
         <p className="pm-sub">当前存档 · 本地组装，尚未发送</p>
         {busy ? <p role="status">正在组装当前存档…</p> : selectedShop && shopPreview
@@ -862,10 +582,7 @@ export function PromptInspector({
             检查阶段
             <select
               value={stage}
-              onChange={(event) => {
-                setStage(event.target.value as AiStage);
-                setRequestId('');
-              }}
+              onChange={(event) => advanced.selectStage(event.target.value as AiStage)}
             >
               {inspectionStages.map((value) => (
                 <option value={value} key={value}>
@@ -878,10 +595,7 @@ export function PromptInspector({
             回合模式
             <select
               value={mode}
-              onChange={(event) => {
-                setMode(event.target.value as typeof mode);
-                invalidate();
-              }}
+              onChange={(event) => advanced.selectMode(event.target.value as typeof mode)}
             >
               <option value="opening">开局回合</option>
               <option value="regular">普通回合</option>
@@ -891,10 +605,7 @@ export function PromptInspector({
             预览存档
             <select
               value={saveId}
-              onChange={(event) => {
-                setSaveId(event.target.value);
-                invalidate();
-              }}
+              onChange={(event) => advanced.selectSave(event.target.value)}
             >
               <option value="">请选择真实存档</option>
               {saves.map((save) => (
@@ -907,7 +618,7 @@ export function PromptInspector({
           <button
             className="pm-primary"
             disabled={!repository || !saveId || busy}
-            onClick={() => void assemble()}
+            onClick={() => void advanced.assemble()}
           >
             {busy ? '组装中…' : '生成四阶段组装预览（不联网）'}
           </button>
@@ -918,7 +629,7 @@ export function PromptInspector({
         </div>
         <div className="stage-stat-cards">
           {inspectionStages.map((value) => {
-            const result = previews[value];
+            const result = advanced.previews[value];
             return (
               <section key={value}>
                 <strong>{stages[value]}</strong>
@@ -960,14 +671,7 @@ export function PromptInspector({
                 <input
                   type="checkbox"
                   checked={domains.includes(domain)}
-                  onChange={(event) => {
-                    setDomains(
-                      event.target.checked
-                        ? [...domains, domain]
-                        : domains.filter((value) => value !== domain),
-                    );
-                    invalidate();
-                  }}
+                  onChange={(event) => advanced.selectDomain(domain, event.target.checked)}
                 />
                 {domain}
               </label>
@@ -1013,14 +717,14 @@ export function PromptInspector({
                         <button
                           aria-label={`上移 ${item.id}`}
                           disabled={position <= 0}
-                          onClick={() => move(item.id, -1)}
+                          onClick={() => order.move(item.id, -1)}
                         >
                           ↑
                         </button>
                         <button
                           aria-label={`下移 ${item.id}`}
                           disabled={position >= peers.length - 1}
-                          onClick={() => move(item.id, 1)}
+                          onClick={() => order.move(item.id, 1)}
                         >
                           ↓
                         </button>
@@ -1033,144 +737,13 @@ export function PromptInspector({
               })}
             </ol>
             <div className="inspector-actions">
-              <button onClick={() => saveOrder(true)}>恢复默认顺序</button>
-              <button className="pm-primary" disabled={!dirty} onClick={() => saveOrder()}>
+              <button onClick={() => order.saveOrder(true)}>恢复默认顺序</button>
+              <button className="pm-primary" disabled={!order.dirty} onClick={() => order.saveOrder()}>
                 保存提示词排序
               </button>
             </div>
           </section>
-          <section aria-label="上下文与统计" className="inspector-context">
-            <h5>上下文与统计</h5>
-            <label>
-              数据来源
-              <select value={view} onChange={(event) => setView(event.target.value)}>
-                <option value="preview">组装预览（未发送）</option>
-                <option value="actual">实际请求快照</option>
-              </select>
-            </label>
-            {view === 'preview' ? (
-              <>
-                <p>
-                  模型路由：{safe(route.channelName)} / {safe(route.model)} {route.protocol}
-                </p>
-                <p>组装预览不会调用 API；没有实际使用量。</p>
-                <TokenStatistics statistics={preview?.ok ? preview.statistics : undefined} />
-                {preview?.ok ? (
-                  <ContextInspection
-                    key={`preview-${generation.current}-${stage}`}
-                    messages={preview.prompt.messages}
-                    modules={preview.prompt.modules}
-                    statistics={preview.statistics}
-                    contentRedacted={preview.contentRedacted}
-                  />
-                ) : (
-                  <p className="notice">
-                    {preview
-                      ? preview.reason
-                      : '请先选择真实存档并主动组装预览；变量/世界需要合法已选正文草稿。'}
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <p>
-                  只记录客户端真实发送尝试的脱敏副本，不代表服务已收到或游戏已结算。最多保留本会话内存中的
-                  12 条，刷新即清空。
-                </p>
-                {!stageRecords.length && actual?.scope?.kind !== 'system-shop' && actual?.scope?.kind !== 'creation' && (
-                  <p className="notice">
-                    此阶段/模式没有实际请求快照。正文、变量和世界支持手动生成；不会用组装预览冒充发送。
-                  </p>
-                )}
-                <p>记忆维护快照在选择请求中独立标识，不属于四阶段或开局/普通回合预览。</p>
-                <label><input type="checkbox" checked={recordCreation} onChange={event => {
-                  const enabled = event.target.checked;
-                  try { setCreationInspectionEnabled(enabled); } catch { return; }
-                  setRecordCreation(enabled);
-                  if (!enabled) {
-                    requestInspections.clearCreation();
-                    stageResponses.clearCreation();
-                  }
-                }} />记录创角补全请求与响应</label>
-                <label>
-                  选择请求
-                  <select
-                    value={actual?.id ?? ''}
-                    onChange={(event) => setRequestId(event.target.value)}
-                  >
-                    <option value="">选择真实请求</option>
-                    {availableRecords.map((record) => (
-                      <option key={record.id} value={record.id}>
-                        {record.scope
-                          ? record.scope.kind === 'creation' ? `创角补全 · ${creationCompletionNames[record.scope.creationKind]}`
-                            : record.scope.kind === 'system-shop' ? '系统商城刷新' : record.scope.kind === 'memory' ? `记忆维护 ${record.scope.memoryTask}` : `${record.scope.mode} ${record.stage === 'imagePrompt' ? '生图提示词' : record.stage === 'theater' ? '小剧场' : record.stage === 'phone' ? '手机私聊' : stages[record.stage]}`
-                          : '连接测试（非游戏阶段）'}{' '}
-                        · {record.createdAt} · {record.status}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  onClick={() => {
-                    requestInspections.clear();
-                    stageResponses.clearCreation();
-                    setRequestId('');
-                  }}
-                >
-                  清空内存请求记录
-                </button>
-                <TokenStatistics statistics={actual?.statistics} />
-                {actual && (
-                  <div>
-                    <p>
-                      路由：{safe(actual.route.channelName)} / {safe(actual.route.model)} /{' '}
-                      {actual.route.protocol}
-                    </p>
-                    <p>
-                      {actual.scope
-                        ? actual.scope.kind === 'creation' ? `创角补全 · ${creationCompletionNames[actual.scope.creationKind]}`
-                          : actual.scope.kind === 'system-shop' ? `系统商城刷新 / 存档版本 ${actual.scope.revision}` : actual.scope.kind === 'memory' ? `记忆维护 / ${actual.scope.memoryTask} / 存档版本 ${actual.scope.revision}` : `${actual.scope.mode} / ${actual.stage === 'imagePrompt' ? '生图提示词' : actual.stage === 'theater' ? '小剧场' : actual.stage === 'phone' ? '手机私聊' : stages[actual.stage]} / 存档版本 ${actual.scope.revision}`
-                        : '连接测试；没有游戏阶段或模块组装'}
-                    </p>
-                    <p>
-                      状态：
-                      {actual.status === 'received'
-                        ? '收到完整文本响应（不代表候选校验或正式提交）'
-                        : actual.status === 'pending'
-                          ? '发送尝试进行中'
-                          : `请求失败：${actual.errorCode}`}
-                    </p>
-                    {actual.presetSampling && <ul aria-label="预设采样参数">
-                      {actual.presetSampling.map((item) => (
-                        <li key={item.field}>
-                          {item.field} · 预设 {item.desired} · {'sent' in item ? `已发送 ${item.sent}` :
-                            `未发送（${{ known_capability: '已知模型限制', remembered_rejection: '该路由此前明确拒绝', channel_setting: '渠道设置关闭' }[item.omission]}）`}
-                        </li>
-                      ))}
-                    </ul>}
-                    <ol>
-                      {actual.scope?.modules.map((item) => (
-                        <li key={item.id}>
-                          {item.order} · {item.id}{item.customized ? ' · 已自定义' : ''} · {item.role} · {item.characters} 字符 · 估算 ≈{' '}
-                          {item.estimatedTokens} Token
-                        </li>
-                      ))}
-                    </ol>
-                    {actual.scope?.memoryTask === 'memory.npc_summarize' ? <p className="notice">NPC私人维护仅展示模块结构与用量，不在此界面开放人物身份或私人请求正文。</p> : <ContextInspection
-                      key={actual.id}
-                      messages={actual.messages}
-                      body={actual.body}
-                      modules={actual.scope?.modules ?? []}
-                      statistics={actual.statistics}
-                      contentRedacted={actual.contentRedacted}
-                    />}
-                    {actual.scope?.kind === 'creation' && <CreationResponse key={`creation-response-${actual.id}`} id={actual.scope.responseId}
-                      label={creationCompletionNames[actual.scope.creationKind]} />}
-                  </div>
-                )}
-              </>
-            )}
-          </section>
+          <PromptRequestInspection {...inspection} />
       </div>
       </section>}
     </div>
