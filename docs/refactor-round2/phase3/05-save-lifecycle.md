@@ -43,7 +43,7 @@
 
 1. [干净主线普通 CI](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52155596338) 在开发基准通过 457 个文件、10,337 项测试，双端核心 250 项，历史库 Chromium 与 WebKit 各 60 项，存档恢复 65 项通过、11 项既有条件跳过。
 2. [测试先行提交](https://github.com/WJT111222/HeiJinWangChao/commit/18c48133c8a4743d1e454a6916d7ff02e43ec7c2) 相对基准只增加测试。[拆分前对照](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52169081166) 的 [npm run check](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52169081166/job/161320160249) 通过 458 个文件、10,348 项。原有 457 个文件仅 workflow-inspection 增加 1 项，另有新的 save-lifecycle 10 项。[双端存档专项](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52169081166/job/161320160365) 通过 75 项、原有条件跳过 11 项。两种浏览器历史库各 60 项通过。
-3. 最终版保留上述对照用例，另直接调用拆出的 `readStoredState`，在调用方的写事务内观察旧档回写，主动抛错后复查原始值。最终提交、文件统计、同组对照结果和普通 CI 原始日志登记在 [PR #492 正文](https://github.com/WJT111222/HeiJinWangChao/pull/492)，避免仅因抄录结果改变已验提交。
+3. 初审版保留上述对照用例，另直接调用拆出的 `readStoredState`，在调用方的写事务内观察旧档回写，主动抛错后复查原始值。[初审提交 5d1187b475d3f394a8337774d75397589b8c6560](https://github.com/WJT111222/HeiJinWangChao/commit/5d1187b475d3f394a8337774d75397589b8c6560) 对应 3 个提交、6 个文件、+506 / −126。[普通 CI #52171845076](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52171845076) 用时 27 分 59 秒，10/10 必跑门禁通过，14 个作业成功、3 个按调度跳过、0 个失败。[工程检查](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52171845076/job/161328698914) 使用 Node 24.22.3，458 个测试文件、10,349 项通过。这组数字仅适用于初审提交。
 
 | 证据 | 验证内容 |
 | --- | --- |
@@ -52,10 +52,30 @@
 | [backup-ui](../../../e2e/backup-ui.spec.ts) | 桌面、手机各走五组同键覆盖，分别从默认国内档、显式 V2/V3、已导入 V2/V3 出发。建档后刷新，取消删除，再从另一标签覆盖。验证旧实例冲突、旧确认禁用、原始数据和重读一致，重新选择删除后刷新。五种输入与同一输入重复五轮分别计数。 |
 | 既有专项 | saveRepository、city-night、global-worldbook-storage、global-geography-storage 覆盖创建、版本选择、历史投影和并发写入。save-backup、两组 snapshot-comparison、turn-undo、history-recovery-protection、unreadable-saves 等覆盖实例、修订号、损坏档、导出、恢复和回滚。双端核心含连续正式回合及重开读档。 |
 
+## 复审补验
+
+初审时缺少以下两条末笔请求成功后中止的直接验证，以及同一输入的双端连续五轮记录。复审补丁只修改两份既有测试和本报告。复核原 PR 正文及仓库报告时，两者均指向上文分支和初审提交，无法从这两处追溯转交材料中的其他版本、文件名或统计。补验提交、完整差异和对应的普通 CI 运行以 [PR #492 正文](https://github.com/WJT111222/HeiJinWangChao/pull/492) 的独立记录为准。
+
+| 入口 | 中止时机与核验结果 |
+| --- | --- |
+| [兼容保存](../../../src/tests/saveRepository.test.ts#L122) | 完成两回合并生成仅有草稿诊断的待结算草稿。在正式档写入后的末笔 `workflowInspection.delete(saveId)` 成功事件内中止。复读原始导出，正式档、草稿、回执、撤回、控制行和诊断均与保存前严格相等。 |
+| [不可读删除](../../../src/tests/unreadable-saves.test.ts#L250) | 在关联清理后的末笔 `saves.delete(saveId)` 成功事件内中止。前后逐表比对主库全部原始键和值，核对未发送剧场、图片成功通知。 |
+
+两例都经公开入口执行，观测到请求成功后事务中止、请求方收到 `TRANSACTION_ABORTED`，操作期间各只开启一笔事务。两份文件合跑 64/64 通过。Node 24.22.3 下另行执行 `npm run prompts:check`，6 个文件、141/141 通过。
+
+独立稳定性复验只选取 [同版本覆盖后旧删除确认失效，重读后可删除 · 已导入 V3](../../../e2e/backup-ui.spec.ts#L334)，保留既有取消、跨页覆盖、旧实例冲突、确认失效、重读、删除与刷新后原始记录为空的断言。先 desktop 再 mobile，每端单独执行 `--repeat-each=5 --workers=1 --retries=0 --forbid-only --trace=on`。两端均为 Chromium，手机使用仓库 mobile 配置。与五种输入各执行一次的用例分开计数。
+
+| 项目 | 第 1 至 5 轮耗时（秒） | 通过 / 失败 / 跳过 |
+| --- | --- | --- |
+| desktop | 15.7、14.5、14.7、12.2、13.0 | 5 / 0 / 0 |
+| mobile | 11.1、10.6、11.0、10.2、10.3 | 5 / 0 / 0 |
+
+复验在初审提交加两项测试的工作区执行，生产目录和浏览器用例与初审提交一致。Playwright 浏览器下载被执行环境拒绝（HTTP 403），按现有 `CHROMIUM_PATH` 配置使用系统 Chromium 154.0.8037.57。逐轮日志与从各自 trace 提取的失效确认截图随交付材料保留，未提交到仓库。
+
 ## 复核与限制
 
 首版新增场景在复核时发现把覆盖通知误当成手动编辑，点击已经失效的确认按钮会等待超时。按 App 实际分支改为同时检查按钮禁用、提示文本、仓库冲突及数据不变，原手动编辑用例未动。[首轮运行](https://github.com/WJT111222/HeiJinWangChao/actions/runs/52168689340) 因同 PR 更新被调度器取消，未计为通过。未增加重试、时限或跳过项。
 
-本次云端执行器离线，采用 GitHub 独立分支和普通 CI 的干净检出、Node 24、锁文件安装与真实浏览器。测试使用合成存档及 Mock，未模拟物理断电或穷举所有跨页时序。附属库晚清理以受控键和实际同 ID 重建验证，不保证两个库原子提交。未启动严格全量。
+初审使用 GitHub 普通 CI，复审补验使用独立检出和锁文件安装。测试使用合成存档及 Mock，未模拟物理断电或穷举所有跨页时序。附属库晚清理以受控键和实际同 ID 重建验证，不保证两个库原子提交。未启动严格全量。
 
 未改界面、正式结算、备份文件、存档格式、提示词、模型请求、依赖、工作流或历史预期。后续拆分未实施。需要回退时整体反向撤销该 PR 的代码、测试及文档即可，无需转换玩家数据。
