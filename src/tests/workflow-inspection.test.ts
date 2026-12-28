@@ -417,3 +417,39 @@ it.each(['sync', 'async', 'abort', 'cancel', 'primary'] as const)(
     } finally { repo.close(); }
   },
 );
+
+it.each([
+  ['get', 'async'], ['put', 'async'], ['get', 'abort'], ['put', 'abort'], ['put', 'cancel'],
+] as const)('撤回诊断 %s / %s 只在可选请求被中断且未取消时重做业务事务', async (method, mode) => {
+  const repo = await SaveRepository.open('undo-inspection', new IDBFactory());
+  try {
+    const { saveId } = await repo.create(worldState());
+    const first = await repo.commitTurn(submission(await capture(repo), ''));
+    const retained = await repo.loadWorkflowInspection(saveId);
+    expect(retained.turns).toHaveLength(1);
+    const second = await repo.commitTurn(submission(await capture(repo), ''));
+    const before = await repo.exportRaw(saveId);
+    const controller = new AbortController();
+    const fault = failInspection(method, mode === 'cancel' ? controller : mode);
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    try {
+      const result = repo.undoTurn({ saveId, expectedRevision: second.state.revision, expectedDraft: second.draft,
+        operationId: 'inspection-undo', signal: controller.signal });
+      if (mode === 'cancel') await expect(result).rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+      else expect((await result).state.journal).toEqual(first.state.journal);
+      const stores = ['saves', 'drafts', 'turnReceipts', 'turnUndo', 'saveControls'];
+      expect(fault.calls()).toBe(1);
+      expect(transactions.mock.calls).toEqual([
+        [[...stores, workflowInspectionStore], 'readwrite'],
+        ...(mode === 'abort' ? [[stores, 'readwrite']] : []),
+      ]);
+    } finally { transactions.mockRestore(); fault.restore(); }
+    const after = await repo.exportRaw(saveId);
+    if (mode === 'cancel') expect(after).toStrictEqual(before);
+    else {
+      expect(after.records.turnReceipts).toHaveLength(0);
+      expect(after.records.workflowInspection).toStrictEqual(before.records.workflowInspection);
+      expect(await repo.loadWorkflowInspection(saveId)).toStrictEqual(retained);
+    }
+  } finally { repo.close(); }
+});

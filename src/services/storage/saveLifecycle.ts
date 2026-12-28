@@ -1,3 +1,4 @@
+import { clearTurnReceipts } from './turnReceipts';
 import { clearDraftInspection, deleteWorkflowInspection, inspectionTransaction } from './updateInspection';
 import { bookStore } from './bookCache';
 import { oracleStore } from './oracleNotes';
@@ -38,9 +39,7 @@ export async function storedInstance(tx: IDBTransaction, key: IDBValidKey): Prom
 export async function deleteRecords(tx: IDBTransaction, key: IDBValidKey): Promise<void> {
   await request(tx.objectStore('drafts').delete(key));
   await deleteWorkflowInspection(tx, key);
-  const receipts = tx.objectStore('turnReceipts');
-  const keys = await request(receipts.index('saveId').getAllKeys(key));
-  for (const receiptKey of keys) await request(receipts.delete(receiptKey));
+  await clearTurnReceipts(tx, key);
   await clearUndoRecords(tx, key);
   await request(tx.objectStore(oracleStore).delete(key));
   await request(tx.objectStore(bookStore).delete(IDBKeyRange.bound([key],[key,[]])));

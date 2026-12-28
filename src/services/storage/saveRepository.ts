@@ -5,7 +5,7 @@ import { DiaryRepository } from './diaryRepository';
 import { makeDiaryTask, withoutDiaryData } from '../../domain/pureLove/diaryTask';
 import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
 import { inspectionTransaction, persistDraft, readWorkflowInspection,
-  recordTurnInspection, restoreTurnInspection, retainedTurnInspections, workflowInspectionStore } from './updateInspection';
+  recordTurnInspection, retainedTurnInspections, workflowInspectionStore } from './updateInspection';
 import { canRemoveListEntry, listRemoval, listRemovalBusyMessage, removeListEntry, type ListRemoval } from '../../domain/listRemoval';
 import { openSaveDatabaseConnection } from './saveDatabaseConnection';
 import type { SaveDatabaseUpgradeDiagnostic } from './saveDatabaseOpen';
@@ -13,14 +13,13 @@ import { convertAttention, redeemSystemProduct, restockSystemShop } from '../../
 import { checkShopView, type SystemShopBasis, type SystemShopAction } from '../../domain/systemFlow/shop';
 import { applySystemDelivery } from '../../domain/commands';
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
-import { assertSaveBindings } from '../../domain/playMode';
 import { BookCache } from './bookCache';
 import { oracleStore, readSheet, writeSheet, rememberPaper } from './oracleNotes';
-import { MomentEdit, editMomentActions, mergeMomentActions, partitionMomentActions } from '../../domain/momentActions';
+import { MomentEdit, editMomentActions, partitionMomentActions } from '../../domain/momentActions';
 import type { MomentEdit as MomentEditInput } from '../../domain/momentActions';
 import { historicalPerspective } from '../../domain/timePreflight';
 import { validatePendingChat } from '../../domain/phone';
-import { PhoneOperation, isPrivate, restoreChat } from '../../domain/phoneChat';
+import { PhoneOperation, isPrivate } from '../../domain/phoneChat';
 import { withWorldbookLibrary, restoreWorldview, worldviewDigest, missingWorldview, storySourceHash, type StoryWorldview } from '../worldbook/mainWorldview';
 import { HistoryRepository } from './history/repository';
 import { setNpcImportance } from '../../domain/npc/profiles';
@@ -29,10 +28,10 @@ import { reconcilePendingHaremJoins } from '../../domain/harem/apply';
 import { changeManualPartner } from '../../domain/pureLove/apply';
 import { reconcilePendingPureLove } from '../../domain/pureLove/pending';
 import type { PartnerRef } from '../../domain/pureLove/schema';
-import { advanceSaveEpoch, newSaveControl, readControl, writeControl, controlInstance, recordUndo, inspectUndo, restoreSnapshot, assertMemoryLineage, readTurnComparison, SnapshotSchema } from './turnUndo';
+import { advanceSaveEpoch, newSaveControl, readControl, writeControl, controlInstance, recordUndo, assertMemoryLineage } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
 import { request, transaction } from './idb';
-import { CountSchema, DataError, IdSchema, requireData } from '../../domain/common';
+import { CountSchema, IdSchema, requireData } from '../../domain/common';
 import { fingerprint } from '../../domain/commands';
 import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
@@ -60,6 +59,8 @@ import { exportTheaters, TheaterRepository, theaterStores, theaterVersionStore }
 import { notifyImages, imageTimelineChange, ImageLibrary, imageStores, exportImages, exportImageSources } from '../images/library';
 import { createSave, loadSave, loadSaveGame, saveCommands, deleteSave, deleteUnreadableSave,
   readStoredState, storedInstance, deleteRecords, replacedMessage } from './saveLifecycle';
+import * as undoOperations from './saveUndoOperations';
+import type { TurnUndoRequest } from './saveUndoOperations';
 import * as draftOperations from './saveDraftOperations';
 import { importPreparedBackup } from './backupImport';
 import { createBackupComparison, type BackupComparison, type BackupImportConfirmation, type BackupSource } from './backupComparison';
@@ -87,16 +88,7 @@ export interface TurnCommitResult {
   diarySkipped?: true;
 }
 export interface TurnUndoResult extends TurnCommitResult { input: string }
-export interface TurnUndoRequest {
-  saveId: string;
-  expectedRevision: number;
-  expectedDraft?: TurnDraft;
-  operationId: string;
-  chatChoice?: 'keep' | 'discard';
-  expectedInstance?: string | null;
-  expectedManagementRevision?: number;
-  signal?: AbortSignal;
-}
+export type { TurnUndoRequest } from './saveUndoOperations';
 
 type OracleEditBasis = { saveId: string; instance: string | null; epoch: string; version: string | null };
 
@@ -489,105 +481,23 @@ export class SaveRepository {
   }
 
   async undoStatus(saveId: string): Promise<UndoStatus> {
-    IdSchema.parse(saveId);
-    return transaction(this.database, ['saves', 'saveControls', 'turnUndo'], 'readonly', async tx =>
-      inspectUndo(tx, readState(await request(tx.objectStore('saves').get(saveId)), saveId)));
+    return undoOperations.undoStatus(this.database, saveId);
   }
 
-  /** The journal stores the narrative. Only verified records on its active undo suffix retain the exact action. */
   async recentStoryActions(expected: GameState, windowSize: number): Promise<Record<string, string>> {
-    return transaction(this.database, ['saves', 'saveControls', 'turnUndo'], 'readonly', async tx => {
-      const state = readState(await request(tx.objectStore('saves').get(expected.saveId)), expected.saveId);
-      requireData(fingerprint(withoutDiaryData(state)) === fingerprint(withoutDiaryData(expected)), 'DRAFT_CONFLICT', '读取行动历史时存档已变化。');
-      const control = await readControl(tx, state.saveId);
-      const records = control?.records ?? [];
-      const start = state.journal.length - records.length;
-      const actions: Record<string, string> = Object.create(null);
-      if (start < 1 || records.some((r, i) => r.turnId !== state.journal[start + i]?.turnId ||
-        r.beforeTurnId !== state.journal[start + i - 1]?.turnId)) return actions;
-      for (const descriptor of records.slice(-windowSize)) {
-        const row = SnapshotSchema.safeParse(await request(tx.objectStore('turnUndo').get([state.saveId, descriptor.turnId])));
-        if (row.success && row.data.saveId === state.saveId && row.data.turnId === descriptor.turnId &&
-          row.data.beforeTurnId === descriptor.beforeTurnId) actions[descriptor.turnId] = row.data.input;
-      }
-      return actions;
-    });
+    return undoOperations.recentStoryActions(this.database, expected, windowSize);
   }
 
-  /** Consistent read only: use the existing migration projection, never normalize by writing.
-   * IDB serializes this transaction with commits/undo; no stage session is reserved. */
   async turnComparison(expected:GameState):Promise<TurnComparison>{
-    IdSchema.parse(expected.saveId);
-    return transaction(this.database,['saves','drafts','saveControls','turnUndo'],'readonly',async tx=>{
-      const current=readState(await request(tx.objectStore('saves').get(expected.saveId)),expected.saveId);
-      if(fingerprint(withoutDiaryData(current))!==fingerprint(withoutDiaryData(expected)))return {available:false,reason:'stale'};
-      try{return await readTurnComparison(tx,current);}catch(error){
-        if(error instanceof z.ZodError||error instanceof SyntaxError||error instanceof DataError)return {available:false,reason:'corrupt'};
-        throw error;
-      }
-    });
+    return undoOperations.turnComparison(this.database, expected);
   }
 
-  /** Persist the editable recalled action separately from the immutable bound draft. */
   async saveUndoInput(expected: TurnDraft, input: string): Promise<void> {
-    const value = z.string().max(100000).parse(input);
-    return transaction(this.database, ['saves', 'drafts', 'saveControls'], 'readwrite', async tx => {
-      const state = await readStoredState(tx, expected.saveId);
-      const draft = TurnDraftSchema.parse(await request(tx.objectStore('drafts').get(expected.saveId)));
-      requireData(fingerprint(draft) === fingerprint(expected) && awaitingPlayerAction(state, draft), 'DRAFT_CONFLICT', '输入草稿已经变化');
-      const control = await readControl(tx, state.saveId);
-      requireData(control?.memoryPaused, 'DRAFT_CONFLICT', '不是撤回后的待输入状态');
-      control!.input = value; await writeControl(tx, control!);
-    });
+    return undoOperations.saveUndoInput(this.database, expected, input);
   }
 
   async undoTurn(input: TurnUndoRequest): Promise<TurnUndoResult> {
-    input.signal?.throwIfAborted();
-    const { saveId, expectedRevision, operationId } = input;
-    IdSchema.parse(saveId); CountSchema.parse(expectedRevision); IdSchema.parse(operationId);
-    const session = reserveStageSession(saveId);
-    try {
-      const result = await withBrowserLock(saveId, () => inspectionTransaction(this.database, workflowTimelineStores, 'readwrite', async tx => {
-        session.check();
-        const state = await readStoredState(tx, saveId);
-        const raw: unknown = await request(tx.objectStore('drafts').get(saveId));
-        const draft = raw === undefined ? undefined : TurnDraftSchema.parse(raw);
-        const control = await readControl(tx, saveId);
-        input.signal?.throwIfAborted();
-        requireData(input.expectedInstance === undefined || input.expectedInstance === controlInstance(control), 'REVISION_CONFLICT', replacedMessage);
-        if (control?.lastUndo?.operationId === operationId) {
-          requireData(state.revision === control.lastUndo.revision && draft?.turnId === control.lastUndo.draftTurnId,
-            'REVISION_CONFLICT', '撤回结果之后已有新操作');
-          return { state, draft: draft!, input: control.input, replayed: true };
-        }
-        requireData(state.revision === expectedRevision, 'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
-        requireData(input.expectedManagementRevision === undefined || input.expectedManagementRevision === (state.npcManagementRevision ?? 0),
-          'REVISION_CONFLICT', '存档已在另一页面改变，请重新读取');
-        requireData(fingerprint(draft) === fingerprint(input.expectedDraft), 'DRAFT_CONFLICT', '草稿已改变，请重新确认撤回');
-        requireData(Boolean(control), 'UNDO_UNAVAILABLE', '此存档没有可靠恢复点');
-        const restored = await restoreSnapshot(tx, state, control!);
-        assertSaveBindings(state, restored.state);
-        const next = createTurnDraft(saveId, restored.state.revision, `turn-${crypto.randomUUID()}`, 'regular', '',
-          draft?.useVariableStage ?? true, draft?.useWorldStage ?? true, draft?.useEntityStage ?? true);
-        const pending = restoreChat(restored.state, draft?.phonePending ?? [], input.chatChoice, restored.phonePending);
-        if (pending.length) next.phonePending = pending;
-        const moments = mergeMomentActions(restored.momentPending ?? [], draft?.momentPending ?? []);
-        if (moments.length) next.momentPending = moments;
-        validatePendingChat(restored.state, next);
-        // Retire receipts from the previous branch, including a predecessor receipt
-        // whose next-draft ID is now obsolete. Keep the restored appliedCommands.
-        const receipts = tx.objectStore('turnReceipts');
-        for (const key of await request(receipts.index('saveId').getAllKeys(saveId))) await request(receipts.delete(key));
-        control!.lastUndo = { operationId, revision: restored.state.revision, draftTurnId: next.turnId };
-        await writeControl(tx, control!);
-        await request(tx.objectStore('saves').put(restored.state));
-        await request(tx.objectStore('drafts').put(next));
-        await restoreTurnInspection(tx, restored.state);
-        return { ...restored, draft: next, replayed: false };
-      }, input.signal));
-      if (!result.replayed) notifyImages(imageTimelineChange);
-      return result;
-    } finally { session.release(); }
+    return undoOperations.undoTurn(this.database, input);
   }
 
   /** Workflow data is read on demand and stays outside the gameplay snapshot. */

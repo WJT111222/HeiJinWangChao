@@ -1,3 +1,4 @@
+import { clearTurnReceipts } from '../turnReceipts';
 import { inspectionTransaction, readWorkflowInspection, restoreTurnInspection, workflowInspectionStore } from '../updateInspection';
 import { assertSaveBindings } from '../../../domain/playMode';
 import { mergeRetainedDiaries } from '../../../domain/pureLove/diaryTask';
@@ -243,8 +244,7 @@ export class HistoryRepository {
           // Intentional new timeline root: no old automatic point or commit receipt survives.
           await request(tx.objectStore(oracleStore).delete(saveId));
           await clearUndoRecords(tx, saveId);
-          const receipts = tx.objectStore('turnReceipts');
-          for (const key of await request(receipts.index('saveId').getAllKeys(saveId))) await request(receipts.delete(key));
+          await clearTurnReceipts(tx, saveId);
           await request(tx.objectStore('saves').put(nextState));
           await request(tx.objectStore('drafts').put(draft));
           await writeControl(tx, control);
