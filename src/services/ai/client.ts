@@ -302,12 +302,12 @@ export class AiClient {
         lastEndpoint = url; lastHttpStatus = undefined;
         if (candidate) attempts++;
         let response: Response;
-        try { response = await request.send(url, headers, signal); }
+        try { response = await request.send(url, headers, signal, attempts > 1); }
         catch (error) {
           if (error instanceof AiError && error.status === 0) throw new AiError('network');
           if (!signal.aborted && error instanceof AiError) lastHttpStatus = error.status;
           throw error;
-        } finally { request.pageSent(attempts); }
+        }
         if (signal.aborted) throw new AiError('cancelled');
         lastHttpStatus = response.status;
         let data: unknown;

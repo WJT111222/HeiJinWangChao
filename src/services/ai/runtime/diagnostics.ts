@@ -52,6 +52,17 @@ export function readRuntimeDiagnostics() {
   };
 }
 
+function contextLength(messages?: readonly AiMessage[]) {
+  if (!Array.isArray(messages)) return;
+  let total = 0;
+  for (const message of messages) {
+    const content = message?.content;
+    if (typeof content !== 'string') return;
+    total += content.length;
+  }
+  return Number.isSafeInteger(total) ? total : undefined;
+}
+
 export function beginObservation(snapshot: RequestSnapshot, options: RequestOptions, startedMs: number,
   messages?: readonly AiMessage[], limits?: RequestOptions['streamTimeouts']) {
   const metrics: RequestMetrics = {
@@ -65,7 +76,8 @@ export function beginObservation(snapshot: RequestSnapshot, options: RequestOpti
     if (Number.isFinite(timeout)) metrics.timeoutSeconds = timeout;
     if (Number.isFinite(limits?.idle)) metrics.idleTimeoutSeconds = limits?.idle;
     if (Number.isFinite(limits?.total)) metrics.totalTimeoutSeconds = limits?.total;
-    metrics.contextChars = messages?.reduce((total, message) => total + message.content.length, 0);
+    const chars = contextLength(messages);
+    if (chars !== undefined) metrics.contextChars = chars;
     const ids = [options.inspection?.saveId, options.inspection?.responseId];
     metrics.model = publishDiagnosticModel(snapshot.model,
       value => ids.some(id => id && value.includes(id)) ? undefined : value, diagnosticSecrets(snapshot));
@@ -206,7 +218,6 @@ export function generationDiagnostics(snapshot: RequestSnapshot, options: Reques
     catch { /* 保留原始失败语义。 */ }
   }
   function close() {
-    metrics.relayUsed = relay.used;
     if (trace) metrics.responseBytes = trace.bytes;
     trace?.clock.first('clientEndMs');
     if (trace) observe({ deliveryRecovery: trace.deliveryRecovery, tavern: { timeline: { ...trace.clock.marks }, calls: trace.calls, bytes: trace.bytes, complete: trace.complete,

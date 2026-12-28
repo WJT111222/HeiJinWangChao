@@ -12,6 +12,20 @@ import type { RequestSnapshot } from '../snapshot';
 import type { StreamProgress } from '../streamHandler';
 import { beginObservation, generationDiagnostics } from './diagnostics';
 
+// Record at the actual fetch call: cancellation can finish the operation before sendRequest settles.
+function observedTransport(send: typeof fetch, relay: ReturnType<typeof relayAttempt>,
+  metrics: ReturnType<typeof beginObservation>['metrics'], endpointFallback = false): typeof fetch {
+  return (target, init) => {
+    if (endpointFallback) metrics.endpointFallback = true;
+    if (relay.used) {
+      metrics.relayUsed = true;
+      // Each list page starts direct. Only its relay GET is a replay, never a preselected POST.
+      if (metrics.operation === 'listModels') metrics.retryCount++;
+    }
+    return send(target, init);
+  };
+}
+
 // Each invocation owns its transport race, relay decision and observation. No shared queue or replay.
 export function createGenerationRequest(transport: typeof fetch, owner: object, snapshot: RequestSnapshot,
   messages: readonly AiMessage[], options: RequestOptions, secrets: readonly string[],
@@ -53,7 +67,8 @@ export function createGenerationRequest(transport: typeof fetch, owner: object, 
   function send(wire: ReturnType<typeof wireRequest>, requestSignal: AbortSignal) {
     diagnostics = wire.diagnostics;
     report.sending(wire);
-    return sendRequest(transport.bind(owner), wire.url, wire.init, requestSignal, relay, {
+    const dispatch = observedTransport(transport.bind(owner), relay, observation.metrics);
+    return sendRequest(dispatch, wire.url, wire.init, requestSignal, relay, {
       snapshot, observe: report.observe, presetSampling: wire.presetSamplingInspection !== undefined,
       trace, confirmed: options.confirmedTransmission, clock, secrets,
       onResponse: report.responseObserver(requestSignal),
@@ -103,16 +118,9 @@ export function createModelListRequest(transport: typeof fetch, owner: object, s
   return {
     relay, fail, end,
     run<T>(execute: (signal: AbortSignal) => Promise<T>) { return runTransport(options, execute); },
-    send(url: string, headers: HeadersInit, signal: AbortSignal) {
-      return sendRequest(transport.bind(owner), url, { headers }, signal, relay);
-    },
-    // Only a GET replayed over the relay is a retry. Pagination and alternative endpoints are distinct.
-    pageSent(attempts: number) {
-      metrics.endpointFallback = attempts > 1;
-      if (relay.used) {
-        metrics.relayUsed = true;
-        metrics.retryCount++;
-      }
+    send(url: string, headers: HeadersInit, signal: AbortSignal, endpointFallback = false) {
+      const dispatch = observedTransport(transport.bind(owner), relay, metrics, endpointFallback);
+      return sendRequest(dispatch, url, { headers }, signal, relay);
     },
   };
 }

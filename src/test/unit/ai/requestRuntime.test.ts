@@ -115,7 +115,7 @@ it('模型列表的 GET 中转重发与备用路径选择分别记数', async ()
   const listing = createModelListRequest(transport, {}, snapshot, {});
   try {
     await listing.run(signal => listing.send(channel.baseUrl + '/models', {}, signal));
-    listing.pageSent(1);
+    expect(readRuntimeDiagnostics().active[0]).toMatchObject({ retryCount: 1, relayUsed: true, endpointFallback: false });
   } finally { listing.end(); }
   expect(transport).toHaveBeenCalledTimes(2);
   expect(readRuntimeDiagnostics().latest).toMatchObject({ retryCount: 1, relayUsed: true, endpointFallback: false });
