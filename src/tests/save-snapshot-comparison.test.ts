@@ -2,10 +2,13 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore as FakeObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTurnDraft } from '../domain/drafts';
+import { imageTimelineChange } from '../services/images/library';
 import { targetFor } from '../services/images/model';
 import { request, transaction } from '../services/storage/idb';
 import { SaveRepository } from '../services/storage/saveRepository';
 import type { BackupImportConfirmation } from '../services/storage/saveRepository';
+import { theaterChangeKey } from '../services/storage/theaters';
+import { reserveStageSession } from '../workflows/stageGuard';
 import { game } from './fixtures/game';
 
 const databaseName = 'backup-snapshot-comparison';
@@ -188,6 +191,69 @@ it('进入 Web Lock 后才开写事务，另一连接在锁回调前的修改被
   expect(putRequest.mock.invocationCallOrder[0]).toBeLessThan(subjectCalls[1].order);
   expect(addRequest).not.toHaveBeenCalled();
   expect(deleteRequest).not.toHaveBeenCalled();
+});
+
+it.each(['abort', 'complete'] as const)('覆盖到最后一次写请求成功后，按事务 %s 结果回滚或解锁通知，最后释放会话', async outcome => {
+  const { state } = incoming();
+  const draft = createTurnDraft(saveId, 0, 'turn-a', 'regular', '去银行');
+  const entry = { state, draft, theaters: [], images: { saveId, createdAt: state.createdAt, pictures: [], anchors: [], files: [] } };
+  // 损坏的主档和仅剩索引的小剧场，连同清理范围内不参与八类快照的记录。
+  for (const [name, value] of Object.entries(recordsFor('旧数据')))
+    await put(name, value, name === 'imageVersions' ? saveId : undefined);
+  await put('drafts', { ...draft, draftRevision: 12 });
+  await put('saveControls', { saveId, instanceId: 'old', epoch: 'old' });
+  await put('theaterVersions', 'old', saveId);
+  await put('phoneBookPosts', '旧缓存', [saveId, 'post']);
+  await put('workflowInspection', '旧诊断', saveId);
+  await put('imageCollections', { pictures: [], anchors: [] }, saveId);
+  await put('imageFiles', { saveId, id: 'old', data: '旧图片' });
+  await put('imageJobs', { saveId, id: 'old' });
+  await put('saves', game('save-b'));
+  const before = await allRecords();
+  const { confirmation } = await repository.compareBackup(entry);
+
+  const events: string[] = [];
+  const storage = { setItem: (key: string) => events.push('storage:' + key) };
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('window', { localStorage: storage, dispatchEvent(event: Event) {
+    expect(() => reserveStageSession(saveId)).toThrow(expect.objectContaining({ code: 'STORY_BUSY' }));
+    events.push('event:' + event.type);
+  } });
+  vi.stubGlobal('navigator', { locks: { async request(_name: string, _options: object, enter: (lock: object) => Promise<unknown>) {
+    try { return await enter({}); }
+    finally { events.push('unlock'); }
+  } } });
+  const original = FakeObjectStore.prototype.put;
+  vi.spyOn(FakeObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+    const operation = original.apply(this, args);
+    if (this.name === 'theaterVersions') {
+      this.transaction.addEventListener(outcome, () => events.push(outcome));
+      operation.addEventListener('success', () => {
+        events.push('put');
+        if (outcome === 'abort') this.transaction.abort();
+      });
+    }
+    return operation;
+  });
+  const importing = repository.importBackupWithVersion(entry, confirmation, { overwrite: true });
+  if (outcome === 'abort') {
+    await expect(importing).rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+    deepStrictEqual(await allRecords(), before);
+    expect(events).toStrictEqual(['put', 'abort', 'unlock']);
+  } else {
+    const result = await importing;
+    expect(events).toStrictEqual(['put', 'complete', 'unlock',
+      'storage:' + theaterChangeKey, 'event:' + imageTimelineChange, 'storage:' + imageTimelineChange]);
+    const after = await allRecords();
+    expect(result).toStrictEqual({ state, imageVersion: after.imageVersions[0].value, theaterVersion: after.theaterVersions[0].value });
+    expect(after.saveControls[0].value).toMatchObject({ instanceId: expect.stringMatching(/^instance-/), epoch: expect.stringMatching(/^epoch-/) });
+    expect(after.drafts[0].value).toStrictEqual({ ...draft, draftRevision: 13 });
+    expect(after.saves[1]).toStrictEqual(before.saves[1]);
+    for (const name of ['turnReceipts', 'turnUndo', 'oracleNotes', 'theaterIndex', 'workflowInspection', 'phoneBookPosts', 'imageFiles', 'imageJobs'])
+      expect(after[name], name).toStrictEqual([]);
+  }
+  reserveStageSession(saveId).release();
+  await expect(repository.importBackup(entry, confirmation, { overwrite: true })).rejects.toMatchObject({ code: 'IMPORT_CONFIRMATION_INVALID' });
 });
 
 it.each(['add', 'remove', 'replace-key'] as const)('确认后回执数量或主键变化（%s）被拒绝', async change => {
