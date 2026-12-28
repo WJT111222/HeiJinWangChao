@@ -21,18 +21,9 @@ import type { RequestSnapshot } from './snapshot';
 import { secretFor } from './snapshot';
 import { canTryModelCandidate, modelListCandidates, parseModelPage, safeModelListEndpoint } from './modelListing';
 import type { ModelListDiagnostics, ModelListFailureDiagnostics } from './modelListing';
-import {
-  wireRequest,
-  responseText,
-  rejectedUpstream,
-  nativeReasoning,
-  usageFrom,
-  authHeaders,
-  endpoint,
-  record,
-  array,
-  string,
-} from './protocols';
+import { wireRequest, authHeaders, endpoint } from './protocols';
+import { parseJsonResponse, type ProtocolContext, type ResponseOptions } from './protocolParser';
+import { observeMemorySse, openResponseStream, type StreamProgress } from './streamHandler';
 import type { AiMessage, Usage } from './protocols';
 function addUsage(first?: Usage, second?: Usage): Usage | undefined {
   if (!first) return second;
@@ -45,23 +36,13 @@ function addUsage(first?: Usage, second?: Usage): Usage | undefined {
   return result;
 }
 import { StoryClock } from '../../presets/tavern/timing';
-import { FINISH_TAIL_MS, readSse } from './sse';
 import { rememberThinkingCapability } from './thinking';
-import { checkFinish, normalTextFinish, providerToolFinish, LeadingThink, splitLeadingThink } from './compat';
-import { isGeminiCompatible, isOpenAiCompatible } from './configuration';
-import type { Protocol } from './configuration';
-import { vertexErrorCode } from './vertex';
-import { rawResponseObservation, responseDiagnostics, mergeResponseDiagnostics, responseObservationText } from './responseContent';
-import type { RawResponseObservation, ResponseDiagnostics } from './responseContent';
-import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, classifyUpstreamPayload, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
+import { normalTextFinish, splitLeadingThink } from './compat';
+import { isOpenAiCompatible } from './configuration';
+import { mergeResponseDiagnostics, type ResponseDiagnostics } from './responseContent';
+import { attachFailureDiagnostic, attachObservedRequest, carryFailureDiagnostic, diagnosticSecrets, failurePhase, readFailureDiagnostic } from './failureDiagnostic';
 
-export interface RequestOptions extends TransportOptions {
-  /** Assistant only. Native frames stay in the current task, outside Story delivery and inspection. */
-  assistantTools?: {
-    prepare: (body: Record<string, unknown>) => void;
-    capture: (value: unknown, streaming: boolean) => boolean;
-    readonly hasCalls: boolean;
-  };
+export interface RequestOptions extends TransportOptions, ResponseOptions {
   /** In the formal workflow, a free model-list probe chooses the route before sending generation. */
   automaticRelay?: boolean;
   /** A player-authorized single POST must not be replayed on an ambiguous network failure. */
@@ -90,24 +71,12 @@ export interface RequestOptions extends TransportOptions {
   /** Only the audited built-in host can replay an original upstream transport failure. */
   retryableTavernHost?: boolean;
   stream?: boolean;
-  onDelta?: (text: string) => void;
-  onReasoningDelta?: (text: string) => void;
-  /** Read-only observations before compatibility extraction; not a second request. */
-  onRawTextDelta?: (text: string) => void;
-  onNativeReasoningDelta?: (text: string) => void;
   /** Ephemeral Story reader. Only onDelta receives the final processor delivery. */
   onLiteraryPreview?: LiteraryProgress;
   onTheaterPlain?: UpstreamTrace['onTheaterPlain'];
   /** Lazily snapshot partial arguments for the diagnostic viewer. Clear after successful verification. */
   onUnverifiedTool?: (read?: () => string) => void;
-  /** Read-only event observation; never used as accepted model text. */
-  onRawResponse?: (event: RawResponseObservation) => void;
-  /** Only public text actually extracted from a leading <think> block. */
-  onCompatibilityReasoningDelta?: (text: string) => void;
-  onActivity?: (kind: 'content' | 'reasoning') => void;
   inspection?: InspectionScope;
-  /** Use creation-specific diagnostics without changing turn generation. */
-  creationCompletion?: true;
   recordInspection?: boolean;
 }
 export interface ModelListOptions extends RequestOptions {
@@ -124,62 +93,7 @@ export interface AiResponse {
   protocol: RequestSnapshot['channel']['protocol'];
   model: string;
 }
-/** Non-streaming Memory never saves from this observer. Only extract public provider fields. */
-async function observeMemorySse(response: Response, protocol: RequestSnapshot['channel']['protocol'], signal: AbortSignal,
-  options: RequestOptions): Promise<ResponseDiagnostics | undefined> {
-  let complete = false;
-  function rejectFrame(payload: unknown, errorEvent = false): never {
-    attachFailureDiagnostic(response, classifyUpstreamPayload(payload, {
-      transport: 'sse', httpStatus: response.status, errorEvent, metadataOnly: true,
-    }));
-    throw new AiError('rejected');
-  }
-  try {
-    const body = response.clone().body;
-    if (!body) return;
-    for await (const event of readSse(body, signal)) {
-      if (event.event === 'error') rejectFrame(ssePayload(event.data), true);
-      if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) { complete = true; break; }
-      let data: Record<string, unknown>;
-      try { data = record(JSON.parse(event.data)); } catch { throw new AiError('invalid_json'); }
-      if (data.error || data.type === 'error' || (protocol === 'vertex' && vertexErrorCode(data))) rejectFrame(data);
-      if (!signal.aborted) {
-        const { raw, native } = responseObservationText(data, protocol, true);
-        if (raw) options.onRawTextDelta?.(raw);
-        if (native) options.onNativeReasoningDelta?.(native);
-      }
-      if (isOpenAiCompatible(protocol)) complete = checkFinish(record(array(data.choices)[0]).finish_reason) === true || complete;
-      else if (isGeminiCompatible(protocol)) complete = checkFinish(record(array(data.candidates)[0]).finishReason, false, protocol) === true || complete;
-      else {
-        checkFinish(record(data.delta).stop_reason);
-        complete ||= data.type === 'message_stop';
-      }
-    }
-    return { transport: 'sse', complete, memorySseFailure: complete ? 'unexpected_transport' : 'stream_interrupted' };
-  } catch (error) {
-    return { transport: 'sse', complete: false, memorySseFailure: error instanceof AiError ? error.code : 'unknown' };
-  }
-}
-
-function ssePayload(data: string) {
-  try { return JSON.parse(data) as unknown; } catch { return data; }
-}
 export { manualRetryOnly } from './errors';
-function residualTool(data: unknown, delta: boolean) {
-  return array(record(data).choices).some(value => {
-    const choice = record(value), message = record(delta ? choice.delta : choice.message);
-    return array(message.tool_calls).length > 0 || message.function_call != null || choice.finish_reason === 'tool_calls';
-  });
-}
-function theaterResidualTool(data: unknown, protocol: Protocol, delta: boolean) {
-  if (isOpenAiCompatible(protocol)) return residualTool(data, delta);
-  const root = record(data);
-  if (isGeminiCompatible(protocol)) return array(root.candidates).some(candidate =>
-    array(record(record(candidate).content).parts).some(part => record(part).functionCall != null));
-  if (delta) return record(root.content_block).type === 'tool_use' || record(root.delta).type === 'input_json_delta'
-    || record(root.delta).stop_reason === 'tool_use';
-  return root.stop_reason === 'tool_use' || array(root.content).some(block => record(block).type === 'tool_use');
-}
 /** Request-local provider text buffered by the literary wrapper when its upstream fails. */
 export const interruptedTavernText = new WeakMap<AiError, string>();
 export const interruptedStoryResponse = new WeakMap<AiError, { response: AiResponse; rawText?: string }>();
@@ -211,8 +125,6 @@ export class AiClient {
     const allowOutputLimit = options.validateStoryOutputLimit === true || theater;
     const recoverInterruptedStory = options.recoverInterruptedStory === true
       && snapshot.stage === 'story' && snapshot.channel.protocol === 'openai' && options.stream === true;
-    let directStoryText: string | undefined;
-    let directStoryReasoning: string | undefined;
     const relayEnabled = relay.enabled;
     const started = performance.now();
     const compat = options.tavernType !== undefined &&
@@ -224,18 +136,17 @@ export class AiClient {
     const trace = compat ? newTrace(clock) : undefined;
     if (trace && snapshot.stage === 'theater') trace.onTheaterPlain = options.onTheaterPlain;
     let sentMs: number | undefined;
-    let terminalEvidence: UpstreamTrace['boundary'];
-    let readerEof = false, readError = false;
+    const progress: StreamProgress = { readerEof: false, readError: false };
     const observeLifecycle = (target: unknown) => {
       if (!clock || (!limits && !trace)) return;
       const m = clock.marks;
-      const eof = trace?.readerEof ?? readerEof;
-      const boundary = trace ? trace.boundary ?? (trace.finish && !eof && !trace.readError ? 'finish_reason' : undefined) : terminalEvidence;
+      const eof = trace?.readerEof ?? progress.readerEof;
+      const boundary = trace ? trace.boundary ?? (trace.finish && !eof && !trace.readError ? 'finish_reason' : undefined) : progress.terminalEvidence;
       attachFailureDiagnostic(target, {
         timeoutKind: m.timeoutKind, idleTimeoutSeconds: limits?.idle, totalTimeoutSeconds: limits?.total,
         firstByteMs: m.firstByteMs, firstContentMs: m.firstContentMs, firstReasoningMs: m.firstReasoningMs,
         firstArgumentsMs: m.firstArgumentsMs, lastProgressMs: m.lastProgressMs,
-        readerEof: eof, readError: trace?.readError ?? readError,
+        readerEof: eof, readError: trace?.readError ?? progress.readError,
         // readSse 也会在 EOF 交出缓冲中的最后一行；此时 [DONE] 没有完整的 SSE 帧边界。
         terminalEvidence: eof && boundary === 'done' ? 'eof' : boundary,
         wrapperComplete: trace ? trace.restored === true : undefined,
@@ -245,8 +156,6 @@ export class AiClient {
     let diagnostics: string[] = [];
     let inspectionId: string | undefined;
     let inspectionUsage: Usage | undefined;
-    let observedUsage: Usage | undefined;
-    let outputLimited = false, unhandledTool = false, missingTheaterFinish = false;
     let lastHttp: number | undefined;
     let requestChars: number | undefined;
     let waitingForWholeResponse = options.stream !== true;
@@ -257,12 +166,6 @@ export class AiClient {
       responseBytes = (responseBytes ?? 0) + bytes;
     };
     let seen: ResponseDiagnostics = {};
-    const finish = (reason: unknown) => {
-      if (allowOutputLimit && typeof reason === 'string' && ['length', 'max_tokens'].includes(reason.toLowerCase())) outputLimited = true;
-      if (trace && reason === 'tool_calls') return true;
-      if (assistantTools?.hasCalls && providerToolFinish(snapshot.channel.protocol, reason)) return true;
-      return checkFinish(reason, allowOutputLimit, snapshot.channel.protocol);
-    };
     const observe = (value: ResponseDiagnostics) => {
       seen = mergeResponseDiagnostics(seen, value);
       if (!options.onResponseDiagnostics) return;
@@ -331,12 +234,15 @@ export class AiClient {
         clock?.first('headersMs');
         lastHttp = response.status;
         if (!signal.aborted) observe({ httpStatus: response.status, complete: false });
-        let text = '', reasoning = '',
-          usage: Usage | undefined;
+        let text: string, reasoning: string, usage: Usage | undefined;
         // 部分中转忽略 stream:true 直接返回完整 JSON；按非流式读取，再一次性交给进度回调。
         const wholeJson = options.stream === true && /application\/json/i.test(response.headers.get('content-type') ?? '');
         waitingForWholeResponse ||= wholeJson;
         const streaming = trace ? safeMime(response.headers) === 'text/event-stream' : options.stream && !wholeJson;
+        const context: ProtocolContext = {
+          protocol, sourceProtocol: snapshot.channel.protocol, stage: snapshot.stage, wrapped: !!trace,
+          theater, allowOutputLimit, options, assistantTools, signal, secrets, status: response.status, observe, clock,
+        };
         if (session) {
           let delivered = await session.read(response, snapshot, options, secrets);
           let priorUsage: Usage | undefined;
@@ -356,7 +262,7 @@ export class AiClient {
           text = delivered.text;
           reasoning = delivered.reasoning;
           inspectionUsage = delivered.usage;
-          observedUsage = usage = addUsage(priorUsage, delivered.usage);
+          progress.usage = usage = addUsage(priorUsage, delivered.usage);
           signal.throwIfAborted();
           if (reasoning) options.onReasoningDelta?.(reasoning);
           options.onDelta?.(text);
@@ -382,193 +288,27 @@ export class AiClient {
             carryFailureDiagnostic(response, failure);
             throw failure;
           }
-          const diagnostic = responseDiagnostics(data, protocol, false, options.creationCompletion);
-          if (!signal.aborted) observe({ ...diagnostic, httpStatus: response.status, complete: true });
-          if (theater && responseDiagnostics(data, protocol).errorPresent) throw rejectedUpstream(protocol, record(data), 'json', secrets, response.status);
-          if (theater && theaterResidualTool(data, protocol, false)) throw new AiError('invalid_output');
-          if (trace && residualTool(data, false)) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
-          usage = usageFrom(data, protocol); observedUsage = usage;
-          if (!signal.aborted) {
-            if (options.onRawResponse) options.onRawResponse(rawResponseObservation(data, protocol));
-            const { raw, native } = responseObservationText(data, protocol);
-            if (raw) options.onRawTextDelta?.(raw);
-            if (native) options.onNativeReasoningDelta?.(native);
-          }
-          if (allowOutputLimit) {
-            const d = record(data);
-            const terminal = finish(isOpenAiCompatible(protocol) ? record(array(d.choices)[0]).finish_reason : isGeminiCompatible(protocol) ? record(array(d.candidates)[0]).finishReason : d.stop_reason);
-            missingTheaterFinish = theater && !terminal;
-          }
-          if (allowOutputLimit && responseDiagnostics(data, protocol).refusal) {
-            const failure = new AiError('content_filter');
-            attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
-            throw failure;
-          }
-          assistantTools?.capture(data, false);
-          const creationFinish = options.creationCompletion && diagnostic.finishReasons?.[0];
-          const creationLimited = Boolean(creationFinish && ['length', 'max_tokens', 'output_limit'].includes(creationFinish.toLowerCase()));
-          try {
-            text = responseText(data, protocol, creationLimited ? 'creation' : allowOutputLimit, secrets, diary || assistant, assistantTools?.hasCalls);
-          } catch (error) {
-            if (creationFinish && error instanceof AiError && ['stream_interrupted', 'invalid_output'].includes(error.code))
-              throw new AiError(error.code, error.status, { fieldPath: 'creation.protocol_finish' });
-            throw error;
-          }
-          reasoning = nativeReasoning(data, protocol);
-          if (isOpenAiCompatible(protocol) || options.creationCompletion) {
-            // Markdown indentation distinguishes an assistant code sample from a tool request.
-            const split = splitLeadingThink(text, diary || assistant);
-            text = split.content;
-            if (split.reasoning && !signal.aborted) options.onCompatibilityReasoningDelta?.(split.reasoning);
-            if (!reasoning) reasoning = split.reasoning;
-          }
-          if (options.creationCompletion) {
-            const envelope = isOpenAiCompatible(protocol) ? 'choices' : isGeminiCompatible(protocol) ? 'candidates' : 'content';
-            if (diagnostic.refusal) throw new AiError('content_filter');
-            if (creationLimited) throw new AiError('output_limit', undefined,
-              !text.trim() && (reasoning.trim() || (usage?.reasoningTokens ?? 0) > 0)
-                ? { fieldPath: 'creation.reasoning_output_limit' } : undefined);
-            if (diagnostic.structure?.[envelope] !== 'array') throw new AiError('invalid_json', undefined, { fieldPath: 'creation.protocol_response' });
-          }
-          if ((wholeJson || theater) && !signal.aborted) {
-            if (reasoning) { options.onActivity?.('reasoning'); options.onReasoningDelta?.(reasoning); }
-            if (text) { options.onActivity?.('content'); options.onDelta?.(text); }
-          }
+          ({ text, reasoning, usage } = parseJsonResponse(data, context, progress, wholeJson));
         } else {
-          // Content-Type 不可靠（有的中转写成 text/plain），只要有响应体就按 SSE 解析；是否完整由结束标记判断。
-          if (!response.body) throw new AiError('stream_interrupted');
-          let terminal = false, nativeSeen = false;
-          const think = isOpenAiCompatible(protocol) ? new LeadingThink(assistant) : undefined;
-          let tailDeadline: number | undefined;
-          let providerEnd: unknown;
-          const original = !trace && snapshot.stage === 'story';
-          const timedReader = original || assistant;
-          for await (const event of readSse(response.body, signal, timedReader ? {
-            tailDeadline: () => tailDeadline,
-            onTail: incomplete => { if (!incomplete) terminalEvidence = 'finish_reason'; },
-            onBytes: bytes => { clock?.bytes(); receivedBytes(bytes); },
-            onEof: () => { readerEof = true; if (terminal) terminalEvidence = 'eof'; },
-            onReadError: () => { readError = true; },
-          } : trace ? undefined : { onBytes: receivedBytes })) {
-            if (event.event === 'error') throw rejectedUpstream(protocol, ssePayload(event.data), 'sse', secrets, response.status, { errorEvent: true, metadataOnly: assistant });
-            if (event.data === '[DONE]' && isOpenAiCompatible(protocol)) {
-              terminal = true;
-              if (timedReader) terminalEvidence = 'done';
-              break;
-            }
-            let data: Record<string, unknown>;
-            try {
-              data = record(JSON.parse(event.data));
-            } catch {
-              throw new AiError('invalid_json');
-            }
-            if (!signal.aborted) observe({ ...responseDiagnostics(data, protocol, true), httpStatus: response.status, complete: false });
-            if (data.error || data.type === 'error' || (protocol === 'vertex' && vertexErrorCode(data)))
-              throw rejectedUpstream(protocol, data, 'sse', secrets, response.status, { metadataOnly: assistant });
-            if (assistantTools?.capture(data, true)) clock?.progress('firstArgumentsMs');
-            if (theater && theaterResidualTool(data, protocol, true)) throw new AiError('invalid_output');
-            if (trace && residualTool(data, true)) unhandledTool = true;
-            const { raw: rawDelta, native } = responseObservationText(data, protocol, true);
-            if (!signal.aborted) {
-              if (options.onRawResponse) options.onRawResponse(rawResponseObservation(data, protocol, true));
-              if (rawDelta) options.onRawTextDelta?.(rawDelta);
-              if (native) options.onNativeReasoningDelta?.(native);
-            }
-            if (allowOutputLimit && responseDiagnostics(data, protocol, true).refusal) {
-              const failure = new AiError('content_filter');
-              attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
-              throw failure;
-            }
-            const nextUsage = usageFrom(data, protocol);
-            if (nextUsage) usage = { ...usage, ...nextUsage };
-            observedUsage = usage;
-            let delta = '';
-            let thinkReasoning = '';
-            if (isOpenAiCompatible(protocol)) {
-              const choice = record(array(data.choices)[0]);
-              if (original && providerEnd && (rawDelta || native || residualTool(data, true) ||
-                  (choice.finish_reason && choice.finish_reason !== providerEnd))) throw new AiError('invalid_output');
-              if (original && residualTool(data, true)) throw new AiError('unsupported');
-              if (finish(choice.finish_reason)) {
-                terminal = true;
-                providerEnd = choice.finish_reason;
-                if (timedReader && (normalTextFinish(providerEnd) || (assistant && providerToolFinish(protocol, providerEnd))) && tailDeadline === undefined) {
-                  tailDeadline = performance.now() + FINISH_TAIL_MS;
-                  clock?.beginTail();
-                }
-              }
-              const split = think!.push(string(record(choice.delta).content));
-              delta = split.content; thinkReasoning = split.reasoning;
-            } else if (isGeminiCompatible(protocol)) {
-              if (record(data.promptFeedback).blockReason) {
-                const failure = new AiError('content_filter');
-                attachFailureDiagnostic(failure, { phase: 'upstream_error', upstreamClass: 'content_filter' });
-                throw failure;
-              }
-              const candidate = record(array(data.candidates)[0]);
-              if (finish(candidate.finishReason)) terminal = true;
-              delta = array(record(candidate.content).parts)
-                .filter((part) => record(part).thought !== true)
-                .map((part) => string(record(part).text))
-                .join('');
-            } else {
-              if (data.type === 'content_block_start' && record(data.content_block).type === 'text')
-                delta = string(record(data.content_block).text);
-              if (data.type === 'content_block_delta' && record(data.delta).type === 'text_delta')
-                delta = string(record(data.delta).text);
-              finish(record(data.delta).stop_reason);
-              if (data.type === 'message_stop') {
-                terminal = true;
-                if (timedReader) terminalEvidence = 'message_stop';
-                if (theater) break;
-              }
-            }
-            if (timedReader) {
-              if (rawDelta.trim()) clock?.progress('firstContentMs');
-              if (native.trim()) clock?.progress('firstReasoningMs');
-            }
-            if (native) nativeSeen = true;
-            // 服务已单独给出思考时，不再把正文里的 <think> 重复算进去。
-            const reasoningDelta = native || (nativeSeen ? '' : thinkReasoning);
-            reasoning += reasoningDelta;
-            if (reasoning.length > 2_000_000) throw new AiError('invalid_output');
-            if (!signal.aborted) {
-              if (thinkReasoning) options.onCompatibilityReasoningDelta?.(thinkReasoning);
-              if (reasoningDelta) { options.onActivity?.('reasoning'); options.onReasoningDelta?.(reasoningDelta); }
-              if (delta) options.onActivity?.('content');
-            }
-            text += delta;
-            if (text.length > 8_000_000) throw new AiError('invalid_output');
-            if (recoverInterruptedStory && original) {
-              directStoryText = text;
-              directStoryReasoning = reasoning;
-            }
-            if (delta && !signal.aborted) options.onDelta?.(delta);
-            if (timedReader && protocol === 'anthropic' && data.type === 'message_stop') break;
+          const stream = openResponseStream(response, context, progress, receivedBytes, recoverInterruptedStory, trace);
+          for await (const event of stream.events) {
+            if (!stream.accept(event)) break;
           }
-          if (think) {
-            const rest = think.end();
-            if (rest.content) { text += rest.content; if (!signal.aborted) { options.onActivity?.('content'); options.onDelta?.(rest.content); } }
-            if (rest.reasoning && !signal.aborted) options.onCompatibilityReasoningDelta?.(rest.reasoning);
-            if (rest.reasoning && !nativeSeen) { reasoning += rest.reasoning; if (!signal.aborted) options.onReasoningDelta?.(rest.reasoning); }
-          }
-          if (trace) trace.wrapperBodyRead = true;
-          if (!terminal) throw new AiError('stream_interrupted', undefined, trace ? { fieldPath: 'tavern.wrapper.missing_finish' } : undefined);
-          if (!signal.aborted) observe({ transport: 'sse', complete: true });
+          ({ text, reasoning, usage } = stream.finish());
         }
         if (text.length > 8_000_000 || reasoning.length > 2_000_000) throw new AiError('invalid_output');
         if (trace) {
           if (trace.error) throw trace.error;
           if (!trace.complete || trace.calls !== 1) throw new AiError('stream_interrupted', undefined, { fieldPath: 'tavern.upstream.incomplete' });
-          if (unhandledTool) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
+          if (progress.unhandledTool) throw new AiError('invalid_output', undefined, { fieldPath: 'tavern.unhandled_tool' });
           usage = trace.usage;
-          outputLimited ||= ['length', 'max_tokens'].includes(trace.finish?.toLowerCase() ?? '');
+          progress.outputLimited ||= ['length', 'max_tokens'].includes(trace.finish?.toLowerCase() ?? '');
           if ((options.nativeDeliveryReference !== undefined || trace.matchesDelivery) && !trace.matchesDelivery?.(text))
-            throw new AiError(outputLimited ? 'output_limit' : 'unsupported', undefined,
-              outputLimited ? undefined : { fieldPath: 'tavern.native_delivery.response' });
+            throw new AiError(progress.outputLimited ? 'output_limit' : 'unsupported', undefined,
+              progress.outputLimited ? undefined : { fieldPath: 'tavern.native_delivery.response' });
         }
         if (!text.trim() && !assistantTools?.hasCalls) throw new AiError('empty');
-        if (missingTheaterFinish) throw new AiError('stream_interrupted');
+        if (progress.missingTheaterFinish) throw new AiError('stream_interrupted');
         if (trace) {
           trace.restored = true;
           trace.clock.first('restoredMs');
@@ -576,7 +316,7 @@ export class AiClient {
         }
         try { if (inspectionId) requestInspections.finish(inspectionId, inspectionUsage ?? usage); }
         catch { /* 诊断观察器失败不改变响应。 */ }
-        const result: AiResponse = { text, ...(seen.automaticRelay ? { automaticRelay: true } : {}), ...(outputLimited ? { outputLimited: true } : {}),
+        const result: AiResponse = { text, ...(seen.automaticRelay ? { automaticRelay: true } : {}), ...(progress.outputLimited ? { outputLimited: true } : {}),
           ...(reasoning ? { nativeReasoning: reasoning } : {}), usage, diagnostics, protocol: snapshot.channel.protocol, model: snapshot.model };
         if (inspectionId) requestInspections.bindResponse(result, inspectionId);
         observeLifecycle(result);
@@ -668,12 +408,12 @@ export class AiClient {
       if (recoverInterruptedStory && !options.signal?.aborted && failure instanceof AiError && failure.code === 'stream_interrupted') {
         const finish = seen.finishReasons?.[0];
         const rawText = trace?.calls === 1 ? trace.interruptedStoryText : undefined;
-        const direct = !trace && !outputLimited && (readError || readerEof) && (!finish || normalTextFinish(finish));
+        const direct = !trace && !progress.outputLimited && (progress.readError || progress.readerEof) && (!finish || normalTextFinish(finish));
         const payload = rawText ? splitLeadingThink(rawText) : direct
-          ? { content: directStoryText, reasoning: directStoryReasoning } : undefined;
+          ? { content: progress.directStoryText, reasoning: progress.directStoryReasoning } : undefined;
         if (payload?.content?.trim()) {
           const response: AiResponse = { text: payload.content, nativeReasoning: payload.reasoning,
-            diagnostics, usage: trace?.usage ?? observedUsage, protocol: snapshot.channel.protocol, model: snapshot.model };
+            diagnostics, usage: trace?.usage ?? progress.usage, protocol: snapshot.channel.protocol, model: snapshot.model };
           carryFailureDiagnostic(failure, response);
           if (inspectionId) requestInspections.bindResponse(response, inspectionId);
           interruptedStoryResponse.set(failure, { response, rawText });
@@ -690,7 +430,7 @@ export class AiClient {
           setGenerationFailureAdvice(failure, 'generation_timeout');
         }
       }
-      try { if (inspectionId) requestInspections.finish(inspectionId, trace ? trace.usage : observedUsage, safeAiError(failure).code); }
+      try { if (inspectionId) requestInspections.finish(inspectionId, trace ? trace.usage : progress.usage, safeAiError(failure).code); }
       catch { /* 保留原始失败语义。 */ }
       throw failure;
     } finally {
