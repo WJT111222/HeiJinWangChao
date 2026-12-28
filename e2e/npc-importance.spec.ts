@@ -95,4 +95,11 @@ test('双标签页管理CAS与待输入草稿持久化，操作不发请求也�
  const other=await context.newPage();await other.goto('/#game/save-a');await expect(other.locator('.game-layout')).toBeVisible();await manage(other,'special');
  const code=await page.evaluate(async request=>{const p='/src/services/storage/saveRepository.ts',{SaveRepository}=await import(p),repo=await SaveRepository.open();try{await repo.setNpcImportance(request);return 'unexpected-success';}catch(e){return (e as {code:string}).code;}finally{repo.close();}},old);expect(code).toBe('REVISION_CONFLICT');
  await page.reload();await expect(page.locator('.game-layout')).toBeVisible();const saved=await summaryState(page);expect(saved.npcManagementRevision).toBe(1);expect(saved.worldClock).toBe(before.worldClock);expect(saved.revision).toBe(before.revision);expect(saved.journal).toEqual(before.journal);expect(calls).toEqual([]);
+ const reloaded = await rosterGame(page);
+ expect(reloaded.state.turnNumber).toBe(before.turnNumber);
+ expect(reloaded.state.npc['npc-a']).toMatchObject({ kind: 'special', importancePreference: 'special' });
+ expect(reloaded.draft).toMatchObject({
+   turnId: old.expectedTurnId, draftRevision: old.expectedDraftRevision! + 1,
+   baseSaveRevision: before.revision, turnKind: 'regular', userInput: '',
+ });
 });
