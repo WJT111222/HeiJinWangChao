@@ -1,3 +1,4 @@
+import { createTurnDraft } from '../domain/drafts';
 import { purchase } from './fixtures/game';
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { expect, it, vi } from 'vitest';
@@ -43,7 +44,7 @@ it('a canonical receipt does not claim the entire command failed when details ar
 });
 
 type FaultTiming = 'sync' | 'async' | 'abort';
-function failInspection(method: 'get' | 'put' | 'delete', timing: FaultTiming, store = workflowInspectionStore) {
+function failInspection(method: 'get' | 'put' | 'delete', timing: FaultTiming | AbortController, store = workflowInspectionStore) {
   const original = IDBObjectStore.prototype[method] as (this: IDBObjectStore, ...args: unknown[]) => IDBRequest;
   let calls = 0;
   const fault = vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (this: IDBObjectStore, ...args: unknown[]) {
@@ -51,9 +52,10 @@ function failInspection(method: 'get' | 'put' | 'delete', timing: FaultTiming, s
     calls++;
     const error = new DOMException('Synthetic auxiliary failure', 'UnknownError');
     if (timing === 'sync') throw error;
-    if (timing === 'abort') {
+    if (timing === 'abort' || timing instanceof AbortController) {
       const pending = original.apply(this, args);
-      this.transaction.abort();
+      if (timing === 'abort') this.transaction.abort();
+      else timing.abort();
       return pending;
     }
     // Inject a real failed request into fake-indexeddb's transaction queue.
@@ -381,3 +383,37 @@ it('兼容保存仅在首次推进时清除草稿诊断，保留草稿、回执�
     expect((await repo.exportRaw(saveId)).records).toStrictEqual(after);
   } finally { repo.close(); }
 });
+
+it.each(['sync', 'async', 'abort', 'cancel', 'primary'] as const)(
+  '草稿事务 %s：仅诊断中断并回滚时去掉诊断库再写一次', async mode => {
+    const repo = await SaveRepository.open('inspection-save-' + mode, new IDBFactory());
+    try {
+      const { saveId } = await repo.create(worldState());
+      const draft = createTurnDraft(saveId, 0, 'test-turn', 'opening', '');
+      const controller = new AbortController();
+      const fault = mode === 'primary' ? failInspection('put', 'async', 'drafts')
+        : failInspection('get', mode === 'cancel' ? controller : mode);
+      const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+      try {
+        const result = repo.saveDraft(draft, null, controller.signal);
+        if (mode === 'cancel') await expect(result).rejects.toMatchObject({ name: 'InvalidStateError', code: 11 });
+        else if (mode === 'primary') await expect(result).rejects.toMatchObject({ name: 'UnknownError', message: 'Synthetic auxiliary failure' });
+        else expect(await result).toStrictEqual(draft);
+        expect(fault.calls()).toBe(1);
+        const required = ['saves', 'drafts', 'saveControls', 'oracleNotes'];
+        expect(transactions.mock.calls).toEqual([
+          [[...required, workflowInspectionStore], 'readwrite'],
+          ...(mode === 'abort' ? [[required, 'readwrite']] : []),
+        ]);
+      } finally {
+        transactions.mockRestore();
+        fault.restore();
+      }
+      if (mode === 'cancel' || mode === 'primary') {
+        expect(await repo.loadDraft(saveId)).toBeUndefined();
+        await repo.saveDraft(draft, null);
+      }
+      expect(await repo.loadDraft(saveId)).toStrictEqual(draft);
+    } finally { repo.close(); }
+  },
+);
