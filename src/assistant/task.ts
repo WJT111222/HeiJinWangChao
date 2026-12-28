@@ -1,4 +1,5 @@
-import { checkCallIds, checkNativeText, streamingText, textCalls, ToolProtocolError } from './toolEnvelope';
+import { checkAssistantReply, parseAssistantCalls } from '../services/ai/protocolParser';
+import { streamingText, ToolProtocolError } from './toolEnvelope';
 import { AiError, safeAiError } from '../services/ai/errors';
 import { cleanText, protectData } from './privacy';
 import { conversationHistory } from './conversation';
@@ -174,26 +175,17 @@ export async function runTask(task: AssistantTask): Promise<Turn> {
       if (task.refresh) await interruptible(task.refresh(), signal);
       signal.throwIfAborted();
       validating = reply.text;
-      if (reply.outputLimited) throw new AiError('output_limit');
-      const structured = Boolean(reply.calls?.length);
       const isAction = (call: ToolCall) => tools.find(call.name)?.capability.kind === 'action';
-      // Check this response only, before either correction or dispatch. A
-      // streaming adapter may expose prose in deltas but omit it at finish.
-      if (reply.calls?.length) {
-        checkCallIds(reply.calls);
-        checkNativeText(reply.text, reply.calls, isAction);
-        if (partial && partial !== reply.text) checkNativeText(partial, reply.calls, isAction);
-      }
+      checkAssistantReply(reply, partial, isAction);
       let calls: ToolCall[] | undefined;
+      let structured: boolean;
       try {
-        calls = structured ? reply.calls : textCalls(reply.text);
-        // A tool stop cannot turn display-only text into permission to retry.
-        if (!calls && reply.toolFinish) throw new ToolProtocolError(!reply.text.trim());
+        const parsed = parseAssistantCalls(reply, native);
+        ({ calls, structured } = parsed);
         // A malformed later member must not follow an already committed earlier
         // member. Check recovered batches before dispatch, never bind extra tools.
-        const recovered = structured !== native || !structured && reply.text.trimStart().startsWith('<');
         const writes = calls?.some(isAction);
-        if (calls && (recovered || corrected || writes)) {
+        if (calls && (parsed.recovered || corrected || writes)) {
           for (const call of calls) {
             const tool = tools.find(call.name);
             if (tool ? !tool.accepts(call.args) : !task.knownAction?.(call.name)) throw new ToolProtocolError();
