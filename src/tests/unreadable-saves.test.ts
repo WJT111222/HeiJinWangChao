@@ -1,4 +1,7 @@
 import { checkImageStores } from '../services/images/library';
+import * as images from '../services/images/library';
+import * as theaters from '../services/storage/theaters';
+import { request, transaction } from '../services/storage/idb';
 import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore, IDBTransaction as FakeTransaction } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTheaterStores, createTheaterVersionStore } from '../services/storage/theaters';
@@ -243,6 +246,47 @@ describe('targeted unreadable deletion stays atomic', () => {
       const result = original.call(this, key); if (this.name === name) this.transaction.abort(); return result;
     });
     await expect(repository.deleteUnreadable('broken')).rejects.toThrow(); vi.restoreAllMocks(); expect(await all()).toEqual(before);
+  });
+  it('不可读删除末笔请求成功后中止，全部原始键值回滚且不发成功通知', async () => {
+    await seedRaw();
+    const saveId = broken.saveId;
+    await put('turnUndo', { saveId, turnId: 'turn-a' });
+    await put('saveControls', { saveId, epoch: 'old' });
+    await put('workflowInspection', { original: true }, saveId);
+    await put('oracleNotes', { saveId, note: '保留' });
+    await put('phoneBookPosts', { text: '保留' }, [saveId, 'post']);
+    await put('imageJobs', { saveId, id: 'job' });
+    await put('imageVersions', 'picture', saveId);
+    await put('theaterVersions', 'stage', saveId);
+    const stores = Array.from(database.objectStoreNames);
+    const snapshot = () => transaction(database, stores, 'readonly', tx =>
+      Promise.all(stores.map(name => {
+        const store = tx.objectStore(name);
+        return Promise.all([request(store.getAllKeys()), request(store.getAll())]);
+      })));
+    const before = await snapshot();
+    const theater = vi.spyOn(theaters, 'notifyTheaterChange');
+    const image = vi.spyOn(images, 'notifyImages');
+    const transactions = vi.spyOn(FakeDatabase.prototype, 'transaction');
+    const remove = IDBObjectStore.prototype.delete;
+    const events: string[] = [];
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      const pending = remove.call(this, key);
+      if (this.name === 'saves' && key === saveId) {
+        this.transaction.addEventListener('abort', () => events.push('abort'));
+        pending.addEventListener('success', () => {
+          events.push('success');
+          this.transaction.abort();
+        });
+      }
+      return pending;
+    });
+    await expect(repository.deleteUnreadable(saveId)).rejects.toMatchObject({ code: 'TRANSACTION_ABORTED' });
+    expect(events).toEqual(['success', 'abort']);
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(theater).not.toHaveBeenCalled();
+    expect(image).not.toHaveBeenCalled();
+    expect(await snapshot()).toStrictEqual(before);
   });
   it('normal deletion retains its existing revision guard and also removes receipts', async () => {
     await repository.create(game()); await put('turnReceipts', { saveId: 'save-a', turnId: 'turn-a' });
