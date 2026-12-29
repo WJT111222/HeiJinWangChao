@@ -1,8 +1,7 @@
 import { DiaryRepository } from './diaryRepository';
-import { makeDiaryTask } from '../../domain/pureLove/diaryTask';
-import { draftForStorage, inspectDraft, matchInspection, stateForStorage, type WorkflowInspection } from '../../domain/updateInspection';
+import { matchInspection, type WorkflowInspection } from '../../domain/updateInspection';
 import { inspectionTransaction, persistDraft, readWorkflowInspection,
-  recordTurnInspection, retainedTurnInspections, workflowInspectionStore } from './updateInspection';
+  retainedTurnInspections, workflowInspectionStore } from './updateInspection';
 import type { ListRemoval } from '../../domain/listRemoval';
 import { openSaveDatabaseConnection } from './saveDatabaseConnection';
 import type { SaveDatabaseUpgradeDiagnostic } from './saveDatabaseOpen';
@@ -10,18 +9,17 @@ import type { SystemShopBasis, SystemShopAction } from '../../domain/systemFlow/
 import { isProtagonistOnly } from '../../domain/systemFlow/publicity';
 import { BookCache } from './bookCache';
 import { oracleStore, readSheet, writeSheet, rememberPaper } from './oracleNotes';
-import { MomentEdit, editMomentActions, partitionMomentActions } from '../../domain/momentActions';
+import { MomentEdit, editMomentActions } from '../../domain/momentActions';
 import type { MomentEdit as MomentEditInput } from '../../domain/momentActions';
-import { historicalPerspective } from '../../domain/timePreflight';
 import { validatePendingChat } from '../../domain/phone';
 import { PhoneOperation, isPrivate } from '../../domain/phoneChat';
 import { withWorldbookLibrary, restoreWorldview, worldviewDigest, missingWorldview, storySourceHash, type StoryWorldview } from '../worldbook/mainWorldview';
 import { HistoryRepository } from './history/repository';
 import type { PartnerRef } from '../../domain/pureLove/schema';
-import { newSaveControl, readControl, writeControl, controlInstance, recordUndo } from './turnUndo';
+import { newSaveControl, readControl, writeControl, controlInstance } from './turnUndo';
 import type { MemoryLineage, UndoStatus, TurnComparison } from './turnUndo';
 import { request, transaction } from './idb';
-import { CountSchema, IdSchema, requireData } from '../../domain/common';
+import { IdSchema, requireData } from '../../domain/common';
 import { fingerprint } from '../../domain/commands';
 import { z } from 'zod';
 import type { DomainCommand } from '../../domain/commands';
@@ -32,15 +30,14 @@ import type { OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { TurnDraftSchema, createTurnDraft } from '../../domain/drafts';
 import type { TurnDraft } from '../../domain/drafts';
 import type { LegacyNotificationSelection } from '../../domain/events/legacyNotification';
-import { TurnSubmissionSchema, settleTurn, awaitingPlayerAction } from '../../domain/turnCommit';
+import { awaitingPlayerAction } from '../../domain/turnCommit';
 import type { TurnSubmission } from '../../domain/turnCommit';
 import { validateTurnCandidates } from '../validation/turnCommit';
-import { attachFailureDiagnostic } from '../ai/failureDiagnostic';
 import { reserveStageSession, withBrowserLock } from '../../workflows/stageGuard';
 import type { CompressionBatch } from '../../domain/memories/compression';
 import type { NpcMemoryBatch } from '../../domain/memories/npcMemory';
 import type { NpcSummarySchema, MemoryEntrySchema } from '../../domain/memories/schema';
-import { exportRawSave, listSaves, readState, storedEdition, workflowTimelineStores } from './saveReadOperations';
+import { exportRawSave, listSaves, readState, storedEdition } from './saveReadOperations';
 import type { RawSaveExport, SaveSummary } from './saveManagement';
 import { exportTheaters, TheaterRepository, theaterStores, theaterVersionStore } from './theaters';
 import { ImageLibrary, imageStores, exportImages, exportImageSources } from '../images/library';
@@ -51,6 +48,7 @@ import type { VariableSnapshot } from './saveManagementOperations';
 import * as memoryOperations from './saveMemoryOperations';
 import * as undoOperations from './saveUndoOperations';
 import type { TurnUndoRequest } from './saveUndoOperations';
+import { commitTurn, type TurnCommitResult } from './saveTurnCommit';
 import * as draftOperations from './saveDraftOperations';
 import { importPreparedBackup } from './backupImport';
 import { createBackupComparison, type BackupComparison, type BackupImportConfirmation, type BackupSource } from './backupComparison';
@@ -63,19 +61,7 @@ export type { BackupComparison, BackupImportConfirmation } from './backupCompari
 
 const backupComparison = createBackupComparison<SaveRepository>();
 
-const ReceiptSchema = z.strictObject({
-  saveId: IdSchema,
-  turnId: IdSchema,
-  requestHash: z.string().regex(/^[a-f0-9]{64}$/),
-  revision: CountSchema,
-  nextTurnId: IdSchema,
-});
-export interface TurnCommitResult {
-  state: GameState;
-  draft: TurnDraft;
-  replayed: boolean;
-  diarySkipped?: true;
-}
+export type { TurnCommitResult } from './saveTurnCommit';
 export interface TurnUndoResult extends TurnCommitResult { input: string }
 export type { TurnUndoRequest } from './saveUndoOperations';
 
@@ -378,146 +364,8 @@ export class SaveRepository {
 
   // 完整回合唯一入口；摘要计算在事务外，事务中只等待同一 IDB 的请求。
   async commitTurn(input: TurnSubmission, expectedInstance?: string | null, diaryReferenceTurns?: number): Promise<TurnCommitResult> {
-    const submitted = TurnSubmissionSchema.parse(input);
-    const parsed = { ...submitted, draft: draftForStorage(submitted.draft) };
-    const session = reserveStageSession(parsed.draft.saveId);
-    try {
-      return await withBrowserLock(parsed.draft.saveId, async () => {
-        const digest = await crypto.subtle.digest(
-          'SHA-256',
-          new TextEncoder().encode(fingerprint(Object.hasOwn(input.draft, 'useEntityStage') ? parsed :
-            { ...parsed, draft: input.draft })), // Compare pre-upgrade replays against their original receipt.
-        );
-        const requestHash = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, '0'),
-        ).join('');
-        const sourceHash = await storySourceHash(parsed.draft);
-        // Receipt replays never need a retired world's snapshot. Recheck the witness inside the write transaction.
-        const origin = await transaction(this.database,['turnReceipts','saveControls'],'readonly',async tx => {
-          if (await request(tx.objectStore('turnReceipts').get([parsed.draft.saveId,parsed.draft.turnId]))) return;
-          return (await readControl(tx,parsed.draft.saveId))?.storyOrigin;
-        });
-        if (origin && origin.sourceHash === sourceHash)
-          await restoreWorldview(parsed.draft.saveId,origin.owner,origin.generation,origin.worldviewHash);
-        const nextTurnId = `turn-${crypto.randomUUID()}`;
-        const commit = (quotaFallback: boolean, omitDiary = false) => inspectionTransaction(
-          this.database,
-          workflowTimelineStores,
-          'readwrite',
-          async (tx) => {
-            session.check();
-            const saves = tx.objectStore('saves'),
-              drafts = tx.objectStore('drafts'),
-              receipts = tx.objectStore('turnReceipts');
-            const state = await readStoredState(tx, parsed.draft.saveId);
-            const rawDraft: unknown = await request(drafts.get(parsed.draft.saveId));
-            const current = TurnDraftSchema.parse(rawDraft);
-            if (expectedInstance !== undefined)
-              requireData(await storedInstance(tx,state.saveId) === expectedInstance,'DRAFT_CONFLICT',replacedMessage);
-            const prior: unknown = await request(receipts.get([state.saveId, parsed.draft.turnId]));
-            if (prior !== undefined) {
-              const receipt = ReceiptSchema.parse(prior);
-              requireData(
-                receipt.requestHash === requestHash,
-                'TURN_CONFLICT',
-                '相同回合的提交内容不同',
-              );
-              requireData(
-                state.journal.some(
-                  (entry) => entry.turnId === receipt.turnId && entry.revision === receipt.revision,
-                ) &&
-                  (current.turnId === receipt.nextTurnId || state.journal.some((entry) => entry.turnId === receipt.nextTurnId)) &&
-                  current.saveId === state.saveId &&
-                  current.baseSaveRevision === state.revision &&
-                  !state.journal.some((entry) => entry.turnId === current.turnId),
-                'CORRUPT_RECEIPT',
-                '提交回执与存档不一致',
-              );
-              return { state, draft: current, replayed: true };
-            }
-            requireData(
-              current.saveId === state.saveId && fingerprint(current) === fingerprint(parsed.draft),
-              'DRAFT_CONFLICT',
-              '草稿已变化，请重新读取',
-            );
-            requireData(
-              state.revision === current.baseSaveRevision,
-              'REVISION_CONFLICT',
-              '正式版本已改变',
-            );
-            const inspection = await readWorkflowInspection(tx, state.saveId);
-            let next: GameState;
-            try {
-              validateTurnCandidates(state, current);
-            } catch (error) {
-              attachFailureDiagnostic(error, { phase: 'commit_validation' });
-              throw error;
-            }
-            const control = await readControl(tx, state.saveId);
-            if (!origin || origin.owner !== this.database.name || !control?.storyOrigin || controlInstance(control) !== origin.instance ||
-                fingerprint(control.storyOrigin) !== fingerprint(origin) || origin.sourceHash !== sourceHash)
-              throw missingWorldview();
-            try {
-              next = settleTurn(state, inspectDraft(current, inspection.draft), new Date().toISOString());
-            } catch (error) {
-              attachFailureDiagnostic(error, { phase: 'commit_validation' });
-              throw error;
-            }
-            requireData(!next.journal.some((entry) => entry.turnId === nextTurnId), 'DUPLICATE_TURN', '下一回合 ID 重复');
-            const draft = createTurnDraft(
-              state.saveId,
-              next.revision,
-              nextTurnId,
-              'regular',
-              parsed.nextAction,
-              parsed.useVariableStage,
-              parsed.useWorldStage, parsed.useEntityStage ?? current.useEntityStage,
-            );
-            if (current.momentPending?.length) {
-              const carry = historicalPerspective(state, current) ? current.momentPending
-                : partitionMomentActions(state, current.momentPending).unavailable;
-              if (carry.length) draft.momentPending = carry;
-            }
-            const receipt = ReceiptSchema.parse({
-              saveId: state.saveId,
-              turnId: current.turnId,
-              requestHash,
-              revision: next.revision,
-              nextTurnId,
-            });
-            // The task and receipt commit together. No model calls or credentials inside this transaction.
-            const suggestion = current.useWorldStage && current.world?.result.diaryRequest;
-            if (!omitDiary && suggestion && !historicalPerspective(state, current)) {
-              const job = makeDiaryTask(next, controlInstance(control), control.diaryJobs ?? [], suggestion, true, diaryReferenceTurns);
-              if (job) (control.diaryJobs ??= []).push(job);
-            }
-            await recordUndo(tx, state, current, quotaFallback, control);
-            await recordTurnInspection(tx, next, inspection);
-            next = stateForStorage(next);
-            await request(saves.put(next));
-            await request(drafts.put(draft));
-            await request(receipts.add(receipt));
-            return { state: next, draft, replayed: false, ...(omitDiary ? { diarySkipped: true as const } : {}) };
-          },
-        );
-        let result: TurnCommitResult;
-        try { result = await commit(false); } catch (error) {
-          if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
-          // The entire first transaction aborted. Revalidate everything, keep the formal
-          // save first, and explicitly record that this turn has no undo point. No AI retry.
-          try { result = await commit(true); } catch (retryError) {
-            // Keep the task if dropping the undo snapshot was enough. Gameplay still wins if both cannot fit.
-            if (!(retryError instanceof DOMException) || retryError.name !== 'QuotaExceededError' ||
-                !parsed.draft.world?.result.diaryRequest) throw retryError;
-            result = await commit(true, true);
-          }
-        }
-        if (!result.replayed) await this.retireWorldviews(parsed.draft.saveId);
-        return result;
-      });
-    } finally {
-      session.release();
-    }
+    return commitTurn(this.database, validateTurnCandidates, saveId => this.retireWorldviews(saveId),
+      input, expectedInstance, diaryReferenceTurns);
   }
 
   /** expectedInstance：列表摘要里的 instance（原存档为 null）。存档被导入替换后，旧列表即使版本号相同也不能删除。 */
