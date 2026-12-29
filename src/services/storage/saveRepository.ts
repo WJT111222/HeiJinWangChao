@@ -1,6 +1,7 @@
 import { DiaryRepository } from './diaryRepository';
 import { matchInspection, type WorkflowInspection } from '../../domain/updateInspection';
-import { inspectionTransaction, persistDraft, readWorkflowInspection, workflowInspectionStore } from './updateInspection';
+import { inspectionTransaction, persistDraft, readWorkflowInspection,
+  retainedTurnInspections, workflowInspectionStore } from './updateInspection';
 import type { ListRemoval } from '../../domain/listRemoval';
 import { openSaveDatabaseConnection } from './saveDatabaseConnection';
 import type { SaveDatabaseUpgradeDiagnostic } from './saveDatabaseOpen';
@@ -12,7 +13,7 @@ import { MomentEdit, editMomentActions } from '../../domain/momentActions';
 import type { MomentEdit as MomentEditInput } from '../../domain/momentActions';
 import { validatePendingChat } from '../../domain/phone';
 import { PhoneOperation, isPrivate } from '../../domain/phoneChat';
-import { withWorldbookLibrary, storySourceHash, type StoryWorldview } from '../worldbook/mainWorldview';
+import { withWorldbookLibrary, restoreWorldview, worldviewDigest, missingWorldview, storySourceHash, type StoryWorldview } from '../worldbook/mainWorldview';
 import { HistoryRepository } from './history/repository';
 import type { PartnerRef } from '../../domain/pureLove/schema';
 import { newSaveControl, readControl, writeControl, controlInstance } from './turnUndo';
@@ -47,7 +48,6 @@ import type { VariableSnapshot } from './saveManagementOperations';
 import * as memoryOperations from './saveMemoryOperations';
 import * as undoOperations from './saveUndoOperations';
 import type { TurnUndoRequest } from './saveUndoOperations';
-import * as turnCoordinator from './turnCoordinator';
 import { commitTurn, type TurnCommitResult } from './saveTurnCommit';
 import * as draftOperations from './saveDraftOperations';
 import { importPreparedBackup } from './backupImport';
@@ -94,8 +94,46 @@ export class SaveRepository {
 
   /** Called under the workflow lock. Read the live draft and its local witness together. */
   async prepareWorldview(draft: TurnDraft, resume: boolean, expectedInstance?: string | null, pending?: StoryWorldview): Promise<StoryWorldview> {
-    return turnCoordinator.prepareWorldview(this.database, this.pendingWorldviews, () => crypto.randomUUID(),
-      draft, resume, expectedInstance, pending);
+    const hash = resume ? await storySourceHash(draft) : undefined;
+    const scope = await transaction(this.database, ['saves','drafts','saveControls'], resume ? 'readonly' : 'readwrite', async tx => {
+      const state = readState(await request(tx.objectStore('saves').get(draft.saveId)),draft.saveId);
+      const current = TurnDraftSchema.parse(await request(tx.objectStore('drafts').get(draft.saveId)));
+      requireData(state.revision === draft.baseSaveRevision && fingerprint(current) === fingerprint(draft),
+        'DRAFT_CONFLICT', '草稿或存档已变化，请重新读取。');
+      let control = await readControl(tx,draft.saveId);
+      const instance = controlInstance(control);
+      requireData(expectedInstance === undefined || expectedInstance === instance, 'DRAFT_CONFLICT',replacedMessage);
+      if (resume && (!control?.storyOrigin || control.storyOrigin.owner !== this.database.name || control.storyOrigin.instance !== instance || control.storyOrigin.sourceHash !== hash))
+        throw missingWorldview();
+      if (!control) { control = newSaveControl(draft.saveId); await writeControl(tx, control); }
+      return { saveId:draft.saveId, instance, epoch:control.epoch, origin:control.storyOrigin, edition:control.officialEdition };
+    });
+    // A preference change affects fresh captures only. It never invalidates a bound Story or retry.
+    const { origin, edition, ...identity } = scope;
+    const owner = this.database.name;
+    const basis = { ...identity, owner, turnId: draft.turnId, baseRevision: draft.baseSaveRevision,
+      draftRevision: draft.draftRevision, storyRevision: draft.storyRevision };
+    // A failed replacement leaves the published candidate and its origin intact. Its retry can
+    // reuse only the uncommitted snapshot belonging to this same live draft and save instance.
+    if (pending) {
+      requireData(!resume && this.pendingWorldviews.get(pending) === fingerprint(draft) && Object.entries(basis).every(([key, value]) => pending[key as keyof typeof basis] === value),
+        'DRAFT_CONFLICT', '重试来源已变化，请重新读取存档。');
+      const worldview = await restoreWorldview(draft.saveId, owner, pending.generation, pending.worldviewHash);
+      const retry = Object.freeze({ ...basis, generation: pending.generation, worldviewHash: pending.worldviewHash, worldview });
+      this.pendingWorldviews.set(retry, fingerprint(draft));
+      return retry;
+    }
+    if (resume) {
+      if (!origin) throw missingWorldview();
+      const worldview = await restoreWorldview(draft.saveId, owner, origin.generation, origin.worldviewHash);
+      return { ...basis, worldview, generation: origin.generation, worldviewHash: origin.worldviewHash };
+    }
+    const generation = crypto.randomUUID();
+    const worldview = await withWorldbookLibrary(lib =>
+      lib.captureWorldview(draft.saveId, owner, generation, origin?.generation, edition ?? 'v2'));
+    const issued = Object.freeze({ ...basis, generation, worldview, worldviewHash: await worldviewDigest(worldview) });
+    if (draft.stageStatus.story === 'ready' && draft.story) this.pendingWorldviews.set(issued, fingerprint(draft));
+    return issued;
   }
 
   // Cleanup follows a successful formal CAS while its save lock is still held. If the library
@@ -166,7 +204,16 @@ export class SaveRepository {
 
   /** Workflow data is read on demand and stays outside the gameplay snapshot. */
   async loadWorkflowInspection(saveId: string, expected?: { instance: string | null; revision: number; draftRevision?: number }): Promise<WorkflowInspection> {
-    return turnCoordinator.loadWorkflowInspection(this.database, saveId, expected);
+    IdSchema.parse(saveId);
+    return inspectionTransaction(this.database, ['saves', 'drafts', 'saveControls', workflowInspectionStore], 'readonly', async tx => {
+      const inspection = await readWorkflowInspection(tx, saveId, expected ? expected.draftRevision ?? null : undefined);
+      if (!inspection.draft && !inspection.turns.length) return inspection;
+      const raw: unknown = await request(tx.objectStore('saves').get(saveId));
+      if (raw === undefined) return { turns: [] };
+      const state = readState(raw, saveId);
+      if (expected && (expected.revision !== state.revision || expected.instance !== await storedInstance(tx, saveId))) return { turns: [] };
+      return { ...inspection, turns: retainedTurnInspections(state, inspection) };
+    });
   }
 
   /** View eligibility without initializing the timeline when opening a save. */
