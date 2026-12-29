@@ -84,6 +84,10 @@ export function RosterPerson({ id, name, selected, select, description, action =
     <button className="roster-text" {...props}>{children}</button>
   </div>;
 }
+function sectionBoundary(pane: HTMLElement, head: HTMLElement) {
+  return (head.dataset.longHeading === 'true' ? pane.getBoundingClientRect().top : head.getBoundingClientRect().bottom) + 12;
+}
+
 export function NpcPanel({ view, management, removal, initialId, onOpenOrganization, desktop = false, onSelect, onBack, familyMemberId }: { view: PlayerView; management?: NpcManagement; removal?: ListRemovalControls; initialId?: string; onOpenOrganization?: (id: string) => void; desktop?: boolean; onSelect?: (id: string) => void; onBack?: () => void; familyMemberId?: string }) {
   const anchorId = useId();
   const [activeSection, setActiveSection] = useState('profile');
@@ -103,7 +107,7 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
     const update = () => {
       const sections = [...pane.querySelectorAll<HTMLElement>('[data-npc-section]')];
       if (!head.isConnected) return;
-      const boundary = (head.dataset.longHeading === 'true' ? pane.getBoundingClientRect().top : head.getBoundingClientRect().bottom) + 12;
+      const boundary = sectionBoundary(pane, head);
       let active = sections[0]?.dataset.npcSection ?? 'profile';
       for (const section of sections) if (section.getBoundingClientRect().top <= boundary) active = section.dataset.npcSection!;
       if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) active = sections.at(-1)?.dataset.npcSection ?? active;
@@ -166,7 +170,14 @@ export function NpcPanel({ view, management, removal, initialId, onOpenOrganizat
             <div className="nd-name"><h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3><span className="pill gold">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="pill gold">{dollVisibility}</span>}
             <div className="facts"><span>年龄 <b>{selected.age ?? '未记录'}</b></span><span>性别 <b>{gender[selected.gender ?? 'unknown']}</b></span><span>当前位置 <b>{location(selected.locationId)}</b></span><span>{selected.onScene ? '本幕在场' : '场外人物'}</span><span>最近互动 <b>{selected.lastInteractionAt ? dateTime(selected.lastInteractionAt) : '未记录'}</b></span></div></div>
             <div className="nd-rel"><div className="top">关系倾向 <b className={selected.affinity === null ? 'null' : selected.affinity < 0 ? 'neg' : undefined}>{selected.affinity === null ? '尚未确认' : selected.affinity}</b></div><AffinityMeter value={selected.affinity} /><div className="scale" aria-hidden="true"><span>-100</span><span>0</span><span>+100</span></div><p>与主角关系：{selected.relationshipText}</p></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
-            <nav className="nd-tabs" aria-label="人物资料分节">{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind === 'special' ? [['special','特殊人物资料']] : []),['known','已知信息'],['memory','记忆与总结']].map(([key,label]) => <button key={key} aria-current={activeSection === key ? 'true' : undefined} aria-controls={`${anchorId}-${key}`} onClick={() => { const pane=detail.current, target=document.getElementById(`${anchorId}-${key}`); if(pane && target) { pane.scrollTo({top:pane.scrollTop+target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(heading.current?.dataset.longHeading === 'true' ? 0 : heading.current?.offsetHeight ?? 0)-12,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); setActiveSection(key); } }}>{label}</button>)}</nav>
+            <nav className="nd-tabs" aria-label="人物资料分节">{[['profile','人物档案'],['contact','联系与地点'],...(selected.kind === 'special' ? [['special','特殊人物资料']] : []),['known','已知信息'],['memory','记忆与总结']].map(([key,label]) => <button key={key} aria-current={activeSection === key ? 'true' : undefined} aria-controls={`${anchorId}-${key}`} onClick={() => {
+              const pane = detail.current, head = heading.current, target = document.getElementById(`${anchorId}-${key}`);
+              if (!pane || !head || !target) return;
+              // 对最终滚动距离向上取整，避免分节顶端因像素取整停在判定线下方。
+              const top = Math.ceil(pane.scrollTop + target.getBoundingClientRect().top - sectionBoundary(pane, head));
+              pane.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+              setActiveSection(key);
+            }}>{label}</button>)}</nav>
           </header> : <header className="npc-detail-heading">
             <button className="npc-back" ref={backButton} onClick={onBack ?? (() => setPersonId(undefined))}>← {onBack ? view.pureLove ? '返回伴侣档案' : '返回后宫' : '返回人物名录'}</button>
             <div className="npc-detail-title"><div><span className="avatar"><ImageAvatar kind="npc" id={selected.id}>{Array.from(selected.name)[0]}</ImageAvatar></span><span className="tag">{selected.kind === 'special' ? '特殊人物' : '普通人物'}</span>{isProtagonistOnly(selected) && <span className="tag">{dollVisibility}</span>}<h3 ref={detailTitle} tabIndex={-1}>{selected.name}</h3></div><div className="npc-management-actions"><Star person={selected} management={management} />{deleteButton(selected)}</div></div>
