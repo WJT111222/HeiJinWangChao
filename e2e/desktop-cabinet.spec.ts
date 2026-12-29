@@ -1,6 +1,6 @@
+import type { Locator } from '@playwright/test';
 import { test, expect } from './helpers/test';
 import { seedRoster, openNpcRoster, selectNpc, rosterGame } from './helpers/npcRoster';
-
 test('纸柜非模态焦点、dock切换、关联旧容器、Esc和浏览不写状态',async({page},info)=>{
  if(info.project.name==='mobile') await page.setViewportSize({width:390,height:844});
  await seedRoster(page);let requests=0;await page.route('https://**/*',async r=>{requests++;await r.abort();});
@@ -9,6 +9,9 @@ test('纸柜非模态焦点、dock切换、关联旧容器、Esc和浏览不写�
  if(info.project.name==='mobile'){
   await expect(dialog).toHaveJSProperty('tagName','DIALOG');await selectNpc(page,'许岸');
   await page.screenshot({path:'docs/desktop-npc-cabinet/screenshots/react-mobile.png'});
+  await dialog.getByRole('button',{name:'记忆与总结',exact:true}).click();
+  await checkLanding(dialog, '记忆与总结');
+  expect(requests).toBe(0);expect(errors).toEqual([]);
   await page.keyboard.press('Escape');expect(await rosterGame(page)).toEqual(before);return;
  }
  await expect(dialog).toHaveAttribute('aria-modal','false');await expect(dialog).toBeFocused();
@@ -23,6 +26,7 @@ test('纸柜非模态焦点、dock切换、关联旧容器、Esc和浏览不写�
  }
  const input=page.getByLabel('你的行动',{exact:true});await dialog.press('1');await dialog.press('Control+Enter');await expect(input).toHaveValue('');
  await dialog.getByRole('button',{name:'记忆与总结',exact:true}).click();await expect(dialog.getByRole('button',{name:'记忆与总结',exact:true})).toHaveAttribute('aria-current','true');
+ await checkLanding(dialog, '记忆与总结');
  await page.getByRole('button',{name:'NPC',exact:true}).focus();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'NPC',exact:true})).toBeFocused();
  await openNpcRoster(page);await dialog.getByRole('button',{name:'关闭资料界面',exact:true}).click();await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'NPC',exact:true})).toBeFocused();
  await openNpcRoster(page);await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'NPC',exact:true})).toBeFocused();
@@ -63,3 +67,104 @@ test('NPC与关联组织往返保留目标定位，手机组织仍为原生模�
  }
  expect(await rosterGame(page)).toEqual(before);
 });
+
+async function checkLanding(dialog: Locator, name: string, label = name) {
+  const nav = dialog.getByRole('navigation', { name: '人物资料分节' });
+  const button = nav.getByRole('button', { name, exact: true });
+  // 点击会立即高亮。只有到达目标（或触底）且连续三帧位置不变，才检查最终高亮。
+  await expect.poll(() => button.evaluate(async el => {
+    const detail = el.closest<HTMLElement>('.npc-detail')!;
+    const mobile = detail.querySelector<HTMLElement>('.paper-section-nav');
+    const pane = mobile ? detail.closest('.modal-body')! : detail;
+    const head = mobile ?? detail.querySelector<HTMLElement>('.npc-detail-heading')!;
+    const target = document.getElementById(el.getAttribute('aria-controls')!)!;
+    const top = pane.scrollTop;
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise<number>(requestAnimationFrame);
+      if (pane.scrollTop !== top) return false;
+    }
+    const boundary = mobile ? pane.getBoundingClientRect().top + mobile.offsetHeight + 8 :
+      (head.getAttribute('data-long-heading') === 'true' ? pane.getBoundingClientRect().top : head.getBoundingClientRect().bottom) + 12;
+    const gap = target.getBoundingClientRect().top - boundary;
+    const remaining = pane.scrollHeight - pane.clientHeight - top;
+    const landed = Math.abs(gap) < 1 || (remaining <= 1 && gap >= 0 && target.getBoundingClientRect().top < pane.getBoundingClientRect().bottom);
+    if (landed) console.info('NPC分节', JSON.stringify({ top, gap, remaining, boundary, name: el.textContent, current: head.querySelector('[aria-current]')?.textContent }));
+    return landed;
+  })).toBe(true);
+  await expect(nav.locator('[aria-current="true"]')).toHaveText([name]);
+  await dialog.page().screenshot({path: test.info().outputPath(label + '.png')});
+  await expect(button).toHaveAttribute('aria-current', 'true');
+}
+
+test('人物分节：桌面滚动中改选与临界回滚，双端切换人物与减弱动效', async ({page}, info) => {
+  await seedRoster(page);
+  const before = await rosterGame(page);
+  const dialog = await openNpcRoster(page);
+  const detail = await selectNpc(page, '许岸');
+  const tabs = detail.getByRole('navigation', {name:'人物资料分节'});
+  const click = (name: string) => tabs.getByRole('button', {name, exact:true}).click();
+  const current = tabs.locator('[aria-current="true"]');
+  if (info.project.name === 'desktop') {
+    const head = detail.locator('.npc-detail-heading');
+    await page.setViewportSize({width:1100,height:800});
+    await expect(head).toHaveAttribute('data-long-heading', 'true');
+    await fractionalLanding(detail, .25, '长标题');
+    await detail.evaluate(el => { el.scrollTop = 0; });
+    await page.setViewportSize({width:1440,height:1000});
+    await expect(head).toHaveAttribute('data-long-heading', 'false');
+    await click('记忆与总结');
+    await page.waitForFunction(() => document.querySelector('.npc-detail')!.scrollTop > 0);
+    const interrupted = await tabs.getByRole('button',{name:'联系与地点'}).evaluate(el => {
+      const pane = el.closest('.npc-detail')!;
+      const moving = pane.scrollTop > 0 && pane.querySelector('[data-npc-section="memory"]')!.getBoundingClientRect().top > pane.getBoundingClientRect().bottom;
+      (el as HTMLButtonElement).click();
+      return moving;
+    });
+    expect(interrupted).toBe(true);
+    await checkLanding(dialog, '联系与地点');
+    await click('特殊人物资料');
+    await checkLanding(dialog, '特殊人物资料');
+    await click('已知信息');
+    await checkLanding(dialog, '已知信息');
+    await fractionalLanding(detail, .25, '吸顶标题');
+    await detail.evaluate(el => { el.scrollTop -= 1; });
+    await expect(current).toHaveText(['已知信息']);
+    await detail.hover();
+    await page.mouse.wheel(0, -4000);
+    await expect(current).toHaveText(['人物档案']);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await selectNpc(page, '林澄');
+  await expect(current).toHaveText(['人物档案']);
+  await selectNpc(page, '许岸');
+  if (info.project.name === 'desktop') {
+    await fractionalLanding(detail, 0, '整数落点');
+    await click('人物档案');
+    await checkLanding(dialog, '人物档案');
+    await page.setViewportSize({width:1440,height:1350});
+    await expect(detail.locator('.npc-detail-heading')).toHaveAttribute('data-long-heading', 'false');
+  }
+  await click('记忆与总结');
+  await checkLanding(dialog, '记忆与总结');
+  if (info.project.name === 'desktop') {
+    expect(await detail.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBe(0);
+  }
+  expect(await rosterGame(page)).toEqual(before);
+});
+
+async function fractionalLanding(detail: Locator, fraction: number, label: string) {
+  // 只改变前一节不足 1px 的留白，使落点的小数部分不依赖执行器字体。
+  const destination = await detail.evaluate((pane, fraction) => {
+    const head = pane.querySelector<HTMLElement>('.npc-detail-heading')!;
+    const known = pane.querySelector<HTMLElement>('[data-npc-section="known"]')!;
+    const memory = pane.querySelector('[data-npc-section="memory"]')!;
+    const line = (head.dataset.longHeading === 'true' ? pane.getBoundingClientRect().top : head.getBoundingClientRect().bottom) + 12;
+    const y = pane.scrollTop + memory.getBoundingClientRect().top - line;
+    known.style.paddingBottom = (parseFloat(getComputedStyle(known).paddingBottom) + (fraction - y % 1 + 1) % 1) + 'px';
+    return pane.scrollTop + memory.getBoundingClientRect().top - line;
+  }, fraction);
+  expect(destination % 1).toBeCloseTo(fraction);
+  await detail.getByRole('button', { name:'记忆与总结', exact:true }).click();
+  await checkLanding(detail, '记忆与总结', label);
+  expect(await detail.evaluate(el => el.scrollTop)).toBe(Math.ceil(destination));
+}
