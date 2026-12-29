@@ -262,6 +262,14 @@ export function GameScreen({
   const [submitError, setSubmitError] = useState('');
   const [concurrencyBlocked, setConcurrencyBlocked] = useState(false);
   const [undoNotice, setUndoNotice] = useState('');
+  const [diaryNotice, setDiaryNotice] = useState<{ scope: string; turnId?: string; message: string }>();
+  const noticeScope = JSON.stringify([state.saveId, state.createdAt, instance]);
+  const settledTurnId = state.journal.at(-1)?.turnId;
+  // 非结算修改也可能增加修订号。按存档实例和已结算回合清理提示。
+  useLayoutEffect(() => {
+    setUndoNotice('');
+    setDiaryNotice(current => current?.scope === noticeScope && current.turnId === settledTurnId ? current : undefined);
+  }, [noticeScope, settledTurnId]);
   const submitLock = useRef(false),
     submitToken = useRef(0);
   const faults = useContext(FaultContext);
@@ -318,7 +326,12 @@ export function GameScreen({
   const settingsMemoryState = memoryState?.saveId === state.saveId && memoryState.createdAt === state.createdAt &&
     memoryState.revision >= state.revision ? memoryState : state;
   function handleSettled(result: TurnCommitResult) {
-    runSettlementEffects(result, { state, instance, repository, onCommitted, setUndoNotice, memory });
+    runSettlementEffects(result, {
+      state, instance, repository, onCommitted, memory,
+      setDiaryNotice: message => setDiaryNotice(message
+        ? { scope: noticeScope, turnId: result.state.journal.at(-1)?.turnId, message }
+        : undefined),
+    });
   }
   const progress =
     automatic.progress?.stage === 'story' && automatic.progress.phase !== 'retrying'
@@ -1403,6 +1416,7 @@ export function GameScreen({
           </div>
           {zoneUpdate && zoneUpdate.draft === draft && state.openingTimePending && !busy &&
             <p role="status" className="undo-feedback">开局时区已更新为 {state.timeZone}，请主动继续开局。</p>}
+          {diaryNotice?.scope === noticeScope && <p role="status" className="undo-feedback">{diaryNotice.message}</p>}
           {undoNotice && <p role="status" className="undo-feedback">{undoNotice}</p>}
           {concurrencyBlocked && <p id="action-concurrency-error" role="alert" className="undo-feedback">{submitError}</p>}
           <div className="composer-action-row">
