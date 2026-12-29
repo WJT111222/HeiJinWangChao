@@ -149,9 +149,30 @@ for (const mode of ['invalid','http','timeout'] as const) test('真实请求失�
     expect(failed.cursor).toEqual({ cursor: 1, npcCursor: '' });
     const originalShort = (await summaryState(page)).memories.short;
     await page.getByLabel('你的行动',{exact:true}).fill('继续观察窗外');
-    await page.getByRole('button',{name:'发送',exact:true}).click();
     // Sending settles the prepared turn, then generates and settles the new turn.
-    await expect.poll(async () => (await progress(page)).turn).toBe(47);
+    // Arm the listener before clicking. Keep both deadlines on the runner's clock.
+    const started = performance.now();
+    const listener = new AbortController();
+    const [{ response, received }] = await Promise.all([
+      page.waitForResponse(res => res.url() === 'https://summary.mock.invalid/v1/chat/completions'
+        && res.request().method() === 'POST' && res.request().postDataJSON().model === 'world',
+      { timeout: 10_000, signal: listener.signal }).then(response => ({ response, received: performance.now() })),
+      page.getByRole('button',{name:'发送',exact:true}).click({ timeout: 10_000 }),
+    ]).finally(() => listener.abort());
+    expect(received - started).toBeLessThanOrEqual(10_000);
+    expect(response.ok()).toBe(true);
+    // World can succeed before the commit. Read only the persisted turn in a fresh readonly transaction.
+    const deadline = Math.min(started + 15_000, received + 5_000);
+    const remaining = Math.floor(deadline - performance.now());
+    expect(remaining).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(async () => {
+      const path = '/src/services/storage/saveRepository.ts';
+      const { SaveRepository } = await import(path);
+      const repo = await SaveRepository.open();
+      try { return (await repo.load('save-a')).turnNumber; }
+      finally { repo.close(); }
+    }), { timeout: remaining, intervals: [100] }).toBe(47);
+    expect(performance.now()).toBeLessThanOrEqual(deadline);
     expect(story).toEqual(['story', 'variables', 'world']);
     await expect(failureDialog(page)).toHaveCount(0);
     await expect.poll(async () => (await progress(page)).cursor).toEqual({ cursor: 0, npcCursor: '' });

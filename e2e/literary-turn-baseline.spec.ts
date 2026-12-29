@@ -30,7 +30,9 @@ async function seed(page: Page, stream: boolean, endpoint: string) {
     const documentId = Number(sessionStorage.getItem('turn-test-document') ?? 0) + 1;
     sessionStorage.setItem('turn-test-document', String(documentId));
     Object.defineProperty(crypto, 'randomUUID', { value: () => {
-      if (!new Error().stack?.includes('/src/services/storage/saveRepository.ts')) return original();
+      const stack = new Error().stack;
+      if (!stack?.includes('/src/services/storage/saveRepository.ts') &&
+          !stack?.includes('/src/services/storage/saveTurnCommit.ts')) return original();
       return '44158dd4-ff36-4538-8' + String(documentId).padStart(3, '0') + '-' + String(++serial).padStart(12, '0');
     } });
   });
