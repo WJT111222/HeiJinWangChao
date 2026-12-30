@@ -1,5 +1,8 @@
-/** Keep the uploaded preset byte-for-byte in v1.2.0.json. Adjust only host-specific calls at load time. */
-export function adaptHuluPreset(raw: string): string {
+import updated from './manifest-125.json';
+
+/** Adjust host-specific calls only in the loaded copy. */
+export function adaptHuluPreset(raw: string, id?: string): string {
+  const modern = id === updated.id;
   const data = JSON.parse(raw) as { extensions?: { tavern_helper?: { scripts?: Array<{ content?: string }> } } };
   const scripts = data.extensions?.tavern_helper?.scripts ?? [];
   if (scripts.length !== 1 || typeof scripts[0].content !== 'string') throw new Error('呼噜呼噜脚本资源缺失');
@@ -51,8 +54,9 @@ export function adaptHuluPreset(raw: string): string {
     'const resp = target.via === "same_source_backend" && typeof globalThis.huluhuluFetch === "function" ? await globalThis.huluhuluFetch(target, messages, opts, ctrl?.signal) : await fetchFn(target.url, init);');
   // Preview should show the same slot ordering, yield and deduplication without starting
   // a self-heal turn or consuming a pending rescue. The original source stays untouched.
-  replaceOnce('if (!eventData || eventData.dryRun || !Array.isArray(eventData.chat)) return;\n    ensureFormatterHook();',
-    'if (!eventData || !Array.isArray(eventData.chat)) return;\n    if (!eventData.dryRun) ensureFormatterHook();');
+  const baseline = modern ? '    injectDynamicBaselinePrompts(eventData);\n' : '';
+  replaceOnce('if (!eventData || eventData.dryRun || !Array.isArray(eventData.chat)) return;\n' + baseline + '    ensureFormatterHook();',
+    'if (!eventData || !Array.isArray(eventData.chat)) return;\n' + baseline + '    if (!eventData.dryRun) ensureFormatterHook();');
   replaceOnce('    const ctxForTurn = getCtx();\n    if (selfHealState.internalRetryPending) {',
     '    if (!eventData.dryRun) {\n    const ctxForTurn = getCtx();\n    if (selfHealState.internalRetryPending && globalThis.huluhuluRetryLeaseCurrent?.(selfHealState.pendingRetryLease)) {\n      selfHealState.pendingRetryLease = null;');
   replaceOnce('    } else {\n      selfHealState.attemptCount = 0;\n      selfHealState.trialTerms = [];',
@@ -73,7 +77,12 @@ export function adaptHuluPreset(raw: string): string {
     return out;
   };
   function onMessageReceived(mesId) {`);
-  replaceOnce('const ta = typeof document !== "undefined" ? document.getElementById("send_textarea") : null;',
+  if (modern) {
+    for (const key of ['hulu-self-heal-settings:v1', 'hulu-self-heal-lexicon:v1'])
+      replaceOnce(JSON.stringify(key), JSON.stringify(key + ':' + id));
+    replaceOnce('const ta = hostDoc ? hostDoc.getElementById("send_textarea") : null;',
+      'const ta = hostDoc?.getElementById("player-input") || hostDoc?.getElementById("send_textarea");');
+  } else replaceOnce('const ta = typeof document !== "undefined" ? document.getElementById("send_textarea") : null;',
     'const ta = getHostWin()?.document?.getElementById("player-input") || (typeof document !== "undefined" ? document.getElementById("send_textarea") : null);');
   replaceOnce('        await runSlash("/trigger");\n      }\n    } catch (_) {\n      oneShotRescuePending = false;',
     '        await runSlash("/preset-retry-force");\n      }\n    } catch (_) {\n      oneShotRescuePending = false;');

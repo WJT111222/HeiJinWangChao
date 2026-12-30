@@ -4,6 +4,7 @@ import { peintureWritingVariables } from './peintureSettings';
 import peinture1124 from './resources/peinture-1124-manifest.json';
 import peinture from './resources/peinture-manifest.json';
 import huluhulu from './huluhulu/manifest.json';
+import huluhulu125 from './huluhulu/manifest-125.json';
 import { adaptHuluPreset } from './huluhulu/compat';
 import peinture1203 from './resources/peinture-1203-manifest.json';
 import peinture1228 from './resources/peinture-1228-manifest.json';
@@ -39,6 +40,8 @@ export const registrations: PresetRegistration[] = [
     read: async () => (await import('./meowssiah219/literature.json?raw')).default },
   { definition: huluhulu, console: 'hulu',
     read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.0.json?raw')).default) },
+  { definition: huluhulu125, console: 'hulu',
+    read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.5.json?raw')).default, huluhulu125.id) },
   { definition: corridor, console: 'corridor', readsPresetVariables: false,
     scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables) : null,
     read: async () => adaptCorridorPreset((await import('./corridor/v0.86-2.json?raw')).default) },

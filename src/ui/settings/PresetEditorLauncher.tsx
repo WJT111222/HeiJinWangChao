@@ -33,7 +33,7 @@ export function PresetEditorLauncher({ state }: { state?: GameState }) {
       case 'wave': return <PeintureSettings {...props} state={state} showClock={event === 'heijin:open-preset-clock'}/>;
       case 'oracle': return <OracleConsole {...props} key={definition.id + state?.saveId} saveId={state?.saveId}/>;
       case 'corridor': return <CorridorSettings {...props} openControls={corridorPanel}/>;
-      case 'hulu': return <LiteraryPresetEditor {...props} grouped eyebrow="HULUHULU" subtitle="内置正文预设 · v1.2.0"/>;
+      case 'hulu': return <LiteraryPresetEditor {...props} key={definition.id} grouped eyebrow="HULUHULU" subtitle={definition.title.replace('呼噜呼噜', '内置正文预设')}/>;
       default: return <LiteraryPresetEditor {...props}/>;
     }
   }

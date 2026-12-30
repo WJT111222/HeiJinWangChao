@@ -24,6 +24,7 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
   ] },
   { id: 'hulu', name: '呼噜呼噜', seal: '噜', author: '凛冬咚咚咚-MIDDLE',
     settingsLabel: '呼噜呼噜设置', settingsDescription: '在「呼噜呼噜设置」里编辑条目、缝合槽和采样参数。', versions: [
+    { id: 'huluhulu-125', label: 'v1.2.5' },
     { id: 'huluhulu-120', label: 'v1.2.0' },
   ] },
   { id: 'corridor', name: '创世回廊', seal: '廊', author: '灰鸠「低电量版」（bolt072）',

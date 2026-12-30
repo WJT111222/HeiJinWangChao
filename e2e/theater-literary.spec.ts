@@ -16,6 +16,7 @@ const deliveries = {
   'meowssiah-219': 'soliumbra_reply',
   'creation-corridor-086': 'output_everything_here',
   'huluhulu-120': '',
+  'huluhulu-125': '',
 } as const;
 type Preset = keyof typeof deliveries;
 const theme = '平行世界的修仙门派，教书先生改任掌门。';

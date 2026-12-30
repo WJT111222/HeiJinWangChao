@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import manifest from './manifest.json';
 
 export function huluReadingSections(narrative: string) {
   const parts: Array<{ kind: 'text'; value: string } | { kind: 'special'; content: ReactNode }> = [];
@@ -17,5 +16,3 @@ export function huluReadingSections(narrative: string) {
   if (start < visible.length || !parts.length) parts.push({ kind: 'text', value: visible.slice(start) });
   return parts;
 }
-
-export const huluReadingId = manifest.id;

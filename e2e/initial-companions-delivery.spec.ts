@@ -4,7 +4,7 @@ import { expect, test } from './helpers/test';
 
 const deliveries = [
   null, 'heijin-native-story-delivery', 'peinture-1118', 'peinture-1124', 'peinture-1203', 'peinture-1228',
-  'huluhulu-120', 'meowssiah', 'meowssiah-219', 'creation-corridor-086',
+  'huluhulu-120', 'huluhulu-125', 'meowssiah', 'meowssiah-219', 'creation-corridor-086',
 ] as const;
 
 const cases = deliveries.flatMap(preset => [0, 1, 3].map(count => ({ preset, count })));

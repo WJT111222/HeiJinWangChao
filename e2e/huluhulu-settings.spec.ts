@@ -1,47 +1,13 @@
 import { expect, test } from './helpers/test';
 import { closeWorkflowSheet, openGameTools, workflowTrigger } from './helpers/gameLayout';
 import { loadGameReader } from './helpers/gameReader';
-import fixture from './fixtures/peinture-game.json' with { type: 'json' };
-import manifest from '../src/presets/huluhulu/manifest.json' with { type: 'json' };
+import { seedHuluGame } from './huluhuluGame';
 import type { Page } from '@playwright/test';
 import { chooseStoryPreset } from './helpers/storyPreset';
 
 async function enterSeededGame(page: Page, thinking = false, actionOptions = false, action?: string,
   options: { secondSave?: boolean; autoRetry?: boolean } = {}) {
-  await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).first().waitFor();
-  await page.evaluate(async ({ sample, thinking, actionOptions, action, options }) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('heijinwangchao');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const tx = db.transaction(['saves', 'drafts'], 'readwrite');
-      for (const { name, records } of sample.rows)
-        for (const record of records) {
-          const original = action !== undefined && 'userInput' in record ? { ...record, userInput: action } : record;
-          tx.objectStore(name).put(original);
-          if (options.secondSave) tx.objectStore(name).put({ ...original, saveId: 'peinture-smoke-b',
-            ...('title' in original ? { title: '第二存档' } : {}),
-            ...('turnId' in original ? { turnId: 'turn-b' } : {}) });
-        }
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-      });
-    } finally { db.close(); }
-    const config = structuredClone(sample.config), settings = structuredClone(sample.settings);
-    settings.runtime = { ...settings.runtime, streamStory: false,
-      ...(options.autoRetry ? { failureAutoRetry: true, maxAutoRetries: 1 } : {}) };
-    settings.prompts.actionOptions = actionOptions;
-    localStorage.setItem('heijin.ai.v1', JSON.stringify(config));
-    localStorage.setItem(sample.settingsKey, JSON.stringify(settings));
-    localStorage.setItem('heijin.story-presets.v1', JSON.stringify({ enabled: true, selected: 'huluhulu-120',
-      packages: thinking ? { 'huluhulu-120': { version: sample.manifest.version,
-        entries: { 'show-thinking': { enabled: true } }, scripts: {} } } : {} }));
-    sessionStorage.setItem('heijin.credential.v1:fixture-channel', 'fixture-only');
-  }, { sample: { ...fixture, manifest }, thinking, actionOptions, action, options });
+  await seedHuluGame(page, { preset: 'huluhulu-120', thinking, actionOptions, action, ...options });
   await page.reload();
   await loadGameReader(page, () => page.goto('/#game/peinture-smoke'));
   await openGameTools(page);

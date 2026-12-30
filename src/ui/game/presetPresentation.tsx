@@ -1,13 +1,15 @@
 import { HuluThinking } from '../../presets/huluhulu/Thinking';
-import { huluReadingId, huluReadingSections } from '../../presets/huluhulu/reading';
+import { huluIds } from '../../presets/huluhulu/versions';
+import { huluReadingSections } from '../../presets/huluhulu/reading';
 import { waveFormatIds } from '../../presets/wave1203/versions';
 import { LiteraryThinking, wave1203ReadingSections } from '../../presets/wave1203/reading';
 import corridor from '../../presets/corridor/manifest.json';
 import { corridorReadingText } from '../../presets/corridor/regex';
 import { parseStoryReading, storyReadingPosition } from './storyReading';
 
-const readings = new Map([[huluReadingId, huluReadingSections]]);
-const thinking = new Map([[huluReadingId, HuluThinking], [corridor.id, LiteraryThinking]]);
+const readings = new Map(huluIds.map(id => [id, huluReadingSections] as const));
+const thinking = new Map(huluIds.map(id => [id, HuluThinking] as const));
+thinking.set(corridor.id, LiteraryThinking);
 for (const id of waveFormatIds) {
   readings.set(id, wave1203ReadingSections);
   thinking.set(id, LiteraryThinking);

@@ -5,7 +5,7 @@ import { replyToModelProbe } from './helpers/modelProbe';
 const presets = {
   'peinture-1118': '王朝预设设置', 'peinture-1124': '王朝预设设置', 'peinture-1203': '王朝预设设置', 'peinture-1228': '王朝预设设置',
   meowssiah: '神域控制台', 'meowssiah-219': '神域控制台',
-  'huluhulu-120': '呼噜呼噜设置', 'creation-corridor-086': '创世回廊设置',
+  'huluhulu-120': '呼噜呼噜设置', 'huluhulu-125': '呼噜呼噜设置', 'creation-corridor-086': '创世回廊设置',
 };
 for (const [id, editor] of Object.entries(presets)) {
   test(id + ' 编辑、插入、排序、删除、跨刷新请求与恢复', async ({ page }, info) => {
@@ -78,7 +78,7 @@ for (const [id, editor] of Object.entries(presets)) {
       await section('词条与排序').click();
       expect(await snapshot()).toEqual(saved);
     }
-    if (id === 'huluhulu-120') {
+    if (id.startsWith('huluhulu-')) {
       const guard = panel.locator('[data-entry="slot-guard"]');
       await expect(guard).toContainText('历史深度 2');
       await guard.getByLabel('上移').click();
@@ -99,13 +99,13 @@ for (const [id, editor] of Object.entries(presets)) {
     expect(sent[0]).not.toContain('临时词条不应发送');
     await page.goto('/');
     await open(true);
-    if (id === 'huluhulu-120') {
+    if (id.startsWith('huluhulu-')) {
       await expect(panel.locator('[data-entry="closing-lock"]')).toContainText('历史深度 1');
       await expect(panel.locator('[data-entry="slot-guard"]')).not.toContainText('历史深度');
     }
     const after = await snapshot();
     const expected = before.filter((_, i) => i !== deleted).map(row => row.id);
-    if (id === 'huluhulu-120') {
+    if (id.startsWith('huluhulu-')) {
       const guard = expected.indexOf('slot-guard');
       expected.splice(guard - 1, 0, ...expected.splice(guard, 1));
     }

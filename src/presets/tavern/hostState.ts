@@ -46,15 +46,16 @@ export function enterTavernChat(saveId: string, instance?: string) {
 }
 let pageContext: (() => StoryContext | undefined) | undefined;
 let preparePageRefresh: (() => void | (() => void)) | undefined;
-export interface PresetRetryLease { epoch: number; saveId: string; saveInstance?: string; turnId: string }
+export interface PresetRetryLease { epoch: number; presetId?: string; saveId: string; saveInstance?: string; turnId: string }
 export function invalidatePresetRetry() { retryEpoch++; }
-export function capturePresetRetryLease(): PresetRetryLease | undefined {
+export function capturePresetRetryLease(presetId = pageMode ?? undefined): PresetRetryLease | undefined {
   const input = request?.input;
   if (!input?.draft) return undefined;
-  return { epoch: retryEpoch, saveId: input.state.saveId, saveInstance: input.saveInstance, turnId: input.draft.turnId };
+  return { epoch: retryEpoch, presetId, saveId: input.state.saveId, saveInstance: input.saveInstance, turnId: input.draft.turnId };
 }
 export function isPresetRetryLeaseCurrent(lease: PresetRetryLease | undefined) {
   const page = pageContext?.();
+  if (lease?.presetId && (hostNeedsRefresh(lease.presetId) || storyMode(readPresetSettings()) !== lease.presetId)) return false;
   return !!lease && lease.epoch === retryEpoch && page?.state.saveId === lease.saveId
     && page.saveInstance === lease.saveInstance && page.draft?.turnId === lease.turnId;
 }
@@ -151,6 +152,7 @@ function applyMode(id: string | null, resetCorrupt: boolean, expectedMode?: stri
     if (native) enableNativeDelivery(settings);
     else delete settings.packages[nativeDeliveryId];
     savePresetSettings({ ...settings, enabled: !!id && !native, selected: native ? null : id });
+    if (id !== pageMode) invalidatePresetRetry();
   } catch (error) {
     rollbackInput?.();
     throw error;
