@@ -29,13 +29,9 @@ import { ProfilePanel } from '../panels/ProfilePanel';
 import { InventoryPanel } from '../panels/InventoryPanel';
 import { EconomyPanel } from '../panels/EconomyPanel';
 import { WorldEventsPanel } from '../panels/WorldEventsPanel';
-import type { WorldEventsUiState } from '../panels/WorldEventsPanel';
 import { HistoryPanel } from '../panels/HistoryPanel';
-import type { HistoryUiState } from '../panels/HistoryPanel';
 import { MapPanel } from '../panels/MapPanel';
-import type { MapUiState } from '../panels/mapView';
 import { MemoryPanel } from '../panels/MemoryPanel';
-import type { MemoryUiState } from '../panels/MemoryPanel';
 import { SettlementNotice } from './SettlementNotice';
 import { SystemFlowEntry, SystemFlowPanel, SystemTurnNotice, systemTurnNotices } from './SystemFlowPanel';
 import { useSystemShop } from './useSystemShop';
@@ -43,7 +39,9 @@ import { TurnChanges } from './TurnChangesView';
 import { useTurnComparison } from './useTurnComparison';
 import { turnChangeBadges } from './turnChangeBadges';
 import type { ChangeTarget } from './turnChanges';
-import { mapProjection } from '../panels/mapView';
+import { useArchiveNavigation } from './useArchiveNavigation';
+import { useOpeningGeneration } from './useOpeningGeneration';
+import { runSettlementEffects } from './settlementEffects';
 import { PlayerStatus } from './PlayerStatus';
 import { TurnUndoControl } from './TurnUndoControl';
 import type { TurnUndoResult } from '../../services/storage/saveRepository';
@@ -51,8 +49,6 @@ import { ProfessionProfile } from '../components/ProfessionProfile';
 import { TalentProfile } from '../components/TalentProfile';
 import { ImageAvatar, ImageEntry, Portraits } from '../images/ImageGallery';
 import { ImageScope } from '../images/ImageScope';
-import { config as imageConfig } from '../../services/images/config';
-import { afterSettlement } from '../../services/images/queue';
 import { PlayerAction, StoryReading, StoryWordCount } from './StoryReadingView';
 import { PresetThinking } from './presetPresentation';
 import { TheaterPanel } from './TheaterPanel';
@@ -78,7 +74,6 @@ import { usePartnerSelection } from './partner/usePartnerSelection';
 import { PartnerPanel } from './partner/PartnerPanel';
 import { Panels, panelsFor } from '../panels/Panels';
 import { archivePanelHeadings, desktopArchiveHeading } from '../panels/archivePanelHeadings';
-import type { PanelName } from '../panels/Panels';
 import { playerView, dateTime } from '../panels/playerView';
 import type { SaveRepository, VariableSnapshot } from '../../services/storage/saveRepository';
 import { useStoryGeneration } from './useStoryGeneration';
@@ -198,15 +193,10 @@ export function GameScreen({
   instance?: string;
   renderSettings?: (maintenance: ReactNode) => ReactNode;
 }) {
-  const [archiveTarget, setArchiveTarget] = useState<{panel: 'NPC' | '势力组织' | '世界事件' | '地图' | '物品栏'; id: string; fromPartner?: boolean}>();
-  const archiveReading=useRef<{events?:WorldEventsUiState;history?:HistoryUiState;memory?:MemoryUiState;map?:MapUiState}>({});
-  const changeOpener=useRef<HTMLElement|null>(null);
-  const archiveSelection = useRef<Partial<Record<'NPC' | '势力组织' | '物品栏', string>>>({});
-  const openArchive = (panel: 'NPC' | '势力组织' | '世界事件', id: string) => {
-    if (panel !== '世界事件') archiveSelection.current[panel] = id;
-    setArchiveTarget({panel,id}); setPanel(panel);
-  };
-  const [panel, setPanel] = useState<PanelName | '人物档案' | '经济与资产' | '小剧场' | '手机' | '系统'>();
+  const {
+    panel, setPanel, archiveTarget, setArchiveTarget, archiveReading, archiveSelection, fromPartner,
+    openArchive, closeArchive, clearArchiveTarget, openPhoneNpc, archiveFocus, navigateChange,
+  } = useArchiveNavigation();
   useEffect(() => () => stageResponses.clearSave(state.saveId), [state.saveId]);
   const narrow = useSyncExternalStore(subscribeSidebarSize, () => window.matchMedia(sidebarMedia).matches, () => false);
   const compactSidebars = narrow || immersive;
@@ -229,32 +219,10 @@ export function GameScreen({
   const theaterActive = panel === '小剧场' && !desktopSettings;
   const panelNames = panelsFor(state);
   const titleOf = (name: string) => name === '伴侣' ? '伴侣档案' : name;
-  const fromPartner = panel === '地图' && archiveTarget?.fromPartner;
-  function closeArchive() {
-    setPanel(fromPartner ? '伴侣' : undefined);
-    setArchiveTarget(undefined);
-  }
   const backToPartner = fromPartner && <button type="button" className="partner-map-back" onClick={closeArchive}>← 返回伴侣档案</button>;
   const desktopArchive = !compactSidebars && !desktopSettings && (panel === 'NPC' || panel === '势力组织' || panel === '我的势力' || panel === '人物档案' || panel === '物品栏' || panel === '经济与资产' || panel === '世界事件' || panel === '历史时间轴' || panel === '记忆' || panel === '地图' || panel === '后宫' || panel === '伴侣') ? panel : undefined;
-  function openChange(target:ChangeTarget, partnerMap = false){
-    changeOpener.current=compactSidebars?document.querySelector<HTMLButtonElement>('.chg-btn'):document.activeElement as HTMLElement|null;
-    if(target.panel==='NPC'||target.panel==='势力组织'||target.panel==='世界事件'){
-      if(target.id){openArchive(target.panel,target.id);return;}
-      if(target.panel==='世界事件')archiveReading.current.events=undefined;
-      if(target.panel==='NPC')archiveSelection.current.NPC=undefined;
-      setArchiveTarget(undefined);setPanel(target.panel);return;
-    }
-    setArchiveTarget(undefined);
-    if(target.panel==='物品栏'){archiveSelection.current['物品栏']=target.id;if(target.id)setArchiveTarget({panel:'物品栏',id:target.id});}
-    if(target.panel==='地图'&&target.id){
-      const projection=mapProjection(view.locations,hero.locationId),path=projection.path(target.id),limits:Record<string,number>={};
-      for(const place of path){const up=projection.parent.get(place.id),siblings=up?projection.children.get(up)??[]:projection.roots;limits[up??'__roots__']=Math.max(50,siblings.findIndex(p=>p.id===place.id)+1);}
-      archiveReading.current.map={selected:target.id,expanded:path.map(p=>p.id),query:'',limits};setArchiveTarget({panel:'地图',id:target.id,fromPartner:partnerMap});
-      if (partnerMap) changeOpener.current = null;
-    }
-    if(target.panel==='历史时间轴')archiveReading.current.history={tab:target.id?'chronicles':'records',selected:target.id,query:'',year:'all',page:0,groupPages:{}};
-    if(target.panel==='记忆')archiveReading.current.memory={level:target.level??'immediate',query:'',memoryQuery:'',page:0,sourceIds:[],sourcePage:0};
-    setPanel(target.panel);
+  function openChange(target: ChangeTarget, partnerMap = false) {
+    navigateChange(target, partnerMap, compactSidebars, view.locations, hero.locationId);
   }
   const [worldDirectoryOpen, setWorldDirectoryOpen] = useState(false);
   const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
@@ -294,6 +262,14 @@ export function GameScreen({
   const [submitError, setSubmitError] = useState('');
   const [concurrencyBlocked, setConcurrencyBlocked] = useState(false);
   const [undoNotice, setUndoNotice] = useState('');
+  const [diaryNotice, setDiaryNotice] = useState<{ scope: string; turnId?: string; message: string }>();
+  const noticeScope = JSON.stringify([state.saveId, state.createdAt, instance]);
+  const settledTurnId = state.journal.at(-1)?.turnId;
+  // 非结算修改也可能增加修订号。按存档实例和已结算回合清理提示。
+  useLayoutEffect(() => {
+    setUndoNotice('');
+    setDiaryNotice(current => current?.scope === noticeScope && current.turnId === settledTurnId ? current : undefined);
+  }, [noticeScope, settledTurnId]);
   const submitLock = useRef(false),
     submitToken = useRef(0);
   const faults = useContext(FaultContext);
@@ -337,18 +313,7 @@ export function GameScreen({
   const variables = useVariableGeneration(repository, draft, settings, onDraftSaved, reportRuntimeEvent, 'variables', instance ?? null);
   const world = useWorldGeneration(repository, draft, settings, onDraftSaved, reportRuntimeEvent, instance ?? null);
   const automatic = useTurnGeneration(repository, draft, settings, companionProfile, onDraftSaved, reportRuntimeEvent, handleSettled, instance ?? null);
-  // 延后一微任务，让 StrictMode 的首次 effect 清理先完成。消费的是创角或历史覆盖确认的单次事件授权，
-  // 而不是“草稿没有正文”；刷新、读档和重新挂载没有新的授权。
-  useEffect(() => {
-    if (!openingStart) return;
-    let disposed = false;
-    queueMicrotask(() => {
-      if (disposed) return;
-      if (window.location.hash !== `#game/${state.saveId}`) { openingStart.revoke(); return; }
-      if (openingStart.claim(state, draft)) void automatic.generate(draft);
-    });
-    return () => { disposed = true; };
-  }, [openingStart, state, draft, automatic.generate]);
+  useOpeningGeneration(openingStart, state, draft, automatic.generate);
   const reportMemoryFailure = useCallback((failure: MemoryFailureObservation) => {
     const entry = memoryRuntimeLogEvent(++runtimeLogId.current, diagnosticSaveRef.current, failure);
     linkMemoryFeedback(entry, failure.responseId, state.saveId);
@@ -361,12 +326,12 @@ export function GameScreen({
   const settingsMemoryState = memoryState?.saveId === state.saveId && memoryState.createdAt === state.createdAt &&
     memoryState.revision >= state.revision ? memoryState : state;
   function handleSettled(result: TurnCommitResult) {
-    onCommitted(result);
-    if (result.diarySkipped) setUndoNotice('本地空间不足，回合已保存，日记未发起。清理空间后可尝试手动生成。');
-    if (!result.replayed) {
-      void memory.run(true);
-      if(imageConfig().enabled) queueMicrotask(()=>afterSettlement(repository.images,state,result.state,instance));
-    }
+    runSettlementEffects(result, {
+      state, instance, repository, onCommitted, memory,
+      setDiaryNotice: message => setDiaryNotice(message
+        ? { scope: noticeScope, turnId: result.state.journal.at(-1)?.turnId, message }
+        : undefined),
+    });
   }
   const progress =
     automatic.progress?.stage === 'story' && automatic.progress.phase !== 'retrying'
@@ -1046,13 +1011,12 @@ export function GameScreen({
   const worldNavigation = <aside className="world-sidebar" aria-label="世界资料">
     <h2>世界资料</h2>
     <nav className="world-categories" aria-label="世界资料分类">
-      {panelNames.map(name => <button key={name} aria-description={compactSidebars&&changeBadges[name]?`本回合变化 ${changeBadges[name]} 项`:undefined} data-archive-panel={name} aria-current={!compactSidebars && !desktopSettings && panel === name ? 'true' : undefined} onClick={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);if(compactSidebars)setWorldDirectoryOpen(false); setPanel(!compactSidebars && panel === name ? undefined : name); })}>
+      {panelNames.map(name => <button key={name} aria-description={compactSidebars&&changeBadges[name]?`本回合变化 ${changeBadges[name]} 项`:undefined} data-archive-panel={name} aria-current={!compactSidebars && !desktopSettings && panel === name ? 'true' : undefined} onClick={() => outsideSettings(()=>{ clearArchiveTarget();if(compactSidebars)setWorldDirectoryOpen(false); setPanel(!compactSidebars && panel === name ? undefined : name); })}>
         <span className="dock-seal" aria-hidden="true">{archivePanelHeadings[name].seal}{compactSidebars&&Boolean(changeBadges[name])&&<span className="turn-change-badge" data-change-panel={name} aria-hidden="true">{changeBadges[name]}</span>}</span>
         <span>{name}</span>
       </button>)}
       <button data-archive-panel="小剧场" aria-current={!compactSidebars && panel === '小剧场' ? 'true' : undefined} onClick={() => outsideSettings(() => {
-        changeOpener.current = null;
-        setArchiveTarget(undefined);
+        clearArchiveTarget();
         if (compactSidebars) setWorldDirectoryOpen(false);
         setPanel(!compactSidebars && panel === '小剧场' ? undefined : '小剧场');
       })}><span className="dock-seal" aria-hidden="true">剧</span><span>小剧场</span></button>
@@ -1220,7 +1184,7 @@ export function GameScreen({
       }}>
       {compactSidebars && <CityAtmosphere atmosphere={atmosphere} weather={sky.weather} compact />}
       {compactSidebars?<MobileCityBar state={state} systemEntry={systemEntry} mini={mobileMini} onStatus={()=>setMobileStatusOpen(true)}/>:<CityBar state={state} phone={phoneButton(false)} actions={<MusicHeaderActions onSettings={onOpenSettings}/>} />}
-      {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ changeOpener.current=null;setArchiveTarget(undefined);setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
+      {!compactSidebars&&<PlayerStatus state={state} systemEntry={systemEntry} equipment={equipment} activePanel={compactSidebars || desktopSettings || panel === '手机' ? undefined : panel} onProfile={() => outsideSettings(()=>{ clearArchiveTarget(); setPanel(desktopArchive === '人物档案' ? undefined : '人物档案'); })} onEconomy={() => outsideSettings(()=>{ clearArchiveTarget();setPanel(desktopArchive === '经济与资产' ? undefined : '经济与资产'); })} />}
       <section inert={Boolean(desktopArchive || desktopSettings || theaterActive)} className="story-column" aria-label="剧情与行动">
         {!compactSidebars && <CitySkyline state={state} sky={sky} hour={hour} day={appearance === 'day'} timeEffects={timeEffects} />}
         {immersive && <div className="reading-controls">
@@ -1452,6 +1416,7 @@ export function GameScreen({
           </div>
           {zoneUpdate && zoneUpdate.draft === draft && state.openingTimePending && !busy &&
             <p role="status" className="undo-feedback">开局时区已更新为 {state.timeZone}，请主动继续开局。</p>}
+          {diaryNotice?.scope === noticeScope && <p role="status" className="undo-feedback">{diaryNotice.message}</p>}
           {undoNotice && <p role="status" className="undo-feedback">{undoNotice}</p>}
           {concurrencyBlocked && <p id="action-concurrency-error" role="alert" className="undo-feedback">{submitError}</p>}
           <div className="composer-action-row">
@@ -1560,7 +1525,7 @@ export function GameScreen({
           setPanel(undefined);
           requestAnimationFrame(() => (action ? inputElement.current : document.querySelector<HTMLButtonElement>('[data-phone-entry]'))?.focus());
         }}
-        showNpc={id => { changeOpener.current = document.querySelector('[data-phone-entry]'); openArchive('NPC', id); }}/>}
+        showNpc={openPhoneNpc}/>}
       {zoneEdit && <OpeningTimeZoneDialog repository={repository} basis={zoneEdit} busy={busy} appearance={appearance}
         diagnostic={currentFailure?.diagnostic?.openingTime ?? openingIssue}
         onClose={() => setZoneEdit(undefined)}
@@ -1587,7 +1552,7 @@ export function GameScreen({
       </Dialog>}
       {desktopArchive && <ArchivePanel key={desktopArchive} title={titleOf(desktopArchive)} className={desktopArchive === '世界事件' ? 'world-events-dialog' : desktopArchive === '历史时间轴' ? 'history-dialog' : undefined} {...desktopArchiveHeading(desktopArchive, hero.name)} total={panelNames.length + 1} index={(panelNames as readonly string[]).indexOf(desktopArchive) + 1 || 1}
         eyebrow={desktopArchive === '人物档案' || desktopArchive === '经济与资产' ? 'PROTAGONIST · 主角档案' : undefined}
-        onClose={closeArchive} returnFocus={() => changeOpener.current?.isConnected?changeOpener.current:document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`)}>
+        onClose={closeArchive} returnFocus={() => archiveFocus(() => document.querySelector<HTMLButtonElement>(`[data-archive-panel="${desktopArchive}"]`))}>
         {backToPartner}
         {desktopArchive === '伴侣' ? partnerPanel
           : desktopArchive === '人物档案' ? <ProfilePanel state={state} equipment={equipment} candidateTime={openingTime?.endAt} onEconomy={() => setPanel('经济与资产')} onNpc={() => { setArchiveTarget(undefined); setPanel('NPC'); }} onSaves={onSaves} />
@@ -1616,7 +1581,7 @@ export function GameScreen({
         <SystemFlowPanel system={state.system} state={state} shop={shop} busy={busy} sceneEnabled={settings.runtime.useVariableStage} onClose={() => setPanel(undefined)} />
       )}
       {panel && panel !== '系统' && panel !== '手机' && panel !== '小剧场' && !desktopArchive && !desktopSettings && (
-        <Dialog title={titleOf(panel)} tone="paper" paperPalette mobileVariant="sheet" sheetFull sheetExpandable={panel === '伴侣'} seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={()=>changeOpener.current?.isConnected?changeOpener.current:mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world')} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={closeArchive}>
+        <Dialog title={titleOf(panel)} tone="paper" paperPalette mobileVariant="sheet" sheetFull sheetExpandable={panel === '伴侣'} seal={archivePanelHeadings[panel].seal} eyebrow="WORLD · ARCHIVE" returnFocus={() => archiveFocus(() => mobileReturnFocus(panel==='人物档案'||panel==='经济与资产'?'hero':'world'))} className={`mobile-archive ${panel === 'NPC' ? 'npc-dialog' : panel === '物品栏' ? 'inventory-dialog' : panel === '历史时间轴' ? 'history-dialog' : panel === '世界事件' ? 'world-events-dialog' : panel === '势力组织' ? 'organization-dialog' : panel === '我的势力' ? 'faction-dialog' : ''}`} onClose={closeArchive}>
           {backToPartner}
           {panel === '伴侣' ? partnerPanel : panel === '人物档案' ? (
             <>

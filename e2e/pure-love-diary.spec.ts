@@ -505,3 +505,34 @@ test('写作页关闭后，仍在阅读的另一标签能放弃中断的日记�
     expect(models).toEqual([...stages, 'diary']);
   } finally { release(); }
 });
+
+test('配额不足时日记与撤回提示同时保留，下一回合正常保存后清除', async ({ page }) => {
+  const { models, save } = await setup(page, 'manual');
+  await page.evaluate(saveId => {
+    const add = IDBObjectStore.prototype.add;
+    let failures = 0;
+    IDBObjectStore.prototype.add = function (...args) {
+      const receipt = args[0];
+      if (this.name === 'turnReceipts' && receipt.saveId === saveId && receipt.revision === 2 && failures < 2) {
+        failures++;
+        throw new DOMException('mock receipt quota', 'QuotaExceededError');
+      }
+      return add.apply(this, args);
+    };
+  }, save.saveId);
+
+  const undo = page.getByText('回合已正式保存；受存储容量限制，本回合不支持撤回。', { exact: true });
+  const diary = page.getByText('本地空间不足，回合已保存，日记未发起。清理空间后可尝试手动生成。', { exact: true });
+  await nextTurn(page, 2, '看看方宁修复的书');
+  // 先等异步撤回查询完成，再核对同一时刻的两条提示。
+  await expect(undo).toBeVisible();
+  await expect(diary).toBeVisible();
+  await expect(page.locator('.composer .undo-feedback')).toHaveCount(2);
+  for (const notice of [diary, undo]) await expect(notice).toBeInViewport({ ratio: 1 });
+  expect(models).toEqual(stages);
+
+  await nextTurn(page, 3, '翻一翻架上的另一本书');
+  await expect(undo).toHaveCount(0);
+  await expect(diary).toHaveCount(0);
+  expect(models).toEqual([...stages, ...stages]);
+});
