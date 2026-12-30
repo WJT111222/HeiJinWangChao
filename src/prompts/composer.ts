@@ -8,7 +8,8 @@ import { sha256Hex } from '../domain/worldbook/canonical';
 import { storyModuleText } from './literaryStory';
 import { nativeDeliveryId } from '../presets/settings';
 import { deliveryContext, checkDeliveryBoundaries } from '../presets/nativeDelivery';
-import { assemblePreset } from '../presets/messages';
+import { corridorActionMarkers, corridorMessageSlots } from '../presets/corridor/request';
+import { assemblePresetBody } from '../presets/messages';
 import { storyMaterials } from '../presets/storyMaterials';
 import { narrativeRange } from '../ui/settings/model';
 import { selectPromptModules } from './selection';
@@ -183,7 +184,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     ? { role: 'user' as const, content: contextMessage({ PROTAGONIST_TALENT: context.PROTAGONIST_TALENT }, STABLE_CONTEXT_TAG) }
     : undefined;
   const material = talent ? { ...context, PROTAGONIST_TALENT: undefined } : context;
-  const assembled = preset ? assemblePreset(preset, storyMaterials(input, material, worldview.join('\n\n')), undefined, selection?.overrides) : undefined;
+  const assembled = preset ? assemblePresetBody(preset, storyMaterials(input, material, worldview.join('\n\n')), undefined, selection?.overrides) : undefined;
   if (assembled) {
     if (worldbookIds.length) for (const message of assembled.messages)
       if (message.content === worldview.join('\n\n')) sourceIds.set(message, worldbookIds);
@@ -202,7 +203,9 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
       const firstUser = messages.findIndex(message => message.role !== 'system');
       messages.splice(firstUser < 0 ? messages.length : firstUser, 0,
         { role: 'user', content: withVariableContext(input.stage, 'composer.stable_json', () => contextMessage(stable, STABLE_CONTEXT_TAG)) }, ...turnMessages);
-      messages.push({ role: 'user', content: withVariableContext(input.stage, 'composer.dynamic_json', () => contextMessage(dynamic)) });
+      const literalMarkers = input.stage === 'story' ? undefined : corridorActionMarkers(input.draft?.storyWriting);
+      messages.push({ role: 'user', content: withVariableContext(input.stage, 'composer.dynamic_json',
+        () => contextMessage(dynamic, undefined, literalMarkers)) });
     }
   }
   if (isOracleId(preset?.definition.id) && input.oracleNote)
@@ -236,6 +239,7 @@ async function compose(unchecked: ComposeInput, selection: PresetSelection = nul
     messages.push(message);
     sourceIds.set(message, ['player-instructions']);
   }
+  if (preset) corridorMessageSlots(preset, messages, selection?.overrides);
   const foundation = input.stage === 'memory' ? undefined : foundationMessage(input.worldview);
   const orderedMessages = foundation || talent ? [...insertPlayerWorldbook(messages, { foundation, talent })] : messages;
   const messageSources = orderedMessages.map(message => sourceIds.get(message) ?? []);

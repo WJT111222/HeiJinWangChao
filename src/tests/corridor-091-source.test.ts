@@ -75,7 +75,7 @@ it.each([0, 0.42, 0.999])('091 固定随机数 %f，逐项核对默认出站、�
   const expected = order.flatMap(row => {
     if (!row.enabled) return [];
     const p = prompts.get(row.identifier)!;
-    if (row.identifier === 'chatHistory') return [history[0], { role: 'user', content: action + '\n\n' + library('USER_INPUT') }];
+    if (row.identifier === 'chatHistory') return history;
     const content = p.marker ? markers[p.identifier] : (p.content ?? '')
       .replace(/\{\{random::([^{}]*)\}\}/g, (_, choices: string) => {
         const parts = choices.split('::');
@@ -103,16 +103,87 @@ it('091 两组内置槽保持原换行，超长槽按码点取样，关闭脚本
     [corridorScript]: { textLibraryPromptEnabled: true, userInputSlot: 3, userInputSlots: ['', '', '', custom] },
   } };
   const preset = await resolveStoryPreset({ definition, overrides });
-  const history = [{ role: 'user' as const, content: '行动' }];
-  const header = corridorMessageSlots(preset, history, overrides, () => 0.5);
+  const history = [{ role: 'user' as const, content: '行动{{LATEST_USER_INPUT}}完毕' }];
+  corridorMessageSlots(preset, history, overrides, () => 0.5);
   const units = Array.from(library('SYSTEM_PROMPT'));
   const start = Math.floor((units.length - 14460 + 1) / 2);
-  expect(header).toEqual([{ role: 'system', content: units.slice(start, start + 14460).join('') }]);
-  expect(history[0].content).toBe('行动\n\n' + '🌊'.repeat(7514));
+  expect(history[0].content).toBe(units.slice(start, start + 14460).join('') + '\n\n行动' + '🌊'.repeat(7514) + '完毕');
   const disabled = await resolveStoryPreset({ definition, overrides: { ...overrides, scripts: { [corridorScript]: { enabled: false } } } });
-  const copy = structuredClone(history);
-  expect(corridorMessageSlots(disabled, copy, overrides)).toEqual([]);
-  expect(copy).toEqual(history);
+  const copy = [{ role: 'user' as const, content: '行动{{LATEST_USER_INPUT}}完毕' }];
+  corridorMessageSlots(disabled, copy, overrides);
+  expect(copy[0].content).toBe('行动{{LATEST_USER_INPUT}}完毕');
+});
+
+const marker = '{{LATEST_USER_INPUT}}';
+const bracket = String.raw`[\_USER_INPUT_LIBRARY\_]`;
+const userPrefs = (value: string, enabled = true) => ({
+  version: definition.version, entries: {}, scripts: {}, scriptVariables: { [corridorScript]: {
+    textLibraryUserInputEnabled: enabled, userInputSlot: 1, userInputSlots: ['', value, '', ''],
+  } },
+});
+
+it.each([
+  ['上船', '上船'],
+  ['前{{ LATEST_USER_INPUT }}后', '前库后'],
+  ['前{{USER_INPUT_LIBRARY}}中{{占位2}}后', '前库中库后'],
+  [String.raw`[\_LATEST_USER_INPUT\_][\_ 占位2 \_]` + bracket, '库库库'],
+  ['{{latest_user_input}}[__LATEST_USER_INPUT__]{{未知}}', '{{latest_user_input}}[__LATEST_USER_INPUT__]{{未知}}'],
+])('091 用户库在原位按名称精确替换 %s', async (input, expected) => {
+  const preset = await resolveStoryPreset({ definition });
+  const history = [{ role: 'user' as const, content: input }];
+  const sent = assemblePreset(preset, { user: '甲', char: '乙', markers: {}, history }, undefined, userPrefs('库'));
+  expect(sent.history).toEqual([{ role: 'user', content: expected }]);
+  expect(sent.messages).toContainEqual({ role: 'user', content: expected });
+  expect(history[0].content).toBe(input);
+});
+
+it('091 用户库关、空槽和无标记不采样长库，非空白字符与空白按原样写入', async () => {
+  const preset = await resolveStoryPreset({ definition });
+  const unused = () => { throw new Error('不应取随机数'); };
+  for (const [text, enabled, expected] of [['', true, marker], ['长'.repeat(8000), false, marker],
+    [' \r\n', true, ' \r\n'], ['$&', true, '$&']] as const) {
+    const copy = [{ role: 'user' as const, content: '甲' + marker + '乙' }];
+    corridorMessageSlots(preset, copy, userPrefs(text, enabled), unused);
+    expect(copy[0].content).toBe('甲' + expected + '乙');
+  }
+  const plain = [{ role: 'user' as const, content: '上船' }];
+  corridorMessageSlots(preset, plain, userPrefs('长'.repeat(8000)), unused);
+  expect(plain[0].content).toBe('上船');
+});
+
+it('091 历史与宏展开后的全部角色共用一次码点取样，原始历史不变', async () => {
+  const preset = await resolveStoryPreset({ definition });
+  const history = [{ role: 'system' as const, content: bracket }, { role: 'assistant' as const, content: marker },
+    { role: 'user' as const, content: marker + bracket }];
+  const before = structuredClone(history);
+  const slots = userPrefs('甲' + '🌊'.repeat(7514) + '乙');
+  const sample = '🌊'.repeat(7514);
+  const messages = structuredClone(history);
+  let calls = 0;
+  corridorMessageSlots(preset, messages, slots, () => { calls++; return 0.5; });
+  expect(calls).toBe(1);
+  expect(messages.map(m => m.content)).toEqual([sample, sample, sample + sample]);
+  const entry = preset.entries.find(e => e.enabled && !e.marker && e.identifier !== 'chatHistory')!;
+  entry.content = '起{{setvar::slot::' + marker + '}}{{getvar::slot}}末';
+  const sent = assemblePreset(preset, { user: '甲', char: '乙', markers: {}, history }, () => 0.5, slots);
+  expect(sent.messages.some(m => m.content.includes('起' + sample + '末'))).toBe(true);
+  expect(sent.history.map(m => m.content)).toEqual([sample, sample, sample + sample]);
+  expect(history).toEqual(before);
+});
+
+it('091 双花括号先于方括号，首个 system 独立前置一次，未启用用户库时保留标记', async () => {
+  const preset = await resolveStoryPreset({ definition });
+  const edit = userPrefs('[' + bracket + ']');
+  const vars = edit.scriptVariables[corridorScript];
+  Object.assign(vars, { textLibraryPromptEnabled: true, systemPromptSlot: 1, systemPromptSlots: ['', '前缀', '', ''] });
+  const row = [{ role: 'user' as const, content: marker }, { role: 'system' as const, content: '主' },
+    { role: 'system' as const, content: bracket }];
+  corridorMessageSlots(preset, row, edit);
+  expect(row.map(m => m.content)).toEqual(['[[' + bracket + ']]', '前缀\n\n主', '[' + bracket + ']']);
+  vars.textLibraryUserInputEnabled = false;
+  const solo = [{ role: 'user' as const, content: marker }];
+  corridorMessageSlots(preset, solo, edit);
+  expect(solo[0].content).toBe('前缀\n\n' + marker);
 });
 
 it('091 预设元数据与游戏结算隔离，流式与普通正文只投影一次', async () => {
@@ -172,4 +243,24 @@ it('同名脚本的工具回调仅服务所属版本，复用历史消息且不�
       }
     }
   }
+});
+
+it.each(['entities', 'variables', 'world'] as const)('091 的 %s 阶段将玩家标记作为原始数据，未载入正文库', async stage => {
+  const input = talentPromptInput(stage, 'regular');
+  const draft = input.draft!;
+  draft.storyWriting = { source: 'preset', id: definition.id, version: definition.version, configuration: '1'.repeat(64) };
+  const action = '前{{ LATEST_USER_INPUT }}中{{\n占位2 }}后{{USER_INPUT_LIBRARY}}' + bracket;
+  input.userInput = draft.userInput = action;
+  const before = structuredClone(draft);
+  const result = await composePrompt(input, null);
+  const dynamic = result.messages.find(m => m.content.startsWith('<GAME_CONTEXT>'))!;
+  const value = JSON.parse(dynamic.content.split('\n')[1]);
+  expect(value.PLAYER_ACTION).toBe(action);
+  expect(dynamic.content).not.toContain(library('USER_INPUT'));
+  expect(draft).toEqual(before);
+  input.userInput = draft.userInput = action + '{{unknown}}';
+  await expect(composePrompt(input, null)).rejects.toMatchObject({ code: 'placeholder' });
+  input.userInput = draft.userInput = action;
+  draft.storyWriting = { ...draft.storyWriting, id: original.id, version: original.version };
+  await expect(composePrompt(input, null)).rejects.toMatchObject({ code: 'placeholder' });
 });

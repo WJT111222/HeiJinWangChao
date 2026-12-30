@@ -69,7 +69,7 @@ export function applyCorridorRules(text: string, rules: Rule[], role: 'user' | '
 export function corridorHistory(messages: AiMessage[], preset: LoadedPreset, summaries?: ReadonlyMap<number, string>) {
   const rules = corridorRules(preset);
   return messages.map((message, index) => {
-    if (message.role !== 'user' && message.role !== 'assistant') return message;
+    if (message.role !== 'user' && message.role !== 'assistant') return preset.definition.id === latest.id ? { ...message } : message;
     // Tavern counts messages backward from the latest message, including the current action.
     const summary = summaries?.get(index);
     const text = message.role === 'assistant' && summary

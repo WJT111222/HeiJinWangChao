@@ -14,6 +14,8 @@ const tool = 'output_everything_here';
 const key = 'heijin.story-presets.v1';
 const header = '合成头部东港';
 const action = '合成输入西桥';
+const marked = '出发前{{LATEST_USER_INPUT}}抵达后';
+const expanded = '出发前' + action + '抵达后';
 const text = '林舟在港口等到了一艘小船。';
 const summary = '林舟等到了船。';
 const content = '<scene_time>预设时钟</scene_time><draft>合成提纲</draft><now_plot>' + text +
@@ -30,13 +32,19 @@ type Reply = 'tool' | 'plain' | 'malformed' | 'partial' | 'resume' | 'reject';
 type Post = { model: string; stream?: boolean; messages: { role: string; content: string }[];
   tool_choice?: unknown; tools?: { function: { name: string } }[] };
 function record(body: Post) {
+  const context = body.model === 'entities' && body.messages.find(m => m.content.startsWith('<GAME_CONTEXT>'));
   const roles = (marker: string) => body.messages.flatMap(m => Array(m.content.split(marker).length - 1).fill(m.role));
   return { model: body.model, stream: body.stream === true, header: roles(header), action: roles(action),
+    atStart: body.messages.find(m => m.role === 'system')?.content.startsWith(header + '\n\n') ?? false,
+    plainInput: body.messages.some(m => m.role === 'user' && m.content === '上船'),
+    withinInput: roles(expanded), unexpanded: roles('{{LATEST_USER_INPUT}}'),
+    ...(context && { playerAction: JSON.parse(context.content.split('\n')[1]).PLAYER_ACTION }),
     unused: roles('备用头部').length + roles('备用输入').length,
     tools: body.tools?.map(row => row.function.name) ?? [], choice: body.tool_choice ?? null,
     resume: body.messages.at(-1)?.content.includes('【续写】') === true };
 }
 const expected = { model: 'fixture', stream: false, header: ['system'], action: ['user'], unused: 0,
+  atStart: true, plainInput: false, withinInput: ['user'], unexpanded: [],
   tools: [tool], choice: { type: 'function', function: { name: tool } }, resume: false };
 
 const head = '林舟走上码头，抬头看见';
@@ -138,8 +146,8 @@ async function slot(panel: Locator, name: '头部文本' | '用户输入文本',
 }
 
 const load = (page: Page) => loadGameReader(page, () => page.goto('/?saved#game/peinture-smoke'));
-async function seed(page: Page, run: Run, stream = false) {
-  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, stream });
+async function seed(page: Page, run: Run, stream = false, input = marked) {
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, stream, action: input });
   await page.evaluate(({ key, preset, override }) => localStorage.setItem(key,
     JSON.stringify({ enabled: true, selected: preset, packages: { [preset]: override } })), { key, preset, override });
   await load(page);
@@ -166,7 +174,7 @@ async function delivered(page: Page, run: Run) {
 
 test('回廊 091 主场景 · 文本槽保存刷新、工具交付与正文落盘', { tag: '@core' }, async ({ page, run }) => {
   run.replies.push('tool');
-  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, action: marked });
   await switchTo(page, preset);
   const panel = await editor(page);
   await expect(panel.getByText('已启用 47 项', { exact: true })).toBeVisible();
@@ -195,6 +203,13 @@ test('回廊 091 主场景 · 文本槽保存刷新、工具交付与正文落�
   expect(run.requests).toEqual([]);
   await delivered(page, run);
   expect(run.requests).toEqual([expected]);
+});
+
+test('回廊 091 普通输入不带标记时只插入头部，工具交付不变', async ({ page, run }) => {
+  run.replies.push('tool');
+  await seed(page, run, false, '上船');
+  await delivered(page, run);
+  expect(run.requests).toEqual([{ ...expected, plainInput: true, action: [], withinInput: [] }]);
 });
 
 for (const stream of [true, false]) test('回廊 091 ' + (stream ? 'SSE 工具参数跨标签分块' : '未调用工具时回退到普通文字'),
@@ -229,7 +244,7 @@ for (const id of [old, preset]) test('回廊截断后刷新并续写同一草稿
   async ({ page, run }) => {
     // Stop at the next stage so Story and its one continuation can be inspected independently.
     run.replies.push('partial', 'resume', 'reject');
-    await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+    await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, action: id === old ? '上船' : marked });
     const plain = { ...override, version: id === old ? oldVersion : version, scriptVariables: {
       [script]: { ...override.scriptVariables[script], toolTransport: false },
     } };
@@ -257,10 +272,12 @@ for (const id of [old, preset]) test('回廊截断后刷新并续写同一草稿
     run.evidence.resumed = saved;
     expect(saved).toMatchObject({ turnId: before.turnId, status: 'ready', revision: 1, partial: null,
       writing: before.partial.writing, narrative: head + tail, summary });
-    const story = { ...expected, tools: [], choice: null };
+    const story = { ...expected, tools: [], choice: null,
+      ...(id === old ? { atStart: false, withinInput: [] } : {}) };
     expect(run.requests[0]).toEqual(story);
     expect(run.requests[1]).toEqual({ ...story, resume: true });
-    expect(run.requests[2]).toMatchObject({ header: [], action: [], unused: 0, tools: [], resume: false });
+    expect(run.requests[2]).toMatchObject({ header: [], action: [], unused: 0, tools: [], resume: false,
+      playerAction: id === old ? '上船' : marked });
   });
 
 async function seedPreferences(page: Page, run: Run, selected: string, packages: Record<string, unknown>) {
