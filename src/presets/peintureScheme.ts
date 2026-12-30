@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { packageOverride, peintureLengthPreference, type LoadedPreset, type PackageOverride } from './package';
-import { applyMenuChoices, checkSelection, controlsFor, editFixedLength, editFixedLengthText, editorProfile, enabled, fixedLengthId, fixedLengthPreference } from './peintureSettings';
+import wave1228 from './resources/peinture-1228-manifest.json';
+import {
+  applySchemeChoices, checkSelection, controlsFor, editFixedLength, editFixedLengthText,
+  editorProfile, enabled, fixedLengthId, fixedLengthPreference, isPeinture, missingStreamEntries,
+} from './peintureSettings';
 
 const schemeSchema = z.object({
   format: z.literal('wave-console-scheme'),
@@ -11,7 +15,11 @@ const schemeSchema = z.object({
   peintureLength: peintureLengthPreference.optional().catch(undefined),
   // Keep v1 prompts portable. Custom entries and their order belong to the originating edition.
   layout: packageOverride.pick({ version: true, entries: true, entryOrder: true })
-    .extend({ presetId: z.string() }).optional().catch(undefined),
+    .extend({ presetId: z.string(), version: z.string().optional() })
+    // A partial export can identify 1228 without enough information to restore a layout.
+    .or(z.object({ presetId: z.literal(wave1228.id) })
+      .transform(({ presetId }) => ({ presetId, version: undefined, entries: {}, entryOrder: undefined })))
+    .optional().catch(undefined),
   prompts: z.array(z.object({
     id: z.string().min(1).max(150), enabled: z.boolean(), content: z.string().max(1000000),
   })).max(500),
@@ -24,13 +32,13 @@ export function parseScheme(value: unknown) {
   return parsed.data;
 }
 
-function editableIds(preset: LoadedPreset, edits: PackageOverride) {
-  const order = edits.entryOrder && new Set(edits.entryOrder);
-  return new Set(controlsFor(preset.definition.id).sections.flatMap(s => s.ids).filter(id => !order || order.has(id)));
+function editableIds(presetId: string, entryOrder?: string[]) {
+  const order = entryOrder && new Set(entryOrder);
+  return new Set(controlsFor(presetId).sections.flatMap(s => s.ids).filter(id => !order || order.has(id)));
 }
 
 export function snapshotScheme(preset: LoadedPreset, edits: PackageOverride, name: string) {
-  const ids = editableIds(preset, edits);
+  const ids = editableIds(preset.definition.id, edits.entryOrder);
   const entries: PackageOverride['entries'] = {};
   for (const [id, row] of Object.entries(edits.entries)) {
     if (!ids.has(id)) entries[id] = row;
@@ -50,7 +58,21 @@ export function matchingLayout(preset: LoadedPreset, scheme: PeintureScheme) {
   return layout?.presetId === preset.definition.id && layout.version === preset.definition.version ? layout : undefined;
 }
 
-export function applyScheme(preset: LoadedPreset, edits: PackageOverride, scheme: PeintureScheme) {
+// Preview and import use the same intersection, including deletions on both sides.
+export function schemeScope(preset: LoadedPreset, edits: PackageOverride, scheme: PeintureScheme) {
+  const { id } = preset.definition;
+  const layout = matchingLayout(preset, scheme);
+  const from1228 = scheme.layout?.presetId === wave1228.id;
+  const switchesOnly = !layout && (from1228 || id === wave1228.id);
+  const source = switchesOnly && scheme.layout && isPeinture(scheme.layout.presetId)
+    ? editableIds(scheme.layout.presetId, scheme.layout.entryOrder) : undefined;
+  const ids = editableIds(id, layout ? layout.entryOrder : edits.entryOrder);
+  const entries = scheme.prompts.filter(p => ids.has(p.id) && (!source || source.has(p.id)));
+  return { entries, switchesOnly, from1228 };
+}
+
+export function applyScheme(preset: LoadedPreset, edits: PackageOverride, scheme: PeintureScheme,
+  { includeContent = false } = {}) {
   const layout = matchingLayout(preset, scheme);
   const target = { ...edits };
   if (layout) {
@@ -58,18 +80,26 @@ export function applyScheme(preset: LoadedPreset, edits: PackageOverride, scheme
     if (layout.entryOrder) target.entryOrder = layout.entryOrder;
     else delete target.entryOrder;
   }
-  const ids = editableIds(preset, target);
-  const entries = scheme.prompts.filter(p => ids.has(p.id));
-  let next = applyMenuChoices(preset, target, new Map(entries.map(row => [row.id, row.enabled])));
-  for (const row of entries) {
-    if (editorProfile(preset.definition.id).fixedLength && row.id === fixedLengthId && scheme.peintureLength) {
+  const { entries, switchesOnly, from1228 } = schemeScope(preset, edits, scheme);
+  const choices = new Map(entries.map(row => [row.id, row.enabled]));
+  const result = applySchemeChoices(preset, target, choices, from1228);
+  let next = result.edits;
+  // Restoring a layout must not silently reinsert a deleted prerequisite to enable this style.
+  if (layout && edits.entryOrder) {
+    const missing = missingStreamEntries(preset, next, edits.entryOrder);
+    if (missing) throw new Error(missing);
+  }
+  const fixedLength = editorProfile(preset.definition.id).fixedLength;
+  const contentRows = switchesOnly && !includeContent ? [] : entries;
+  for (const row of contentRows) {
+    if (!switchesOnly && fixedLength && row.id === fixedLengthId && scheme.peintureLength) {
       next = editFixedLength(preset, next, { ...scheme.peintureLength,
         manual: scheme.peintureLength.manual ?? fixedLengthPreference(preset, edits).manual });
     } else {
-      if (editorProfile(preset.definition.id).fixedLength && row.id === fixedLengthId) next = editFixedLengthText(preset, next, row.content);
+      if (fixedLength && row.id === fixedLengthId) next = editFixedLengthText(preset, next, row.content);
       next.entries[row.id] = { ...next.entries[row.id], content: row.content };
     }
   }
   checkSelection(preset, next);
-  return { edits: next, applied: entries.length, skipped: scheme.prompts.length - entries.length };
+  return { edits: next, notices: result.notices, applied: entries.length, skipped: scheme.prompts.length - entries.length };
 }
