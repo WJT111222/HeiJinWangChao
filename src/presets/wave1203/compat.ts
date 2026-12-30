@@ -16,6 +16,24 @@ function replaceOnce(source: string, before: string, after: string) {
   return source.slice(0, start) + after + source.slice(start + before.length);
 }
 
+// The v4 draft witness includes the entire adapted module. Preserve its historical bytes
+// in the package and bind only the executable reader to the local setting at mount time.
+function outputReader(unescape: string) {
+  return `function waveOutReadConfig() {
+    const saved = getVariables({type:'script'})[WAVE_OUT_STORAGE_KEY] || {};
+    WAVE_OUT_STATE.mode = WAVE_OUT_MODES.includes(saved.mode) ? saved.mode : 'auto';
+    WAVE_OUT_STATE.unescape = saved.unescape === true;
+    return { mode: WAVE_OUT_STATE.mode, unescape: ${unescape} };
+}`;
+}
+const storedReader = outputReader('prefs.unescape === true');
+
+export function waveExecutionSource(script: { id: string; content: string }) {
+  return script.id === mainId
+    ? replaceOnce(script.content, storedReader, outputReader('WAVE_OUT_STATE.unescape'))
+    : script.content;
+}
+
 function adaptMain(source: string) {
   let code = replaceSection(source, 'function waveShieldReadConfig() {', 'function waveShieldRandom() {', `function waveShieldReadConfig() {
     const vars = getContext().isGenerating ? getContext().getGenerationScriptVariables() : getVariables({type:'script'});
@@ -36,24 +54,27 @@ function waveShieldSaveConfig(partial) {
     insertOrAssignVariables({ [WAVE_SHIELD_STORAGE_KEY]: next }, {type:'script'});
     return next;
 }`);
-  code = replaceSection(code, 'function waveOutReadConfig() {', 'function waveOutCycleMode() {', `function waveOutReadConfig() {
-    const saved = getVariables({type:'script'})[WAVE_OUT_STORAGE_KEY] || {};
-    WAVE_OUT_STATE.mode = WAVE_OUT_MODES.includes(saved.mode) ? saved.mode : 'auto';
-    WAVE_OUT_STATE.unescape = saved.unescape === true;
-    return { mode: WAVE_OUT_STATE.mode, unescape: WAVE_OUT_STATE.unescape };
-}
+  code = replaceSection(code, 'function waveOutReadConfig() {', 'function waveOutCycleMode() {', `${storedReader}
 function waveOutSaveConfig(partial) {
     const next = { ...waveOutReadConfig(), ...partial };
     insertOrAssignVariables({ [WAVE_OUT_STORAGE_KEY]: next }, {type:'script'});
     return waveOutReadConfig();
 }`);
-  code = replaceOnce(code,
+  const start = code.indexOf('function waveOutPrepare(body) {');
+  const end = code.indexOf('function waveOutRewrite(', start);
+  let prepare = replaceOnce(code.slice(start, end),
     '    waveOutReadConfig();\n    const mode = WAVE_OUT_STATE.mode;\n    if (mode === \'off\') return null;',
     `    const prefs = getContext().getGenerationScriptVariables()[WAVE_OUT_STORAGE_KEY] || {};
     const mode = WAVE_OUT_MODES.includes(prefs.mode) ? prefs.mode : 'auto';
     if (mode === 'off') return null;`);
-  code = code.replaceAll('unescape: WAVE_OUT_STATE.unescape }', 'unescape: prefs.unescape === true }');
-  return code;
+  // Only the two delivery plans use the in-flight generation snapshot.
+  for (const plan of [
+    "return { mode: 'native', toolName: WAVE_OUT_TOOL, clientToolNames, streaming: body.stream === true, unescape: WAVE_OUT_STATE.unescape };",
+    "return { mode: 'text', streaming: body.stream === true, toolName: WAVE_OUT_TOOL, clientToolNames: new Set(), unescape: WAVE_OUT_STATE.unescape };",
+  ]) {
+    prepare = replaceOnce(prepare, plan, plan.replace('WAVE_OUT_STATE.unescape', 'prefs.unescape === true'));
+  }
+  return code.slice(0, start) + prepare + code.slice(end);
 }
 
 function adaptContinuity(source: string) {

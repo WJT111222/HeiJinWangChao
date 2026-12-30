@@ -223,7 +223,8 @@ async function mount(script: Script, row: ScriptInstance, preset: LoadedPreset,
     frame.remove();
   }
   async function initialize() {
-    const objectUrl = URL.createObjectURL(new Blob([script.content], { type: 'text/javascript' }));
+    const source = presetHostAdapter(preset.definition.id)?.executionSource?.(script) ?? script.content;
+    const objectUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     url = objectUrl;
     const api = install(realm, report);
     cleanup = api.cleanup;
