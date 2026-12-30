@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test } from './helpers/test';
 
 const deliveries = [
-  null, 'heijin-native-story-delivery', 'peinture-1118', 'peinture-1124', 'peinture-1203',
+  null, 'heijin-native-story-delivery', 'peinture-1118', 'peinture-1124', 'peinture-1203', 'peinture-1228',
   'huluhulu-120', 'meowssiah', 'meowssiah-219', 'creation-corridor-086',
 ] as const;
 

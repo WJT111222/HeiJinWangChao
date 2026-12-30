@@ -7,6 +7,8 @@ import { corridorMessageSlots } from './corridor/request';
 export const materialSlots = ['charDescription', 'charPersonality', 'dialogueExamples', 'enhanceDefinitions',
   'personaDescription', 'scenario', 'worldInfoBefore', 'worldInfoAfter'] as const;
 export type MaterialSlot = typeof materialSlots[number];
+// Optional Tavern markers. Hosts without an agent supply no text for these slots.
+const agentSlots = ['agentSystemPrompt', 'agentTask', 'agentResults'] as const;
 
 // Standard slots are identified by name even if a resource omits the marker flag.
 export function entrySlot(id: string) {
@@ -16,7 +18,7 @@ export function entrySlot(id: string) {
 export function literaryEntry(entry: PromptEntry) {
   const id = entry.identifier;
   const prefix = entry.prefix ? { prefix: entry.prefix, prefixRole: entry.role } : {};
-  const slot = entrySlot(id);
+  const slot = entrySlot(id) ?? (entry.marker ? agentSlots.find(key => key === id) : undefined);
   if (slot === 'chatHistory') return { kind: 'history' as const, id, ...prefix };
   if (!slot && entry.marker) throw new Error('不支持的预设占位条目：' + id);
   const placement = entry.injection_position === 1

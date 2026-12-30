@@ -3,7 +3,7 @@ import { generateLiteraryOpening, seedLiteraryGame } from './helpers/literaryGam
 import { replyToModelProbe } from './helpers/modelProbe';
 
 const presets = {
-  'peinture-1118': '王朝预设设置', 'peinture-1124': '王朝预设设置', 'peinture-1203': '王朝预设设置',
+  'peinture-1118': '王朝预设设置', 'peinture-1124': '王朝预设设置', 'peinture-1203': '王朝预设设置', 'peinture-1228': '王朝预设设置',
   meowssiah: '神域控制台', 'meowssiah-219': '神域控制台',
   'huluhulu-120': '呼噜呼噜设置', 'creation-corridor-086': '创世回廊设置',
 };

@@ -31,8 +31,8 @@ test('文学预设卡片：系列、版本、保存和破甲模式 @core', async
 
   await wave.click();
   await expect(wave).toBeChecked();
-  await expect(storyPresetVersion(dialog)).toHaveValue('peinture-1203');
-  await expect(dialog.getByRole('status').filter({ hasText: '未保存：将切换为 我即浪潮 · 1203 Éclaircissement' })).toBeVisible();
+  await expect(storyPresetVersion(dialog)).toHaveValue('peinture-1228');
+  await expect(dialog.getByRole('status').filter({ hasText: '未保存：将切换为 我即浪潮 · 1228 sexuelle' })).toBeVisible();
   await expect(armor).toHaveCount(0);
   await expect(families.locator('.story-preset-hint')).toHaveCount(0);
   await expect(save).toBeEnabled();
@@ -45,7 +45,10 @@ test('文学预设卡片：系列、版本、保存和破甲模式 @core', async
   await expect(families.locator('.story-preset-hint')).toHaveCount(0);
   await cat.press('ArrowUp');
   await expect(wave).toBeChecked();
+  await expect(storyPresetVersion(dialog)).toHaveValue('peinture-1228');
+  await storyPresetVersion(dialog).press('ArrowRight');
   await expect(storyPresetVersion(dialog)).toHaveValue('peinture-1203');
+  await expect(dialog.getByRole('status').filter({ hasText: '未保存：将切换为 我即浪潮 · 1203 Éclaircissement' })).toBeVisible();
   await storyPresetVersion(dialog).press('ArrowRight');
   await expect(storyPresetVersion(dialog)).toHaveValue('peinture-1124');
 
