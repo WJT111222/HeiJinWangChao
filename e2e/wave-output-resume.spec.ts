@@ -25,8 +25,9 @@ for (const [name, configuration] of checkpoints) test('R1 输出 1203 从修复�
     const custom = editOutput({ version: writing.version, entries: {}, scripts: {} }, { mode: 'text', unescape: true });
     savePresetSettings({ enabled: true, selected: writing.id, packages: name === 'custom' ? { [writing.id]: custom } : {} });
   }, { name, writing });
-  await page.goto('/#game/save-a');
+  // Reload the preferences at home so a hash navigation cannot start a competing game load.
   await page.reload();
+  await page.getByRole('button', { name: /^继续游戏/u }).click();
   await expect(page.locator('.story-partial')).toContainText('渡轮靠岸了。');
   let calls = 0;
   const suffix = '岸边传来一声钟响。</正文><短期记忆>渡轮靠岸。</短期记忆><变量规划>[]</变量规划>';
