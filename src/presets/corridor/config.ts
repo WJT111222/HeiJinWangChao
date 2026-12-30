@@ -44,5 +44,13 @@ export function corridorPreferences(raw?: Record<string, unknown>, version?: str
 }
 export type CorridorPreferences = ReturnType<typeof corridorPreferences>;
 export function corridorEdits(edit: PackageOverride) {
-  return corridorPreferences(edit.scriptVariables?.[corridorScript], edit.version);
+  const saved = edit.scriptVariables?.[corridorScript];
+  const prefs = corridorPreferences(saved, edit.version);
+  // Only the displayed and sent text uses the built-ins. The v4 writing witness
+  // still reads the original preferences, including any earlier slot-zero edits.
+  if (edit.version === latest.version) {
+    if (saved?.systemPromptSlots) prefs.systemPromptSlots[0] = defaults(slots.header, edit.version)[0];
+    if (saved?.userInputSlots) prefs.userInputSlots[0] = defaults(slots.action, edit.version)[0];
+  }
+  return prefs;
 }

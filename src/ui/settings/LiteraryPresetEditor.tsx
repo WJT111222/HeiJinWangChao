@@ -27,11 +27,12 @@ interface EditorProps {
   title?: string;
   eyebrow?: string;
   subtitle?: string;
+  reset?: (edit: PackageOverride) => PackageOverride;
   extra?: (edit: PackageOverride, update: (next: PackageOverride) => void) => ReactNode;
 }
 
 export default function LiteraryPresetEditor({ definition, close, title, eyebrow = '文学预设',
-  subtitle = definition.version, grouped = false, showEntries = false, extra }: EditorProps) {
+  subtitle = definition.version, grouped = false, showEntries = false, reset, extra }: EditorProps) {
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
@@ -147,7 +148,7 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
           <ScriptStatusRows rows={rows} />
         </section>}
         <div className="hulu-actions">
-          {grouped && <button type="button" onClick={() => update(empty(definition))}>恢复预设默认</button>}
+          {grouped && <button type="button" onClick={() => update(reset?.(edit) ?? empty(definition))}>恢复预设默认</button>}
           <button type="button" className="primary" disabled={!dirty || saving} onClick={() => void save()}>保存调整</button>
         </div>
       </>}

@@ -70,11 +70,11 @@ function respond(res: ServerResponse, reply: Reply, stream: boolean) {
   res.end(JSON.stringify({ choices: [{ message, finish_reason: deliver ? 'tool_calls' : reply === 'partial' ? 'length' : 'stop' }] }));
 }
 
-type Run = { baseUrl: string; replies: Reply[]; requests: ReturnType<typeof record>[]; evidence: Record<string, unknown> };
+type Run = { baseUrl: string; posts: Post[]; replies: Reply[]; requests: ReturnType<typeof record>[]; evidence: Record<string, unknown> };
 const test = base.extend<{ run: Run }>({
   mockGenerationProbe: false,
   run: async ({ baseURL }, use, info) => {
-    const run: Run = { baseUrl: '', replies: [], requests: [], evidence: {} };
+    const run: Run = { baseUrl: '', posts: [], replies: [], requests: [], evidence: {} };
     const server = createServer(async (req, res) => {
       res.setHeader('Access-Control-Allow-Origin', new URL(baseURL!).origin);
       res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? '*');
@@ -85,7 +85,9 @@ const test = base.extend<{ run: Run }>({
       if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(405).end(); return; }
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
-      const post = record(JSON.parse(Buffer.concat(chunks).toString()));
+      const body: Post = JSON.parse(Buffer.concat(chunks).toString());
+      run.posts.push(body);
+      const post = record(body);
       const reply = run.replies[run.requests.length];
       run.requests.push(post);
       if (!reply) { res.writeHead(500).end(); return; }
@@ -280,28 +282,202 @@ for (const id of [old, preset]) test('回廊截断后刷新并续写同一草稿
       playerAction: id === old ? '上船' : marked });
   });
 
-async function seedPreferences(page: Page, run: Run, selected: string, packages: Record<string, unknown>) {
+async function seedPreferences(page: Page, run: Run, selected: string, packages: Record<string, unknown>, action?: string) {
   await page.addInitScript(({ key, selected, packages }) => {
     if (window !== window.top || sessionStorage.getItem('corridor-seeded')) return;
     sessionStorage.setItem('corridor-seeded', '1');
     localStorage.setItem(key, JSON.stringify({ enabled: true, selected, packages }));
   }, { key, selected, packages });
-  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, action });
 }
 
-for (const group of ['头部文本', '用户输入文本'] as const) test('回廊 091 ' + group + '四个槽可单独编辑、保存及切回',
-  async ({ page, run }) => {
-    await seedPreferences(page, run, preset, {});
+type SlotGroup = '头部文本' | '用户输入文本';
+const groups = ['头部文本', '用户输入文本'] as const;
+const custom = [1, 2, 3] as const;
+
+// 与 C0 合成记录相同。已有八段玩家文字，两个版本共用脚本 ID。
+function occupied(release: '091' | '086') {
+  return { version: release === '091' ? version : oldVersion, entries: {}, scripts: {}, scriptVariables: {
+    [script]: { textLibraryPromptEnabled: true, textLibraryUserInputEnabled: true, systemPromptSlot: 0, userInputSlot: 0,
+      systemPromptSlots: [0, ...custom].map(i => '合成头部-C0-' + release + '-' + i + '\n灯塔🗼'),
+      userInputSlots: [0, ...custom].map(i => '合成输入-C0-' + release + '-' + i + '\n海港🌊') },
+  } };
+}
+const occupiedPacks = { [preset]: occupied('091'), [old]: occupied('086') };
+const originalSlots = occupiedPacks[preset].scriptVariables[script];
+
+async function readSlots(page: Page, id = preset) {
+  const pref = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
+  expect(pref.selected).toBe(id);
+  const other = id === old ? preset : old;
+  expect(pref.packages[other]).toEqual(occupiedPacks[other]);
+  return pref.packages[id].scriptVariables[script];
+}
+
+// 独立读取原件的两个字符串常量。仅 textarea DOM 将 CRLF 规范化为 LF。
+async function builtin(group: SlotGroup): Promise<string> {
+  const { readFileSync } = await import('node:fs');
+  const raw = JSON.parse(readFileSync('src/presets/corridor/v0.91_3.json', 'utf8'));
+  const source: string = raw.extensions.tavern_helper.scripts[0].content;
+  const prefix = 'const DEFAULT_' + (group === '头部文本' ? 'SYSTEM_PROMPT' : 'USER_INPUT') + '_LIBRARY_TEXT = ';
+  const line = source.split('\n').find(row => row.trimStart().startsWith(prefix))!;
+  return JSON.parse(line.trim().slice(prefix.length, -1));
+}
+async function checkBuiltin(panel: Locator, group: SlotGroup) {
+  const selection = panel.getByRole('combobox', { name: group + '槽位' });
+  await expect(selection).toHaveValue('0');
+  const input = panel.getByRole('textbox', { name: group + '槽内容' });
+  await expect(input).toHaveJSProperty('readOnly', true);
+  await expect(input).toBeEnabled();
+  await expect(selection).toBeEnabled();
+  await expect(selection.locator('option')).toHaveCount(4);
+  await expect(selection.locator('option[value="0"]')).toHaveText('内置默认文本（只读）');
+  expect(await input.inputValue() === (await builtin(group)).replaceAll('\r\n', '\n')).toBe(true);
+  return input;
+}
+
+for (const group of groups) test('回廊 091 ' + group + ' · 内置槽可只读复制，三个自定义槽逐个保存并切回',
+  async ({ page, context, run }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await seedPreferences(page, run, preset, occupiedPacks);
     const panel = await editor(page);
-    const values = [0, 1, 2, 3].map(index => group + '合成标记' + index);
-    for (const [index, value] of values.entries()) await slot(panel, group, index, value);
+    const input = await checkBuiltin(panel, group);
+    const field = group === '头部文本' ? 'systemPromptSlots' : 'userInputSlots';
+    const previous = panel.locator('textarea[aria-label="' + group + '原第 0 槽文字"]');
+    await expect(previous).toHaveValue(originalSlots[field][0]);
+    await input.selectText();
+    await input.press('ControlOrMeta+c');
+    const copied = await input.evaluate(async node => {
+      const field = node as HTMLTextAreaElement;
+      return field.selectionStart === 0 && field.selectionEnd === field.value.length &&
+        await navigator.clipboard.readText() === field.value;
+    });
+    expect(copied).toBe(true);
+    const toggle = panel.getByRole('checkbox', { name: '启用' + group + '插入' });
+    await toggle.uncheck();
+    await toggle.check();
+    const value = (index: number) => group + '独立文字' + index + '\n海港🌊';
+    for (const index of custom) {
+      const field = await slot(panel, group, index);
+      await expect(field).toBeEditable();
+      await field.fill(value(index));
+    }
     await save(panel);
     await page.reload();
-    const restored = await editor(page);
-    await expect(restored.getByRole('combobox', { name: group + '槽位' })).toHaveValue('3');
-    for (const [index, value] of values.entries()) await expect(await slot(restored, group, index)).toHaveValue(value);
+    const reopened = await editor(page);
+    await expect(reopened.getByRole('combobox', { name: group + '槽位' })).toHaveValue('3');
+    for (const index of custom) await expect(await slot(reopened, group, index)).toHaveValue(value(index));
+    await slot(reopened, group, 0);
+    await checkBuiltin(reopened, group);
+    const vars = await readSlots(page);
+    expect(vars[field]).toEqual([originalSlots[field][0], ...custom.map(value)]);
+    run.evidence.slot = { group, copied, readOnly: true, restored: custom, oldZeroPreserved: true };
     expect(run.requests).toEqual([]);
   });
+
+const noCustom = { ...expected, header: [], action: [], atStart: false, withinInput: [] };
+for (const reset of [false, true]) test('回廊 091 ' + (reset ? '恢复默认' : '切回两组内置槽并保存其他设置') +
+  ' · 保留 C0 全部文字，真实请求使用原始换行', async ({ page, run }) => {
+  run.replies.push(reset ? 'plain' : 'tool');
+  await seedPreferences(page, run, preset, occupiedPacks, marked);
+  const panel = await editor(page);
+  const transport = panel.getByRole('checkbox', { name: '工具调用反截断' });
+  for (const group of groups) await slot(panel, group, 1);
+  if (reset) {
+    await transport.check();
+    await panel.getByRole('button', { name: '恢复预设默认' }).click();
+  } else {
+    for (const group of groups) await slot(panel, group, 0);
+    await transport.check();
+  }
+  for (const group of groups) await checkBuiltin(panel, group);
+  await expect(transport).toBeChecked({ checked: !reset });
+  await expect(panel.getByRole('checkbox', { name: '启用头部文本插入' })).toBeChecked({ checked: !reset });
+  await expect(panel.getByRole('checkbox', { name: '启用用户输入文本插入' })).toBeChecked();
+  await save(panel);
+  await load(page);
+  const vars = await readSlots(page);
+  expect(vars.systemPromptSlots).toEqual(originalSlots.systemPromptSlots);
+  expect(vars.userInputSlots).toEqual(originalSlots.userInputSlots);
+  expect(vars.systemPromptSlot ?? 0).toBe(0);
+  expect(vars.userInputSlot ?? 0).toBe(0);
+  expect(run.requests).toEqual([]);
+  await delivered(page, run);
+  expect(run.requests).toEqual([reset ? { ...noCustom, tools: [], choice: null } : noCustom]);
+  const { messages } = run.posts[0];
+  const library = await builtin('头部文本');
+  const user = await builtin('用户输入文本');
+  const first = messages.find(m => m.role === 'system')!.content;
+  const sample = Array.from(first).slice(0, 14460).join('');
+  const inserted = '出发前' + user + '抵达后';
+  const facts = {
+    storedSlots: vars.systemPromptSlots.length + vars.userInputSlots.length,
+    c0InRequest: messages.some(m => m.content.includes('-C0-')),
+    headerInserted: Array.from(sample).length === 14460 && library.includes(sample) &&
+      first.startsWith(sample + '\n\n') && sample.includes('\r\n'),
+    userRoles: messages.flatMap(m => Array(m.content.split(inserted).length - 1).fill(m.role)),
+    userCodepoints: Array.from(user).length, userCRLF: user.split('\r\n').length - 1,
+  };
+  run.evidence.builtin = facts;
+  expect(facts).toEqual({ storedSlots: 8, c0InRequest: false, headerInserted: !reset, userRoles: ['user'],
+    userCodepoints: 7514, userCRLF: 232 });
+  expect(await readSlots(page)).toEqual(vars);
+});
+
+for (const index of custom) test('回廊 091 自定义槽 ' + index + ' · 两组保存刷新后仅所选文字出站', async ({ page, run }) => {
+  run.replies.push('tool');
+  await seedPreferences(page, run, preset, occupiedPacks, marked);
+  const panel = await editor(page);
+  await panel.getByRole('checkbox', { name: '工具调用反截断' }).check();
+  await slot(panel, '头部文本', index, header);
+  await slot(panel, '用户输入文本', index, action);
+  await save(panel);
+  await load(page);
+  expect(await readSlots(page)).toMatchObject({ systemPromptSlot: index, userInputSlot: index,
+    systemPromptSlots: originalSlots.systemPromptSlots.map((value, i) => i === index ? header : value),
+    userInputSlots: originalSlots.userInputSlots.map((value, i) => i === index ? action : value) });
+  await delivered(page, run);
+  expect(run.requests).toEqual([expected]);
+  expect(run.posts[0].messages.some(m => m.content.includes('-C0-'))).toBe(false);
+});
+
+test('回廊 091 两组自定义槽可逐个清空，刷新后空槽不回退到内置库', async ({ page, run }) => {
+  run.replies.push('tool');
+  await seedPreferences(page, run, preset, occupiedPacks, marked);
+  const panel = await editor(page);
+  await panel.getByRole('checkbox', { name: '工具调用反截断' }).check();
+  for (const group of groups) for (const index of custom) await slot(panel, group, index, '');
+  await save(panel);
+  await load(page);
+  expect(await readSlots(page)).toMatchObject({ systemPromptSlot: 3, userInputSlot: 3,
+    systemPromptSlots: [originalSlots.systemPromptSlots[0], '', '', ''],
+    userInputSlots: [originalSlots.userInputSlots[0], '', '', ''] });
+  await delivered(page, run);
+  expect(run.requests).toEqual([{ ...noCustom, unexpanded: ['user'] }]);
+  expect(run.posts[0].messages.some(m => m.role === 'user' && m.content.includes(marked))).toBe(true);
+  expect(run.posts[0].messages.some(m => m.content.includes('-C0-'))).toBe(false);
+});
+
+test('回廊 086 第 0 槽仍可编辑并独立出站，091 的同 ID 记录不变', async ({ page, run }) => {
+  run.replies.push('tool');
+  await seedPreferences(page, run, old, occupiedPacks, '上船');
+  const panel = await editor(page, old);
+  await panel.getByRole('checkbox', { name: '工具调用反截断' }).check();
+  await slot(panel, '头部文本', 0, header);
+  await slot(panel, '用户输入文本', 0, action);
+  await save(panel);
+  await load(page);
+  const vars = await readSlots(page, old);
+  expect(vars.systemPromptSlots[0]).toBe(header);
+  expect(vars.userInputSlots[0]).toBe(action);
+  await generate(page);
+  await expect(reader(page)).toContainText(text);
+  expect(await draft(page)).toMatchObject({ status: 'ready', writing: { id: old, version: oldVersion }, summary, narrative: text });
+  expect(run.requests).toEqual([{ ...expected, atStart: false, withinInput: [] }]);
+  const { messages } = run.posts[0];
+  expect(messages.some(m => m.role === 'system' && m.content === header)).toBe(true);
+  expect(messages.some(m => m.role === 'user' && m.content.endsWith('上船\n\n' + action))).toBe(true);
+});
 
 test('回廊 091 旧版 → 新版 → 旧版 · 同脚本 ID 的文本槽互不覆盖', async ({ page, run }) => {
   await seedPreferences(page, run, old, { [old]: oldPrefs });
