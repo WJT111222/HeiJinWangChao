@@ -1,4 +1,4 @@
-import corridor from '../corridor/manifest.json';
+import { isCorridor } from '../corridor/versions';
 import { corridorResponse } from '../corridor/response';
 
 const transforms = new Map<string, (text: string) => string>();
@@ -9,5 +9,5 @@ export function setPresetResponseTransform(id: string, transform?: (text: string
 }
 
 export function presetResponseText(id: string, text: string, actionOptions?: boolean) {
-  return transforms.get(id)?.(text) ?? (id === corridor.id ? corridorResponse(text, actionOptions) : text);
+  return transforms.get(id)?.(text) ?? (isCorridor(id) ? corridorResponse(text, actionOptions) : text);
 }

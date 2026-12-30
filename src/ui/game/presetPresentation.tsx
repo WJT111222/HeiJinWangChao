@@ -3,29 +3,29 @@ import { huluIds } from '../../presets/huluhulu/versions';
 import { huluReadingSections } from '../../presets/huluhulu/reading';
 import { waveFormatIds } from '../../presets/wave1203/versions';
 import { LiteraryThinking, wave1203ReadingSections } from '../../presets/wave1203/reading';
-import corridor from '../../presets/corridor/manifest.json';
+import { isCorridor, corridorIds } from '../../presets/corridor/versions';
 import { corridorReadingText } from '../../presets/corridor/regex';
 import { parseStoryReading, storyReadingPosition } from './storyReading';
 
 const readings = new Map(huluIds.map(id => [id, huluReadingSections] as const));
 const thinking = new Map(huluIds.map(id => [id, HuluThinking] as const));
-thinking.set(corridor.id, LiteraryThinking);
+for (const id of corridorIds) thinking.set(id, LiteraryThinking);
 for (const id of waveFormatIds) {
   readings.set(id, wave1203ReadingSections);
   thinking.set(id, LiteraryThinking);
 }
 
 export function presetReadingSections(presetId: string | undefined, narrative: string, depth = 0) {
-  if (presetId === corridor.id) return [{ kind: 'text' as const, value: corridorReadingText(narrative, depth) }];
+  if (isCorridor(presetId)) return [{ kind: 'text' as const, value: corridorReadingText(narrative, depth, presetId) }];
   return (presetId && readings.get(presetId)?.(narrative)) || [{ kind: 'text' as const, value: narrative }];
 }
 
 // Translate the stream's character offset using the same display rules as StoryReading.
 // Only the first transition into the draft needs this conversion.
 export function presetReadingPosition(presetId: string, narrative: string, index: number) {
-  if (presetId === corridor.id) {
-    const prefix = corridorReadingText(narrative.slice(0, index), 0);
-    return storyReadingPosition(corridorReadingText(narrative, 0), prefix.length);
+  if (isCorridor(presetId)) {
+    const prefix = corridorReadingText(narrative.slice(0, index), 0, presetId);
+    return storyReadingPosition(corridorReadingText(narrative, 0, presetId), prefix.length);
   }
   if (!waveFormatIds.includes(presetId)) return;
   let paragraph = 0;

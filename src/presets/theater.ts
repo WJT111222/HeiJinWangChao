@@ -12,7 +12,7 @@ import { oracle219Id } from './meowssiah219/definition';
 import { isPeinture } from './peintureSettings';
 import { nativeOutputTool } from './nativeDelivery';
 import { corridorTool } from './corridor/config';
-import corridor from './corridor/manifest.json';
+import { isCorridor } from './corridor/versions';
 import type { TheaterWindow } from './theaterHost';
 
 /** Resolve “follow” once. A work owns its preference copy, never the global selection or a live editor. */
@@ -119,7 +119,7 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
         };
       },
       tavernType: 'normal',
-      storyDeliveryTool: id === corridor.id ? corridorTool : isPeinture(id) ? nativeOutputTool : undefined,
+      storyDeliveryTool: isCorridor(id) ? corridorTool : isPeinture(id) ? nativeOutputTool : undefined,
     })), () => {
       const partial = readRestored?.();
       if (partial) options.onTheaterPlain?.(() => partial);

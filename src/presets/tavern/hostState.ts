@@ -75,11 +75,12 @@ type GenerationSettings = { function_calling: boolean; squash_system_messages: b
 // An independent theater realm supplies only the author and the current literary turn.
 // No mainline draft, journal or page bindings are reachable through this context.
 export interface TheaterChat { id: string; author: string; task: string }
-let request: { input?: StoryContext; chat?: TheaterChat; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
+let runtimePresetId: string | undefined;
+let request: { presetId?: string; input?: StoryContext; chat?: TheaterChat; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
 export const currentStoryContext = () => request?.input ?? pageContext?.();
 export const currentTavernRequest = () => request;
 export async function withTheaterChat<T>(chat: TheaterChat, protocol: Protocol, overrides: PackageOverride | undefined, work: () => Promise<T>) {
-  request = { chat, protocol, type: 'normal',
+  request = { presetId: runtimePresetId, chat, protocol, type: 'normal',
     settings: { function_calling: false, squash_system_messages: false, ...baseSettings, ...overrides?.assistant },
     variables: overrides?.scriptVariables };
   try { return await work(); } finally { request = undefined; }
@@ -89,7 +90,7 @@ export async function withTavernRequest<T>(input: StoryContext, protocol: Protoc
   if (request) throw new AiError('configuration', undefined, { fieldPath: 'tavern.busy' });
   const page = pageContext?.();
   const saveInstance = page?.state.saveId === input.state.saveId ? page.saveInstance : undefined;
-  request = { input: { ...input, saveInstance }, protocol, type, settings: Object.freeze({ ...baseSettings, ...overrides?.assistant }), variables: overrides?.scriptVariables };
+  request = { presetId: runtimePresetId, input: { ...input, saveInstance }, protocol, type, settings: Object.freeze({ ...baseSettings, ...overrides?.assistant }), variables: overrides?.scriptVariables };
   try { return await work(); } finally { request = undefined; }
 }
 let baseSettings: GenerationSettings | undefined;
@@ -119,7 +120,8 @@ export function storeEditorOverride(id: string, expected: PackageOverride | unde
   if (active) syncSaved?.(next);
   return reload;
 }
-export function registerRuntimeSettings(flush: () => boolean, apply: (override: PackageOverride) => void, defaults: GenerationSettings, sync: (override?: PackageOverride) => void) {
+export function registerRuntimeSettings(flush: () => boolean, apply: (override: PackageOverride) => void, defaults: GenerationSettings, sync: (override?: PackageOverride) => void, presetId?: string) {
+  runtimePresetId = presetId;
   syncSaved = sync;
   savePending = flush; snapshotChanges = apply; baseSettings = defaults;
 }

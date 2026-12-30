@@ -17,7 +17,8 @@ export function PresetEditorLauncher({ state }: { state?: GameState }) {
       try { selected = captureStoryPreset(); } catch { return; }
       const definition = builtInPresets.find(preset => preset.id === selected?.definition.id);
       if (!definition) return;
-      if (event.type === corridorOpenEvent && presetConsole(definition.id) !== 'corridor') return;
+      if (event.type === corridorOpenEvent && (presetConsole(definition.id) !== 'corridor'
+        || !(event instanceof CustomEvent) || event.detail !== definition.id)) return;
       setCorridorPanel(count => event.type === corridorOpenEvent ? count + 1 : 0);
       setEditor({ definition, event: event.type });
     };

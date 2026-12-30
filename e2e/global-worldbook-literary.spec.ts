@@ -1,7 +1,7 @@
 import { expect, test } from './helpers/test';
 
 const presets = ['peinture-1118', 'peinture-1124', 'peinture-1203', 'peinture-1228', 'meowssiah', 'meowssiah-219',
-  'huluhulu-120', 'huluhulu-125', 'creation-corridor-086'];
+  'huluhulu-120', 'huluhulu-125', 'creation-corridor-086', 'creation-corridor-091-3'];
 
 const scenes = {
   v2: { worldClock: '2026-12-20T23:40:00-08:00', timeZone: 'America/Los_Angeles', utcOffset: '-08:00',

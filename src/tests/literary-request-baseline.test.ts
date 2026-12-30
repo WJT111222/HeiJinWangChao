@@ -60,7 +60,7 @@ function checkSample(shard: string, row: RecordCase) {
 }
 
 it('注册表包含第一阶段的七套正式预设与后续独立版本，历史请求基线保持原样', () => {
-  expect(builtInPresets.map(p => p.id).sort()).toEqual([...writers.slice(0, 7), 'peinture-1228', 'huluhulu-125'].sort());
+  expect(builtInPresets.map(p => p.id).sort()).toEqual([...writers.slice(0, 7), 'peinture-1228', 'huluhulu-125', 'creation-corridor-091-3'].sort());
   expect([...ProtocolSchema.options].sort()).toEqual([...protocols].sort());
   expect(packages).toHaveLength(7);
   for (const [id, version, path, , , hash] of packages) {

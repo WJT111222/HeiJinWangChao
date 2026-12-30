@@ -2,12 +2,14 @@ import { useEffect, useId, useRef } from 'react';
 import type { PackageOverride } from '../../presets/package';
 import type { builtInPresets } from '../../presets/library';
 import { corridorEdits, corridorScript, type CorridorPreferences } from '../../presets/corridor/config';
+import latest from '../../presets/corridor/manifest-091-3.json';
 import LiteraryPresetEditor from './LiteraryPresetEditor';
 
 function CorridorControls({ edit, update, open }: {
   edit: PackageOverride; update: (next: PackageOverride) => void; open: boolean;
 }) {
   const prefs = corridorEdits(edit);
+  const modern = edit.version === latest.version;
   const toolHint = useId();
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (open) panel.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
@@ -23,6 +25,7 @@ function CorridorControls({ edit, update, open }: {
   ] as const;
   return <details className="hulu-options corridor-controls" open={open || undefined} ref={panel}>
     <summary>反截断与文本槽</summary>
+    {modern && <p className="field-hint">时间和天气敏感只影响叙事提示，可能包含随机天气。游戏时间、天气、行动选项和变量仍由王朝结算。</p>}
     <label className="hulu-toggle">
       <input type="checkbox" checked={prefs.toolTransport} onChange={event => change({ toolTransport: event.target.checked })} />
       工具调用反截断
@@ -45,7 +48,9 @@ function CorridorControls({ edit, update, open }: {
       </label>
       <label>{group.title}槽位
         <select value={prefs[group.active]} onChange={event => change({ [group.active]: Number(event.target.value) })}>
-          {[0, 1, 2, 3].map(index => <option key={index} value={index}>{index + 1}</option>)}
+          {[0, 1, 2, 3].map(index => <option key={index} value={index}>
+            {modern ? (index ? '自定义 ' + index : '内置文本') : index + 1}
+          </option>)}
         </select>
       </label>
       <textarea rows={6} aria-label={group.title + '槽内容'} value={prefs[group.slots][prefs[group.active]]} onChange={event => {
@@ -60,6 +65,6 @@ function CorridorControls({ edit, update, open }: {
 export default function CorridorSettings({ close, openControls, definition, showEntries }: {
   close(): void; openControls: number; definition: (typeof builtInPresets)[number]; showEntries: boolean;
 }) {
-  return <LiteraryPresetEditor definition={definition} grouped showEntries={showEntries} title="创世回廊设置" eyebrow="创世回廊" subtitle="内置正文预设 · v0.86-2"
+  return <LiteraryPresetEditor key={definition.id} definition={definition} grouped showEntries={showEntries} title="创世回廊设置" eyebrow="创世回廊" subtitle={definition.title.replace('创世回廊', '内置正文预设')}
     close={close} extra={(edit, update) => <CorridorControls key={openControls} open={openControls > 0} edit={edit} update={update} />} />;
 }

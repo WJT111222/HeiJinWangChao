@@ -6,6 +6,7 @@ const presets = {
   'peinture-1118': '王朝预设设置', 'peinture-1124': '王朝预设设置', 'peinture-1203': '王朝预设设置', 'peinture-1228': '王朝预设设置',
   meowssiah: '神域控制台', 'meowssiah-219': '神域控制台',
   'huluhulu-120': '呼噜呼噜设置', 'huluhulu-125': '呼噜呼噜设置', 'creation-corridor-086': '创世回廊设置',
+  'creation-corridor-091-3': '创世回廊设置',
 };
 for (const [id, editor] of Object.entries(presets)) {
   test(id + ' 编辑、插入、排序、删除、跨刷新请求与恢复', async ({ page }, info) => {

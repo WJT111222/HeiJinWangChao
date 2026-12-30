@@ -24,6 +24,8 @@ describe('preset series', () => {
       .toEqual(['peinture-1228', 'peinture-1203', 'peinture-1124', 'peinture-1118']);
     expect(seriesOfPreset(series, 'meowssiah-219')?.name).toBe('小猫之神');
     expect(seriesOfPreset(series, 'huluhulu-120')?.versions.map(version => version.id)).toEqual(['huluhulu-125', 'huluhulu-120']);
+    expect(seriesOfPreset(series, 'creation-corridor-086')?.versions.map(version => version.id))
+      .toEqual(['creation-corridor-091-3', 'creation-corridor-086']);
     expect(seriesOfPreset(series, 'missing')).toBeUndefined();
   });
 

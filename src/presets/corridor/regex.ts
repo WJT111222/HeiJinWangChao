@@ -2,6 +2,9 @@ import { z } from 'zod';
 import type { AiMessage } from '../../services/ai/protocols';
 import type { LoadedPreset } from '../package';
 import readingRules from './reading-rules.json';
+import latestRules from './reading-rules-091-3.json';
+import latest from './manifest-091-3.json';
+import original from './manifest.json';
 
 const rule = z.object({
   scriptName: z.string(), disabled: z.boolean().optional(),
@@ -21,19 +24,44 @@ export function corridorRules(preset: LoadedPreset): Rule[] {
   return legacy.success ? legacy.data.RegexBinding.regexes : [];
 }
 
+// Older iPhone WebKit cannot compile lookbehind. Match only the two exact
+// bundled expressions; similarly named player rules keep their own semantics.
+const thinkingRule = '/<!--\\s*(?:charThink\\b|jp\\s*:)[\\s\\S]*?-->|<thinking\\b[^>]*>[\\s\\S]*?<\\/thinking>|(?:^|(?<=<\\/thinking>))(?:(?!<\\/?thinking\\b)[\\s\\S])*?<\\/thinking>/gi';
+function withoutThinking(text: string) {
+  const complete = /<!--\s*(?:charThink\b|jp\s*:)[\s\S]*?-->|<thinking\b[^>]*>[\s\S]*?<\/thinking>/iy;
+  const tail = /(?:(?!<\/?thinking\b)[\s\S])*?<\/thinking>/iy;
+  let result = '', start = 0;
+  for (let i = 0; i < text.length;) {
+    complete.lastIndex = tail.lastIndex = i;
+    const afterClose = i === 0 || text.slice(i - 11, i).toLowerCase() === '</thinking>';
+    const match = complete.exec(text) ?? (afterClose ? tail.exec(text) : null);
+    if (!match) { i++; continue; }
+    result += text.slice(start, i);
+    i += match[0].length;
+    start = i;
+  }
+  return result + text.slice(start);
+}
+
 type Surface = 'prompt' | 'display';
-export function applyCorridorRules(text: string, rules: Rule[], role: 'user' | 'assistant', surface: Surface, depth: number) {
+export function applyCorridorRules(text: string, rules: Rule[], role: 'user' | 'assistant', surface: Surface, depth: number, presetId?: string) {
   let result = text;
   for (const rule of rules) {
     if (rule.disabled || rule.scriptName === '行动选项美化' ||
         !(surface === 'prompt' ? rule.promptOnly : rule.markdownOnly) || !rule.placement.includes(role === 'user' ? 1 : 2) ||
         (rule.minDepth != null && rule.minDepth >= -1 && depth < rule.minDepth) ||
         (rule.maxDepth != null && rule.maxDepth >= 0 && depth > rule.maxDepth)) continue;
-    const literal = /^\/(.*)\/([a-z]*)$/s.exec(rule.findRegex);
+    // The native action rule has a space after its flags. Only remove
+    // whitespace outside the literal. Retain 086's historical interpretation.
+    const literal = /^\/(.*)\/([a-z]*)$/s.exec(presetId === original.id ? rule.findRegex : rule.findRegex.trimEnd());
     try {
       const expression = literal ? new RegExp(literal[1], literal[2]) : new RegExp(rule.findRegex);
       result = result.replace(expression, rule.replaceString.replace(/\{\{match\}\}/gi, () => '$&'));
-    } catch { /* A regex flag unsupported by the browser leaves this piece unchanged. */ }
+    } catch {
+      if (rule.findRegex === latestRules[0].findRegex)
+        result = result.replace(/`[^`\n]*`/g, part => part.replace(/<(?=\/?[A-Za-z_])/g, rule.replaceString));
+      else if (rule.findRegex === thinkingRule && !rule.replaceString) result = withoutThinking(result);
+    }
   }
   return result;
 }
@@ -46,11 +74,13 @@ export function corridorHistory(messages: AiMessage[], preset: LoadedPreset, sum
     const summary = summaries?.get(index);
     const text = message.role === 'assistant' && summary
       ? `<now_plot>${message.content}</now_plot>\n<summary>${summary}</summary>` : message.content;
-    const content = applyCorridorRules(text, rules, message.role, 'prompt', messages.length - 1 - index);
+    const content = applyCorridorRules(text, rules, message.role, 'prompt', messages.length - 1 - index, preset.definition.id);
     return { ...message, content };
   });
 }
 
-export function corridorReadingText(text: string, depth: number) {
-  return applyCorridorRules(text, readingRules, 'assistant', 'display', depth);
+export function corridorReadingText(text: string, depth: number, presetId?: string) {
+  // The game renders prose and planning separately, without running the
+  // Tavern HTML widgets or loading their external assets.
+  return applyCorridorRules(text, presetId === latest.id ? latestRules : readingRules, 'assistant', 'display', depth, presetId);
 }

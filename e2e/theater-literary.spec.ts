@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import type { Protocol } from '../src/services/ai/configuration';
 import type { TheaterAction } from '../src/workflows/theater';
+import corridor091 from '../src/presets/corridor/manifest-091-3.json' with { type: 'json' };
 import corridor from '../src/presets/corridor/manifest.json' with { type: 'json' };
 import { test, expect } from './helpers/test';
 import { toolReply } from './helpers/literaryTool';
@@ -15,6 +16,7 @@ const deliveries = {
   'meowssiah': 'soliumbra_reply',
   'meowssiah-219': 'soliumbra_reply',
   'creation-corridor-086': 'output_everything_here',
+  'creation-corridor-091-3': 'output_everything_here',
   'huluhulu-120': '',
   'huluhulu-125': '',
 } as const;
@@ -49,7 +51,7 @@ function reply(protocol: Protocol, stream: boolean, preset: Preset | 'native' | 
   if (!tool) return textReply(protocol, stream, text.replace('夜雨', '夜\u2800雨'));
   const content = (preset === 'peinture-1203' || preset === 'peinture-1228'
     ? '<wave_plan>计划</wave_plan><content>' + text + '</content><wave_summary>摘要</wave_summary>'
-    : preset === corridor.id
+    : preset === corridor.id || preset === corridor091.id
       ? '<scene_time>时间条</scene_time><now_plot>' + text + '</now_plot><summary>摘要</summary>'
       : '<正文>' + text + '</正文><短期记忆>摘要</短期记忆>') + '<变量规划>不应结算</变量规划>';
   return toolReply(protocol, stream, tool === 'soliumbra_reply' ? { think_nya: '创作附注', game_content: content } : { content }, tool);
@@ -154,7 +156,7 @@ async function theater(page: Page, protocol: Protocol, preset: Preset) {
         },
         close() { repo.close(); },
       };
-    }, { url, protocol, theme, preset, corridor, foundation, additional });
+    }, { url, protocol, theme, preset, corridor: preset === corridor091.id ? corridor091 : corridor, foundation, additional });
     return {
       requests,
       create: (stream: boolean, timeout?: number) => session.evaluate((s, v) => s.create(v.stream, v.timeout), { stream, timeout }),

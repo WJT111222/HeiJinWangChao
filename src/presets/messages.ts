@@ -42,7 +42,7 @@ export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, 
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
   let history = historyForSending(materials.history, preset, materials.summaries);
-  const header = corridorMessageSlots(preset, history, overrides);
+  const header = corridorMessageSlots(preset, history, overrides, random);
   for (const entry of preset.entries) {
     if (!entry.enabled) continue;
     const input = literaryEntry(entry);

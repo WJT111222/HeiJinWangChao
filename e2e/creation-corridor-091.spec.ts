@@ -1,0 +1,343 @@
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test as base } from './helpers/test';
+import { loadGameReader } from './helpers/gameReader';
+import { chooseStoryPreset, storyPresetVersion } from './helpers/storyPreset';
+import { seedHuluGame } from './huluhuluGame';
+
+const preset = 'creation-corridor-091-3';
+const version = '0.91_3-heijin.1';
+const old = 'creation-corridor-086';
+const script = '9ad30461-cce9-40d1-8789-7322dd39b28f';
+const tool = 'output_everything_here';
+const key = 'heijin.story-presets.v1';
+const header = '合成头部东港';
+const action = '合成输入西桥';
+const text = '林舟在港口等到了一艘小船。';
+const summary = '林舟等到了船。';
+const content = '<scene_time>预设时钟</scene_time><draft>合成提纲</draft><now_plot>' + text +
+  '<action>预设行动</action></now_plot><summary>' + summary + '</summary><变量规划>[]</变量规划>';
+const writing = { source: 'preset', id: preset, version };
+const selected = { toolTransport: true, toolChoiceStrategy: 'named', textLibraryPromptEnabled: true,
+  textLibraryUserInputEnabled: true, systemPromptSlot: 1, userInputSlot: 2 };
+const override = { version, entries: {}, scripts: {}, scriptVariables: { [script]: { ...selected,
+  systemPromptSlots: ['备用头部', header, '', ''], userInputSlots: ['备用输入', '', action, ''] } } };
+const generate = (page: Page) => page.getByRole('button', { name: '生成开局正文', exact: true }).click();
+const reader = (page: Page) => page.locator('.story-entry.latest:not([aria-busy="true"]) .story-reading');
+
+type Reply = 'tool' | 'plain' | 'malformed' | 'partial' | 'resume' | 'reject';
+type Post = { model: string; stream?: boolean; messages: { role: string; content: string }[];
+  tool_choice?: unknown; tools?: { function: { name: string } }[] };
+function record(body: Post) {
+  const roles = (marker: string) => body.messages.flatMap(m => Array(m.content.split(marker).length - 1).fill(m.role));
+  return { model: body.model, stream: body.stream === true, header: roles(header), action: roles(action),
+    unused: roles('备用头部').length + roles('备用输入').length,
+    tools: body.tools?.map(row => row.function.name) ?? [], choice: body.tool_choice ?? null,
+    resume: body.messages.at(-1)?.content.includes('【续写】') === true };
+}
+const expected = { model: 'fixture', stream: false, header: ['system'], action: ['user'], unused: 0,
+  tools: [tool], choice: { type: 'function', function: { name: tool } }, resume: false };
+
+const head = '林舟走上码头，抬头看见';
+const tail = '船正缓缓驶来。';
+function respond(res: ServerResponse, reply: Reply, stream: boolean) {
+  const args = reply === 'malformed' ? '{"content":' : JSON.stringify({ content });
+  const call = { type: 'function', id: 'fixture-delivery', function: { name: tool, arguments: args } };
+  if (reply === 'reject') { res.writeHead(429).end('{"error":"synthetic failure"}'); return; }
+  if (stream) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    const frame = (delta: unknown, finish_reason?: string) => res.write('data: ' + JSON.stringify({ choices: [{ delta, finish_reason }] }) + '\n\n');
+    const cut = args.indexOf('<now_plot>') + 5;
+    frame({ tool_calls: [{ ...call, index: 0, function: { name: tool, arguments: args.slice(0, cut) } }] });
+    frame({ tool_calls: [{ index: 0, function: { arguments: args.slice(cut) } }] });
+    frame({}, 'tool_calls');
+    res.end('data: [DONE]\n\n');
+    return;
+  }
+  const deliver = reply === 'tool' || reply === 'malformed';
+  const plain = reply === 'partial' ? '<scene_time>预设时钟</scene_time><now_plot>' + head
+    : reply === 'resume' ? tail + '</now_plot><summary>' + summary + '</summary><变量规划>[]</变量规划>' : content;
+  const message = deliver ? { content: null, tool_calls: [call] } : { content: plain };
+  res.end(JSON.stringify({ choices: [{ message, finish_reason: deliver ? 'tool_calls' : reply === 'partial' ? 'length' : 'stop' }] }));
+}
+
+type Run = { baseUrl: string; replies: Reply[]; requests: ReturnType<typeof record>[]; evidence: Record<string, unknown> };
+const test = base.extend<{ run: Run }>({
+  mockGenerationProbe: false,
+  run: async ({ baseURL }, use, info) => {
+    const run: Run = { baseUrl: '', replies: [], requests: [], evidence: {} };
+    const server = createServer(async (req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', new URL(baseURL!).origin);
+      res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? '*');
+      res.setHeader('Access-Control-Allow-Methods', 'OPTIONS, GET, POST');
+      if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && req.url === '/v1/models') { res.end('{"data":[]}'); return; }
+      if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(405).end(); return; }
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const post = record(JSON.parse(Buffer.concat(chunks).toString()));
+      const reply = run.replies[run.requests.length];
+      run.requests.push(post);
+      if (!reply) { res.writeHead(500).end(); return; }
+      respond(res, reply, post.stream);
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    run.baseUrl = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1';
+    try { await use(run); }
+    finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await info.attach('creation-corridor-091.json', { contentType: 'application/json', body: JSON.stringify({
+        test: info.title, device: info.project.name, round: info.repeatEachIndex + 1, retry: info.retry,
+        preset, version, count: run.requests.length, requests: run.requests, ...run.evidence,
+      }, null, 2) });
+    }
+    expect(run.requests).toHaveLength(run.replies.length);
+  },
+});
+
+async function literary(page: Page) {
+  await page.getByRole('button', { name: '设置', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+  const back = dialog.getByRole('button', { name: '返回设置', exact: true });
+  if (await back.isVisible()) await back.click();
+  await dialog.getByRole('button', { name: '文学预设', exact: true }).click();
+  return dialog;
+}
+async function switchTo(page: Page, id: string, dialog?: Locator) {
+  const settings = dialog ?? await literary(page);
+  await chooseStoryPreset(settings, id);
+  await expect(storyPresetVersion(settings)).toHaveValue(id);
+  await Promise.all([page.waitForNavigation(), settings.getByRole('button', { name: '保存预设并刷新' }).click()]);
+}
+async function editor(page: Page, id = preset) {
+  const settings = await literary(page);
+  await expect(storyPresetVersion(settings)).toHaveValue(id);
+  await settings.getByRole('button', { name: '创世回廊设置', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: '创世回廊设置', exact: true });
+  await panel.getByRole('button', { name: '⚙ 创世回廊', exact: true }).click();
+  await expect(panel.getByRole('checkbox', { name: '工具调用反截断' })).toBeVisible();
+  return panel;
+}
+async function save(panel: Locator) {
+  await panel.getByRole('button', { name: '保存调整' }).click();
+  await expect(panel.getByRole('status')).toContainText('已保存');
+}
+async function slot(panel: Locator, name: '头部文本' | '用户输入文本', index: number, value?: string) {
+  const selection = panel.getByRole('combobox', { name: name + '槽位' });
+  await selection.selectOption({ value: String(index) });
+  await expect(selection).toHaveValue(String(index));
+  const input = panel.getByRole('textbox', { name: name + '槽内容' });
+  if (value !== undefined) await input.fill(value);
+  return input;
+}
+
+const load = (page: Page) => loadGameReader(page, () => page.goto('/?saved#game/peinture-smoke'));
+async function seed(page: Page, run: Run, stream = false) {
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl, stream });
+  await page.evaluate(({ key, preset, override }) => localStorage.setItem(key,
+    JSON.stringify({ enabled: true, selected: preset, packages: { [preset]: override } })), { key, preset, override });
+  await load(page);
+}
+function draft(page: Page) {
+  return page.evaluate(async () => {
+    const { SaveRepository } = await import('/src/services/storage/saveRepository.ts' as string);
+    const repo = await SaveRepository.open();
+    try {
+      const d = await repo.loadDraft('peinture-smoke');
+      return { saveId: d.saveId, turnId: d.turnId, status: d.stageStatus.story, revision: d.storyRevision,
+        writing: d.storyWriting, summary: d.story?.summary, narrative: d.story?.narrative, partial: d.storyPartial ?? null };
+    } finally { repo.close(); }
+  });
+}
+async function delivered(page: Page, run: Run) {
+  await generate(page);
+  await expect(reader(page)).toContainText(text);
+  await expect(reader(page)).not.toContainText(/预设时钟|预设行动|合成提纲|now_plot|<summary>|output_everything_here/);
+  run.evidence.draft = await draft(page);
+  expect(run.evidence.draft).toMatchObject({ saveId: 'peinture-smoke', turnId: 'fixture-turn', status: 'ready',
+    revision: 1, writing, summary, narrative: text, partial: null });
+}
+
+test('回廊 091 主场景 · 文本槽保存刷新、工具交付与正文落盘', { tag: '@core' }, async ({ page, run }) => {
+  run.replies.push('tool');
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+  await switchTo(page, preset);
+  const panel = await editor(page);
+  await expect(panel.getByText('已启用 47 项', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/时间和天气敏感只影响叙事提示/)).toBeVisible();
+  const transport = panel.getByRole('checkbox', { name: '工具调用反截断' });
+  await expect(transport).not.toBeChecked();
+  await transport.check();
+  await expect(panel.getByRole('combobox', { name: '工具调用方式' })).toHaveValue('named');
+  const enableHeader = panel.getByRole('checkbox', { name: '启用头部文本插入' });
+  await expect(enableHeader).not.toBeChecked();
+  await enableHeader.check();
+  await expect(panel.getByRole('checkbox', { name: '启用用户输入文本插入' })).toBeChecked();
+  await slot(panel, '头部文本', 1, header);
+  await slot(panel, '用户输入文本', 2, action);
+  await save(panel);
+  await load(page);
+  const saved = await page.evaluate(({ key, script }) => {
+    const pref = JSON.parse(localStorage.getItem(key)!);
+    const pkg = pref.packages[pref.selected], vars = pkg.scriptVariables[script];
+    return { selected: pref.selected, version: pkg.version, tool: vars.toolTransport, enabled: vars.textLibraryPromptEnabled,
+      system: vars.systemPromptSlot, header: vars.systemPromptSlots[vars.systemPromptSlot],
+      user: vars.userInputSlot, action: vars.userInputSlots[vars.userInputSlot] };
+  }, { key, script });
+  run.evidence.afterRefresh = saved;
+  expect(saved).toEqual({ selected: preset, version, tool: true, enabled: true, system: 1, header, user: 2, action });
+  expect(run.requests).toEqual([]);
+  await delivered(page, run);
+  expect(run.requests).toEqual([expected]);
+});
+
+for (const stream of [true, false]) test('回廊 091 ' + (stream ? 'SSE 工具参数跨标签分块' : '未调用工具时回退到普通文字'),
+  async ({ page, run }) => {
+    run.replies.push(stream ? 'tool' : 'plain');
+    await seed(page, run, stream);
+    await delivered(page, run);
+    expect(run.requests).toEqual([{ ...expected, stream }]);
+  });
+
+test('回廊 091 工具参数异常时不写正文，刷新后手动重试只保存一次', async ({ page, run }) => {
+  run.replies.push('malformed', 'tool');
+  await seed(page, run);
+  await generate(page);
+  await expect.poll(() => draft(page)).toMatchObject({ status: 'failed', revision: 0, partial: null });
+  const failed = await draft(page);
+  run.evidence.failed = failed;
+  expect(failed.narrative).toBeUndefined();
+  await page.reload();
+  await expect(page.getByTestId('story-reader')).toBeVisible();
+  expect(await draft(page)).toEqual(failed);
+  expect(run.requests).toEqual([expected]);
+  await delivered(page, run);
+  expect(run.requests).toEqual([expected, expected]);
+});
+
+const oldVersion = '0.86-2-heijin.1';
+const oldPrefs = { ...override, version: oldVersion, scriptVariables: { [script]: { ...override.scriptVariables[script],
+  systemPromptSlots: ['', '旧回廊头部', '', ''], userInputSlots: ['', '', '旧回廊输入', ''] } } };
+
+for (const id of [old, preset]) test('回廊截断后刷新并续写同一草稿，人物阶段不携带正文设置 ' + id,
+  async ({ page, run }) => {
+    // Stop at the next stage so Story and its one continuation can be inspected independently.
+    run.replies.push('partial', 'resume', 'reject');
+    await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+    const plain = { ...override, version: id === old ? oldVersion : version, scriptVariables: {
+      [script]: { ...override.scriptVariables[script], toolTransport: false },
+    } };
+    await page.evaluate(({ key, id, plain }) => {
+      localStorage.setItem(key, JSON.stringify({ enabled: true, selected: id, packages: { [id]: plain } }));
+      const ai = JSON.parse(localStorage.getItem('heijin.ai.v1')!);
+      ai.routes.entities = { mode: 'independent', channelId: 'fixture-channel', modelId: 'entities' };
+      localStorage.setItem('heijin.ai.v1', JSON.stringify(ai));
+    }, { key, id, plain });
+    await load(page);
+    await generate(page);
+    const partial = page.getByRole('article', { name: '未完成的正文' });
+    await expect(partial).toContainText(head);
+    const before = await draft(page);
+    run.evidence.interrupted = before;
+    expect(before).toMatchObject({ status: 'failed', revision: 0, partial: { continuations: 0, text: '<正文>' + head,
+      writing: { source: 'preset', id, version: plain.version } } });
+    await page.reload();
+    await expect(partial).toContainText(head);
+    expect(await draft(page)).toEqual(before);
+    expect(run.requests).toHaveLength(1);
+    await partial.getByRole('button', { name: '继续写这段', exact: true }).click();
+    await expect.poll(() => run.requests.map(r => r.model)).toEqual(['fixture', 'fixture', 'entities']);
+    const saved = await draft(page);
+    run.evidence.resumed = saved;
+    expect(saved).toMatchObject({ turnId: before.turnId, status: 'ready', revision: 1, partial: null,
+      writing: before.partial.writing, narrative: head + tail, summary });
+    const story = { ...expected, tools: [], choice: null };
+    expect(run.requests[0]).toEqual(story);
+    expect(run.requests[1]).toEqual({ ...story, resume: true });
+    expect(run.requests[2]).toMatchObject({ header: [], action: [], unused: 0, tools: [], resume: false });
+  });
+
+async function seedPreferences(page: Page, run: Run, selected: string, packages: Record<string, unknown>) {
+  await page.addInitScript(({ key, selected, packages }) => {
+    if (window !== window.top || sessionStorage.getItem('corridor-seeded')) return;
+    sessionStorage.setItem('corridor-seeded', '1');
+    localStorage.setItem(key, JSON.stringify({ enabled: true, selected, packages }));
+  }, { key, selected, packages });
+  await seedHuluGame(page, { preset: null, baseUrl: run.baseUrl });
+}
+
+for (const group of ['头部文本', '用户输入文本'] as const) test('回廊 091 ' + group + '四个槽可单独编辑、保存及切回',
+  async ({ page, run }) => {
+    await seedPreferences(page, run, preset, {});
+    const panel = await editor(page);
+    const values = [0, 1, 2, 3].map(index => group + '合成标记' + index);
+    for (const [index, value] of values.entries()) await slot(panel, group, index, value);
+    await save(panel);
+    await page.reload();
+    const restored = await editor(page);
+    await expect(restored.getByRole('combobox', { name: group + '槽位' })).toHaveValue('3');
+    for (const [index, value] of values.entries()) await expect(await slot(restored, group, index)).toHaveValue(value);
+    expect(run.requests).toEqual([]);
+  });
+
+test('回廊 091 旧版 → 新版 → 旧版 · 同脚本 ID 的文本槽互不覆盖', async ({ page, run }) => {
+  await seedPreferences(page, run, old, { [old]: oldPrefs });
+  const settings = await literary(page);
+  await expect(storyPresetVersion(settings)).toHaveValue(old);
+  await switchTo(page, preset, settings);
+  const panel = await editor(page);
+  await expect(panel.getByRole('checkbox', { name: '工具调用反截断' })).not.toBeChecked();
+  await slot(panel, '头部文本', 1, header);
+  await slot(panel, '用户输入文本', 2, action);
+  await save(panel);
+  await panel.getByRole('button', { name: '关闭资料界面', exact: true }).click();
+  await switchTo(page, old, page.getByRole('dialog', { name: '设置', exact: true }));
+  const restored = await editor(page, old);
+  await expect(restored.getByText(/时间和天气敏感只影响叙事提示/)).toHaveCount(0);
+  await expect(restored.getByRole('checkbox', { name: '工具调用反截断' })).toBeChecked();
+  await expect(restored.getByRole('textbox', { name: '头部文本槽内容' })).toHaveValue('旧回廊头部');
+  await expect(restored.getByRole('textbox', { name: '用户输入文本槽内容' })).toHaveValue('旧回廊输入');
+  const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).packages, key);
+  expect(prefs[old]).toEqual(oldPrefs);
+  expect(prefs[preset].scriptVariables[script].systemPromptSlots[1]).toBe(header);
+  expect(prefs[preset].scriptVariables[script].userInputSlots[2]).toBe(action);
+  expect(run.requests).toEqual([]);
+});
+
+const h120 = 'huluhulu-120', h125 = 'huluhulu-125';
+const huluScript = 'b7e4c1a0-9d2f-4e8b-a111-7c6d5e4f1111';
+const huluPrefs = (version: string) => ({ version, entries: { 'slot-top': { enabled: true, content: version } }, scripts: {} });
+const modes = {
+  [h120]: { ...huluPrefs('1.2.0-heijin.1'), sampling: { temperature: 0.41 } },
+  [h125]: { ...huluPrefs('1.2.5-heijin.1'), sampling: { temperature: 0.52 } },
+  [old]: { ...oldPrefs, sampling: { temperature: 0.63 } },
+  [preset]: { ...override, sampling: { temperature: 0.74 } },
+};
+
+for (const path of [[h120, preset, h125], [h125, old, h120]] as const)
+  test('回廊 091 跨系列切换 · ' + path.join(' → '), async ({ page, run }) => {
+    await seedPreferences(page, run, path[0], modes);
+    const observed: unknown[] = [];
+    run.evidence.observed = observed;
+    for (const id of path) {
+      if (id !== path[0]) await switchTo(page, id);
+      const frame = page.locator('iframe[data-tavern-script]');
+      await expect(frame).toHaveCount(1);
+      await expect(frame).toHaveAttribute('data-tavern-script', id.startsWith('huluhulu') ? huluScript : script);
+      await expect.poll(() => frame.evaluate(element => {
+        const realm = (element as HTMLIFrameElement).contentWindow!;
+        return Reflect.get(realm, 'SillyTavern')?.getContext().chatCompletionSettings.temp_openai;
+      })).toBe(modes[id].sampling.temperature);
+      const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
+      observed.push({ selected: saved.selected, temperature: saved.packages[id].sampling.temperature });
+      expect(saved.selected).toBe(id);
+      expect(saved.packages).toEqual(modes);
+    }
+    expect(run.requests).toEqual([]);
+  });
