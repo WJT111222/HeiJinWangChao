@@ -6,6 +6,7 @@ import { Dialog } from '../Dialog';
 import { type builtInPresets, resolveStoryPreset } from '../../presets/library';
 import type { LoadedPreset, PackageOverride } from '../../presets/package';
 import {
+  applyMenuChoices,
   customSlot,
   controlsFor,
   lockedByWritingStyle,
@@ -19,6 +20,7 @@ import {
   fixedLengthId,
   fixedLengthPreference,
   fixedLengthRange,
+  missingStreamEntries,
   outputPreferences,
   samplingFields,
   toggleEntry,
@@ -187,6 +189,14 @@ export default function PeintureSettings({ close, definition, state, showClock =
     setError('');
     setNote('');
   }
+  function choose(next: () => PackageOverride) {
+    try {
+      change(next());
+    } catch (e) {
+      setNote('');
+      setError(errorText(e));
+    }
+  }
   function save() {
     if (!edit || !preset) return;
     try {
@@ -331,9 +341,10 @@ export default function PeintureSettings({ close, definition, state, showClock =
           <div><strong>{group.name}</strong><small>{locked ? '意识流文风指定' : '单选 · 可不指定'}</small></div>
           <div className="peinture-chips">
             <button type="button" className="peinture-none" aria-pressed={!selected} disabled={locked}
-              onClick={() => change(group.ids.reduce((next, id) => lockedByWritingStyle(preset, next, id) ? next : toggleEntry(preset, next, id, false), edit))}>不指定</button>
+              onClick={() => choose(() => applyMenuChoices(preset, edit, new Map(group.ids
+                .filter(id => !lockedByWritingStyle(preset, edit, id)).map(id => [id, false]))))}>不指定</button>
             {group.ids.map(id => <button type="button" key={id} value={id} aria-pressed={selected === id} disabled={lockedByWritingStyle(preset, edit, id)}
-              onClick={() => change(toggleEntry(preset, edit, id, true))}>
+              onClick={() => choose(() => toggleEntry(preset, edit, id, true))}>
               <EntryName name={label(id)}/>{isDefault(id) && <span className="peinture-default" aria-hidden="true">默认</span>}
               {entrySection.get(id) !== section.name && <span className="peinture-default" aria-hidden="true">{entrySection.get(id)}</span>}
             </button>)}
@@ -343,7 +354,7 @@ export default function PeintureSettings({ close, definition, state, showClock =
       {toggles.length > 0 && <div className="peinture-toggles">
         {toggles.map(id => <ToggleCard key={id} label={label(id)} entryId={id} checked={enabledNow(id)} modified={entryChanged(id)}
           hint={(isDefault(id) ? '默认开启' : '默认关闭') + (entryChanged(id) ? ' · 未保存' : '')}
-          onChange={on => change(toggleEntry(preset, edit, id, on))}/>)}
+          onChange={on => choose(() => toggleEntry(preset, edit, id, on))}/>)}
       </div>}
       {customIds.length > 0 && <div className="peinture-custom">
         {customIds.map(id => {
@@ -412,9 +423,13 @@ export default function PeintureSettings({ close, definition, state, showClock =
           {!preset && !error && <p>正在读取内置预设…</p>}
           {term ? (searchMatches.length ? searchMatches : <p>没有匹配的条目。</p>) : activeSection ? renderSection(activeSection)
             : sectionName === '词条与排序' && preset && edit && edit.version === definition.version
-              ? <LiteraryEntries preset={preset} edit={edit} change={change}
+              ? <LiteraryEntries preset={preset} edit={edit} change={next => choose(() => {
+                  if (missingStreamEntries(preset, next) && !missingStreamEntries(preset, edit))
+                    throw new Error('请先切换或取消意识流，再删除第一人称或黑箱心声词条。');
+                  return next;
+                })}
                 locked={id => lockedByWritingStyle(preset, edit, id)}
-                toggle={(id, on) => change(entrySection.has(id) ? toggleEntry(preset, edit, id, on)
+                toggle={(id, on) => choose(() => entrySection.has(id) ? toggleEntry(preset, edit, id, on)
                   : { ...edit, entries: { ...edit.entries, [id]: { ...edit.entries[id], enabled: on } } })}
                 content={(id, text) => change(editor.fixedLength && id === fixedLengthId ? editFixedLengthText(preset, edit, text)
                   : { ...edit, entries: { ...edit.entries, [id]: { ...edit.entries[id], content: text } } })}/>
@@ -447,7 +462,8 @@ export default function PeintureSettings({ close, definition, state, showClock =
                 {editor.extra.modes.map(mode => <button key={mode.id} type="button" aria-pressed={extraMode === mode.id}
                   onClick={() => change(editor.extra!.edit(edit, mode.id))}>{mode.label}</button>)}
               </div></>}
-            </section> : preset && edit && sectionName === '我的方案' ? <PeintureSchemes preset={preset} edits={edit} change={change}/>
+            </section> : preset && edit && sectionName === '我的方案' ? <PeintureSchemes
+              key={preset.definition.id + preset.definition.version} preset={preset} edits={edit} change={change}/>
               : anime && sectionName === '潮汐外观' ? <TideAppearance appearance={appearance} theme={theme}/>
               : anime && sectionName === clockSection ? <section className="peinture-section">
               <header><h3>主线时序</h3></header>

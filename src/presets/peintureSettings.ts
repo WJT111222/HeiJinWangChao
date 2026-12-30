@@ -56,13 +56,38 @@ const dialogueOnly = 'wave-dialogue-only';
 const streamLocked = new Set([dialogueOnly, ...animeControls.groups
   .filter(group => group.ids.some(id => streamRequired.includes(id))).flatMap(group => group.ids)]);
 
-export function lockedByWritingStyle(preset: LoadedPreset, edits: PackageOverride, id: string) {
-  return preset.definition.id === 'peinture-1124' && enabled(preset, edits, streamStyle) && streamLocked.has(id);
+function streamActive(preset: LoadedPreset, edits: PackageOverride) {
+  return (preset.definition.id === 'peinture-1124' || preset.definition.id === wave1228Editor.id)
+    && enabled(preset, edits, streamStyle);
 }
+
+export function lockedByWritingStyle(preset: LoadedPreset, edits: PackageOverride, id: string) {
+  return streamLocked.has(id) && streamActive(preset, edits);
+}
+
+/** The order is authoritative. Never reinsert a deleted entry to satisfy a linked choice. */
+export function missingStreamEntries(preset: LoadedPreset, edits: PackageOverride, order = edits.entryOrder) {
+  if (preset.definition.id !== wave1228Editor.id || !streamActive(preset, edits)) return;
+  const missing = streamRequired.filter(id => order && !order.includes(id));
+  if (missing.length) {
+    const names = missing.map(id => id === 'wave-person-first' ? '第一人称' : '黑箱心声');
+    return '意识流需要的' + names.join('、') + '词条已删除。已保留当前编辑，请改选文风或取消指定。';
+  }
+}
+
 /** Resolve an entire menu edit before applying the final style's linked choices. */
 export function applyMenuChoices(preset: LoadedPreset, edits: PackageOverride, choices: ReadonlyMap<string, boolean>) {
+  return applySchemeChoices(preset, edits, choices).edits;
+}
+
+export function applySchemeChoices(
+  preset: LoadedPreset, edits: PackageOverride, choices: ReadonlyMap<string, boolean>, from1228 = false,
+) {
   const controls = controlsFor(preset.definition.id);
+  const resolveConflicts = preset.definition.id === wave1228Editor.id || from1228;
   const next = structuredClone(edits);
+  const conflicts: typeof controls.groups = [];
+  const notices: string[] = [];
   function set(id: string, on: boolean) {
     if (enabled(preset, next, id) !== on) next.entries[id] = { ...next.entries[id], enabled: on };
   }
@@ -70,20 +95,36 @@ export function applyMenuChoices(preset: LoadedPreset, edits: PackageOverride, c
     if (!controls.sections.some(s => s.ids.includes(id))) throw new Error('此条目由王朝管理。');
     set(id, on);
   }
+  // The 1228 console replays the scheme in saved order, not menu or outbound order.
+  const requested = [...choices.keys()].filter(id => choices.get(id));
   for (const group of controls.groups) {
-    const chosen = group.ids.filter(id => choices.get(id));
-    if (chosen.length > 1) throw new Error('「' + group.name + '」存在互斥选项，最多启用一项。');
-    if (chosen.length) for (const id of group.ids) set(id, id === chosen[0]);
+    const chosen = requested.filter(id => group.ids.includes(id));
+    if (chosen.length > 1) {
+      if (!resolveConflicts) throw new Error('「' + group.name + '」存在互斥选项，最多启用一项。');
+      conflicts.push(group);
+    }
+    if (chosen.length) for (const id of group.ids) set(id, id === chosen.at(-1));
   }
-  if (preset.definition.id === 'peinture-1124' && enabled(preset, next, streamStyle)) {
+  if (streamActive(preset, next)) {
+    const missing = missingStreamEntries(preset, next);
+    if (missing) throw new Error(missing);
+    let linked = false;
     for (const id of streamLocked) {
       const required = streamRequired.includes(id);
-      if (choices.has(id) && choices.get(id) !== required)
+      if (!resolveConflicts && choices.has(id) && choices.get(id) !== required)
         throw new Error('意识流须使用第一人称和黑箱心声，并关闭纯对白。');
+      if (enabled(preset, next, id) !== required) linked = true;
       set(id, required);
     }
+    if (resolveConflicts && linked) notices.push('意识流联动优先，已选第一人称、黑箱心声，关闭「全是对话」。');
   }
-  return next;
+  for (const group of conflicts) {
+    const id = group.ids.find(key => enabled(preset, next, key));
+    const name = id ? next.entries[id]?.name || preset.entries.find(row => row.identifier === id)?.name || id : '不指定';
+    const rule = streamActive(preset, next) ? '按方案顺序取最后一项，意识流联动优先' : '按方案顺序取最后一项';
+    notices.push('「' + group.name + '」多项同时开启。' + rule + '，生效项为「' + name + '」。');
+  }
+  return { edits: next, notices };
 }
 export function toggleEntry(preset: LoadedPreset, edits: PackageOverride, id: string, on: boolean) {
   if (lockedByWritingStyle(preset, edits, id)) throw new Error('请先切换意识流文风，再调整视角、心声或纯对白。');
@@ -144,6 +185,8 @@ export function editFixedLengthText(preset: LoadedPreset, edits: PackageOverride
 export function checkSelection(preset: LoadedPreset, edits: PackageOverride) {
   if (edits.version !== preset.definition.version) throw new Error('预设覆盖版本不匹配，请先恢复默认。');
   packageOverride.parse(edits);
+  const missing = missingStreamEntries(preset, edits);
+  if (missing) throw new Error(missing);
   if (lockedByWritingStyle(preset, edits, dialogueOnly) &&
     (enabled(preset, edits, dialogueOnly) || streamRequired.some(id => (!edits.entryOrder || edits.entryOrder.includes(id)) && !enabled(preset, edits, id)))) {
     throw new Error('意识流须使用第一人称和黑箱心声，并关闭纯对白。');
