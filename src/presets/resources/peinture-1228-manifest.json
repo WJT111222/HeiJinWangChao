@@ -1,0 +1,21 @@
+{
+  "id": "peinture-1228",
+  "version": "1228-heijin.1",
+  "title": "我即浪潮 · 1228 sexuelle",
+  "author": "⁺✞ʚ界徐盛重度依赖ɞ✟",
+  "sourceSha256": "34cdc4156d64f7249c452b3150e19150283eef28eede9d586e2ce41b7ad8075e",
+  "lockedOff": [
+    "wave-timebar",
+    "wave-extra-options",
+    "wave-extra-summary",
+    "wave-extra-weather",
+    "wave-extra-physiology",
+    "wave-mvu-adapter",
+    "wave-archive-memory",
+    "wave-summary-all"
+  ],
+  "scriptEditions": {
+    "86ab574f-a083-4590-944d-88e90585034f": "王朝正文适配 · 1228",
+    "f80c9901-cdef-4511-a234-123104501103": "王朝历史副本 · 1228"
+  }
+}

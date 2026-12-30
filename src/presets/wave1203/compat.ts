@@ -6,13 +6,13 @@ const continuityId = 'f80c9901-cdef-4511-a234-123104501103';
 function replaceSection(source: string, first: string, last: string, replacement: string) {
   const start = source.indexOf(first), end = source.indexOf(last, start + first.length);
   if (start < 0 || end < 0 || source.indexOf(first, start + 1) >= 0)
-    throw new Error('1203 脚本适配锚点不匹配');
+    throw new Error('浪潮脚本适配锚点不匹配');
   return source.slice(0, start) + replacement + '\n\n' + source.slice(end);
 }
 
 function replaceOnce(source: string, before: string, after: string) {
   const start = source.indexOf(before);
-  if (start < 0 || source.indexOf(before, start + 1) >= 0) throw new Error('1203 脚本适配锚点不匹配');
+  if (start < 0 || source.indexOf(before, start + 1) >= 0) throw new Error('浪潮脚本适配锚点不匹配');
   return source.slice(0, start) + after + source.slice(start + before.length);
 }
 
@@ -59,7 +59,7 @@ function waveOutSaveConfig(partial) {
 function adaptContinuity(source: string) {
   const start = source.indexOf('if(typeof eventOn');
   if (start < 0 || source.indexOf('if(typeof eventOn', start + 1) >= 0 || !source.trimEnd().endsWith('})();'))
-    throw new Error('1203 历史脚本适配锚点不匹配');
+    throw new Error('浪潮历史脚本适配锚点不匹配');
   return source.slice(0, start) + `globalThis.wave1203History = (messages, parallelEnabled) => {
   const prior = [];
   return messages.map(row => {

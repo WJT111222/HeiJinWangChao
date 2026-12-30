@@ -101,7 +101,7 @@ function routePeinture(page: Page, respond: (route: Route) => Promise<void> | vo
 }
 
 // Synthetic save and opening draft produced with game() and createTurnDraft(); no production test hooks.
-async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124' | 'peinture-1203', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
+async function prepare(page: Page, protocol: Protocol, stream: boolean, active: boolean | 'peinture-1124' | 'peinture-1203' | 'peinture-1228', actionOptions = false, action?: string, regular = false, tideMaterials = false) {
   const sent: string[] = [];
   // Bypass the Playwright callback for local modules that already passed through unchanged.
   await page.route(/^(?!https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)/, async (route) => {
@@ -1428,15 +1428,19 @@ for (const preset of [true, 'peinture-1124'] as const) {
   });
 }
 
-test('浪潮 1203 独立编辑并保存预设格式正文', { tag: '@core' }, async ({ page }) => {
-  await prepare(page, 'openai', false, 'peinture-1203');
-  await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(2);
+const waveEditions = [
+  { preset: 'peinture-1203', version: '1203', label: '1203 Éclaircissement' },
+  { preset: 'peinture-1228', version: '1228', label: '1228 sexuelle' },
+] as const;
+
+for (const { preset, version, label } of waveEditions) test('浪潮 ' + version + ' 独立编辑并保存预设格式正文', { tag: '@core' }, async ({ page }) => {
+  await prepare(page, 'openai', false, preset);
   const panel = await editPreset(page);
-  await expect(panel).toContainText('1203 Éclaircissement');
+  await expect(panel).toContainText(label);
+  await expect(page.locator('iframe[data-tavern-script]')).toHaveCount(2);
   await sectionButton(panel, '采样与输出').click();
   await panel.getByRole('group', { name: '浪潮护盾模式' }).getByRole('button', { name: '只混淆头部' }).click();
-  await panel.getByRole('button', { name: '保存调整' }).click();
-  await expect(panel.getByRole('status')).toContainText('已保存');
+  await saveWave(panel);
   await panel.getByRole('button', { name: '关闭预设设置' }).click();
   const sent: unknown[] = [];
   const waveReply = '<wave_plan>规划</wave_plan><content>船靠岸了，林舟沿着石阶往上走。</content>'
@@ -1449,12 +1453,12 @@ test('浪潮 1203 独立编辑并保存预设格式正文', { tag: '@core' }, as
   expect(sent).toHaveLength(1);
   const body = sent[0] as { tools: { function: { name: string } }[] };
   expect(body.tools.map(tool => tool.function.name)).toEqual(expect.arrayContaining(['wave_context_reference', toolName]));
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('heijin.story-presets.v1')!).packages['peinture-1203']
-    .scriptVariables['86ab574f-a083-4590-944d-88e90585034f']['wave_gemini_shield_config_v35'].mode)).toBe('standard');
+  expect(await page.evaluate(id => JSON.parse(localStorage.getItem('heijin.story-presets.v1')!).packages[id]
+    .scriptVariables['86ab574f-a083-4590-944d-88e90585034f']['wave_gemini_shield_config_v35'].mode, preset)).toBe('standard');
 });
 
-test('浪潮 1203 流式心声之后继续成文，关闭的行动选项不进入正文', { tag: '@core' }, async ({ page }) => {
-  await prepare(page, 'openai', true, 'peinture-1203');
+for (const { preset, version } of waveEditions) test('浪潮 ' + version + ' 流式心声之后继续成文，关闭的行动选项不进入正文', { tag: '@core' }, async ({ page }) => {
+  await prepare(page, 'openai', true, preset);
   const narrative = '船靠岸了。<wave_mind>她想起昨日的约定。</wave_mind>林舟沿着石阶继续往上走。';
   const reply = '<wave_plan>提纲</wave_plan><content>' + narrative + '</content>'
     + '<wave_summary>林舟上岸</wave_summary><变量规划>[]</变量规划>'
@@ -1466,8 +1470,8 @@ test('浪潮 1203 流式心声之后继续成文，关闭的行动选项不进�
   await expect(page.getByText('错误的预设选项')).toHaveCount(0);
 });
 
-test('浪潮 1203 历史附页只从出站副本移除', { tag: '@core' }, async ({ page }) => {
-  const sent = await prepare(page, 'openai', false, 'peinture-1203', false, museumAction, true, true);
+for (const { preset, version } of waveEditions) test('浪潮 ' + version + ' 历史附页只从出站副本移除', { tag: '@core' }, async ({ page }) => {
+  const sent = await prepare(page, 'openai', false, preset, false, museumAction, true, true);
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('heijinwangchao');
@@ -1508,4 +1512,64 @@ test('浪潮 1203 历史附页只从出站副本移除', { tag: '@core' }, async
       });
     } finally { db.close(); }
   })).toContain('另一页');
+});
+
+async function save1228Scheme(page: Page) {
+  // This case needs only preset preferences. Seed once, then use the saved selection after each refresh.
+  await page.addInitScript(() => {
+    const key = 'heijin.story-presets.v1';
+    if (!localStorage.getItem(key))
+      localStorage.setItem(key, JSON.stringify({ enabled: true, selected: 'peinture-1228', packages: {} }));
+  });
+  const sent: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') sent.push(request.url()); });
+  await page.goto('/');
+  const panel = await editPreset(page);
+  const styles = panel.getByRole('group', { name: '文风', exact: true });
+  const first = styles.locator('[value="wave-style-old-europe"]');
+  const second = styles.locator('[value="wave-style-contemporary-west"]');
+  const schemes = sectionButton(panel, '我的方案');
+  await sectionButton(panel, '篇幅与文风').click();
+  await first.click();
+  await saveWave(panel);
+  await schemes.click();
+  await panel.getByLabel('方案名称').fill('冬港校样');
+  await panel.getByRole('button', { name: '保存当前方案' }).click();
+  await expect(panel.getByText('冬港校样', { exact: true })).toBeVisible();
+
+  return { panel, styles, first, second, schemes, sent };
+}
+
+test('浪潮 1228 的文风与本地方案不会覆盖 1203', async ({ page }) => {
+  const { panel, styles, first, schemes, sent } = await save1228Scheme(page);
+  await panel.getByRole('button', { name: '关闭预设设置' }).click();
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+  await chooseStoryPreset(dialog, 'peinture-1203');
+  await applyMode(page, dialog);
+  await editPreset(page);
+  await expect(panel).toContainText('1203 Éclaircissement');
+  await sectionButton(panel, '篇幅与文风').click();
+  await expect(styles).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await schemes.click();
+  await expect(panel.getByText('冬港校样', { exact: true })).toHaveCount(0);
+
+  expect(sent).toHaveLength(0);
+});
+
+test('浪潮 1228 刷新后保留文风，切换文风后可从方案恢复', async ({ page }) => {
+  const { panel, first, second, schemes, sent } = await save1228Scheme(page);
+  await page.reload();
+  await editPreset(page);
+  await sectionButton(panel, '篇幅与文风').click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await second.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await schemes.click();
+  await panel.getByRole('button', { name: '调用', exact: true }).click();
+  await panel.getByRole('button', { name: '载入编辑区' }).click();
+  await sectionButton(panel, '篇幅与文风').click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(second).toHaveAttribute('aria-pressed', 'false');
+  expect(sent).toHaveLength(0);
 });

@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { storyInspections } from '../../services/ai/storyInspection';
-import manifest from '../resources/peinture-1203-manifest.json';
 import { literaryTags } from './literaryTags';
 import './reading.css';
 
@@ -21,10 +20,6 @@ export function wave1203ReadingSections(narrative: string) {
   }
   if (start < narrative.length || !sections.length) sections.push({ kind: 'text', value: narrative.slice(start) });
   return sections;
-}
-
-export function Wave1203Thinking({ saveId, turnId, writingId }: { saveId: string; turnId: string; writingId?: string }) {
-  return writingId === manifest.id ? <LiteraryThinking saveId={saveId} turnId={turnId} /> : null;
 }
 
 export function LiteraryThinking({ saveId, turnId }: { saveId: string; turnId: string }) {

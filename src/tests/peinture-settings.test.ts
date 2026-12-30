@@ -11,6 +11,7 @@ import {
   customSlot,
   checkSelection,
   controls,
+  controlsFor,
   editFixedLength,
   editFixedLengthText,
   editOutput,
@@ -175,7 +176,35 @@ it('可编辑条目在适配版消息中有实际效果，资料及输出边界�
   expect(unchanged).toEqual([]);
 });
 
-it.each(['peinture-1118', 'peinture-1124', 'peinture-1203'])('%s 方案回读保留词条增删、改名、角色、开关和顺序', async id => {
+it('1228 控制台覆盖本版可用词条，切换新增文风和导入旧方案时保留独立开关', async () => {
+  const current = await resolveStoryPreset({ definition: builtInPresets.find(item => item.id === 'peinture-1228')! });
+  const previous = await resolveStoryPreset({ definition: builtInPresets.find(item => item.id === 'peinture-1203')! });
+  const menu = controlsFor(current.definition.id);
+  const ids = menu.sections.flatMap(section => section.ids);
+  const editable = current.entries.filter(row => !row.marker && row.content && !current.definition.lockedOff.includes(row.identifier));
+  expect(ids.sort()).toEqual(editable.map(row => row.identifier).sort());
+  for (const group of menu.groups) expect(ids).toEqual(expect.arrayContaining(group.ids));
+
+  const original = emptyOverride(current);
+  checkSelection(current, original);
+  const first = toggleEntry(current, original, 'wave-style-old-europe', true);
+  const next = toggleEntry(current, first, 'wave-style-contemporary-west', true);
+  expect(enabled(current, next, 'wave-style-old-europe')).toBe(false);
+  expect(enabled(current, next, 'wave-style-contemporary-west')).toBe(true);
+  expect(enabled(current, next, 'wave-style-light-novel')).toBe(false);
+
+  const local = toggleEntry(current, next, 'wave-intimacy-real', true);
+  const scheme = snapshotScheme(previous, emptyOverride(previous), '1203');
+  const { edits, skipped } = applyScheme(current, local, scheme);
+  expect(skipped).toBe(8);
+  expect(edits.entries['wave-plan-context']).toBeUndefined();
+  expect(enabled(current, edits, 'wave-style-adaptive')).toBe(true);
+  expect(enabled(current, edits, 'wave-style-contemporary-west')).toBe(false);
+  expect(enabled(current, edits, 'wave-intimacy-real')).toBe(true);
+  expect(applyScheme(previous, emptyOverride(previous), snapshotScheme(current, local, '1228')).skipped).toBe(6);
+});
+
+it.each(['peinture-1118', 'peinture-1124', 'peinture-1203', 'peinture-1228'])('%s 方案回读保留词条增删、改名、角色、开关和顺序', async id => {
   const definition = builtInPresets.find(item => item.id === id)!;
   const base = await resolveStoryPreset({ definition });
   const order = base.entries.map(row => row.identifier).filter(key => key !== 'wave-pace-fast');

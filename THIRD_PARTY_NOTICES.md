@@ -59,6 +59,10 @@ SOFTWARE.
 
 原作品作者 ⁺✞ʚ界徐盛重度依赖ɞ✟。项目负责人已确认 1203 获作者授权。保留[版本记录](src/presets/resources/peinture-1203-manifest.json)与原件内的署名、限制和感谢名单。各版原件中的禁转、禁改和禁商用声明须结合相应权利人另行授权的范围理解。
 
+## 《我即浪潮 · 1228 sexuelle》
+
+原作品作者 ⁺✞ʚ界徐盛重度依赖ɞ✟。本版按提供的文件名标识，原件内部名称为「我即浪潮-1214-Clarté」。[版本记录](src/presets/resources/peinture-1228-manifest.json)保留原件指纹。原件中的提示词、脚本、正则与附带素材由相应权利人保留权利。
+
 ## 呼噜呼噜和创世回廊
 
 - [呼噜呼噜 v1.2.0](src/presets/huluhulu/manifest.json) · 凛冬咚咚咚-MIDDLE。

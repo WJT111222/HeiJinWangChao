@@ -1,7 +1,7 @@
 import controls from './resources/peinture-controls.json';
 import type { LoadedPreset, PackageOverride } from './package';
 import { packageOverride } from './package';
-import { wave1203Editor } from './wave1203/editor';
+import { wave1203Editor, wave1228Editor } from './wave1203/editor';
 
 export { controls };
 export const outputKey = 'wave-out-channel-v1';
@@ -38,6 +38,7 @@ const editors = new Map<string, EditorProfile>([
   ['peinture-1118', { controls, themed: false, fixedLength: true, customSlots: true }],
   ['peinture-1124', { controls: animeControls, themed: true, fixedLength: true, customSlots: true }],
   [wave1203Editor.id, wave1203Editor],
+  [wave1228Editor.id, wave1228Editor],
 ]);
 export const isPeinture = (id: string) => editors.has(id);
 export const editorProfile = (id: string) => editors.get(id) ?? editors.get('peinture-1118')!;

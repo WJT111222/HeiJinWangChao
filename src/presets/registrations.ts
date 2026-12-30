@@ -6,6 +6,7 @@ import peinture from './resources/peinture-manifest.json';
 import huluhulu from './huluhulu/manifest.json';
 import { adaptHuluPreset } from './huluhulu/compat';
 import peinture1203 from './resources/peinture-1203-manifest.json';
+import peinture1228 from './resources/peinture-1228-manifest.json';
 import { adaptWave1203Preset } from './wave1203/compat';
 import { wave1203WritingVariables } from './wave1203/settings';
 import corridor from './corridor/manifest.json';
@@ -30,6 +31,8 @@ export const registrations: PresetRegistration[] = [
     read: async () => (await import('./resources/peinture-1124.json?raw')).default },
   { definition: peinture1203, console: 'wave', scriptInputs: wave1203WritingVariables, readsPresetVariables: false,
     read: async () => adaptWave1203Preset((await import('./resources/peinture-1203.json?raw')).default) },
+  { definition: peinture1228, console: 'wave', scriptInputs: wave1203WritingVariables, readsPresetVariables: false,
+    read: async () => adaptWave1203Preset((await import('./resources/peinture-1228.json?raw')).default) },
   { definition: oracleDefinition, console: 'oracle', readsPresetVariables: false,
     read: async () => (await import('./meowssiah/literature.json?raw')).default },
   { definition: oracle219Definition, console: 'oracle', readsPresetVariables: false,

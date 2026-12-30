@@ -11,6 +11,7 @@ const deliveries = {
   'peinture-1118': 'actual_content',
   'peinture-1124': 'actual_content',
   'peinture-1203': 'actual_content',
+  'peinture-1228': 'actual_content',
   'meowssiah': 'soliumbra_reply',
   'meowssiah-219': 'soliumbra_reply',
   'creation-corridor-086': 'output_everything_here',
@@ -45,7 +46,7 @@ function reply(protocol: Protocol, stream: boolean, preset: Preset | 'native' | 
   if (preset === 'context') return toolReply(protocol, stream, { query: 'sync' }, 'context');
   const tool = deliveries[preset];
   if (!tool) return textReply(protocol, stream, text.replace('夜雨', '夜\u2800雨'));
-  const content = (preset === 'peinture-1203'
+  const content = (preset === 'peinture-1203' || preset === 'peinture-1228'
     ? '<wave_plan>计划</wave_plan><content>' + text + '</content><wave_summary>摘要</wave_summary>'
     : preset === corridor.id
       ? '<scene_time>时间条</scene_time><now_plot>' + text + '</now_plot><summary>摘要</summary>'
@@ -258,7 +259,7 @@ function unfinished(protocol: Protocol, text: string, limit = false) {
 }
 
 for (const [preset, protocol] of [
-  ['peinture-1118', 'openai'], ['peinture-1124', 'anthropic'], ['peinture-1203', 'gemini'],
+  ['peinture-1118', 'openai'], ['peinture-1124', 'anthropic'], ['peinture-1203', 'gemini'], ['peinture-1228', 'openai'],
   ['creation-corridor-086', 'deepseek'], ['meowssiah', 'deepseek'], ['meowssiah-219', 'openai'],
 ] as const) {
   test('小剧场 · 文学中断 · ' + preset + ' · ' + protocol + ' 区分普通文字与未验工具', async ({ page }) => {

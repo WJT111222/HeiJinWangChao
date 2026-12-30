@@ -21,7 +21,7 @@ describe('preset series', () => {
   it('lists versions newest first and finds the series of a preset', () => {
     const series = presetSeries(builtInPresets);
     expect(seriesOfPreset(series, 'peinture-1118')?.versions.map(version => version.id))
-      .toEqual(['peinture-1203', 'peinture-1124', 'peinture-1118']);
+      .toEqual(['peinture-1228', 'peinture-1203', 'peinture-1124', 'peinture-1118']);
     expect(seriesOfPreset(series, 'meowssiah-219')?.name).toBe('小猫之神');
     expect(seriesOfPreset(series, 'missing')).toBeUndefined();
   });

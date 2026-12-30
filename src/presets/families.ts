@@ -12,6 +12,7 @@ export const entryEditorDescription = '可编辑词条、调整顺序或恢复�
 export const presetSeriesCatalog: readonly PresetSeries[] = [
   { id: 'wave', name: '我即浪潮', seal: '浪', author: '⁺✞ʚ界徐盛重度依赖ɞ✟',
     settingsLabel: '王朝预设设置', settingsDescription: '可在「王朝预设设置」里调整字数方案和预设条目。', versions: [
+    { id: 'peinture-1228', label: '1228 sexuelle' },
     { id: 'peinture-1203', label: '1203 Éclaircissement' },
     { id: 'peinture-1124', label: '1124 anime' },
     { id: 'peinture-1118', label: '1118 peinture' },
