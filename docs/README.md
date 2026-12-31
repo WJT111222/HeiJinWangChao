@@ -1,9 +1,16 @@
 # 《黑金王朝》文档索引
 
+## V1.5.1 · 一城灯火，万般笔意
+
+2026-12-31　[版本记录](../CHANGELOG.md#151) ｜ [发布说明](releases/v1.5.1.md) ｜ [游戏内公告](../announcements/current.json) ｜ [社区公告](releases/v1.5.1-community.md) ｜ [三端预览](releases/v1.5.1/README.md)
+
+- [选择文学预设](../README.md#选择文学预设)　我即浪潮 · 1228 sexuelle、呼噜呼噜 v1.2.5、创世回廊 v0.91_3 的设置入口、旧版选择和自定义方案。
+- [游玩指南](../README.md#游玩指南) ｜ [国际开局与时区复核](../README.md#选择开局和世界书) ｜ [人物联系与头像](../README.md#界面一览) ｜ [存档与备份](../README.md#存档与备份)
+- [浮生权限](../README.md#遇见浮生) ｜ [故障协助与反馈范围](feedback/assistant-diagnostics.md) ｜ [AI 配置错误定位与修正](ai-configuration-diagnostics/README.md)
+
 ## V1.5.0 · 浮生相伴，万界启程
 
-- [游玩指南](../README.md#游玩指南) ｜ [升级、备份和回退](../README.md#存档与备份) ｜ [版本记录](../CHANGELOG.md#150)
-- [发布说明](releases/v1.5.0.md) ｜ [游戏内公告](../announcements/current.json) ｜ [社区公告](releases/v1.5.0-community.md) ｜ [双端截图](releases/v1.5.0/README.md)
+- [版本记录](../CHANGELOG.md#150) ｜ [发布说明](releases/v1.5.0.md) ｜ [游戏内公告归档](../announcements/history/1.5.0.json) ｜ [社区公告](releases/v1.5.0-community.md) ｜ [双端截图](releases/v1.5.0/README.md)
 - [两条集成线的联合验收](releases/v1.5.0-integration.md) ｜ [助手设计历程](AI_ASSISTANT_DESIGN.md) ｜ [助手扩展](ASSISTANT_DEVELOPMENT.md) ｜ [全球化地理资料](globalization/README.md)
 
 以下文档包含历史阶段报告。对应版本请以各篇的基准提交为准。
