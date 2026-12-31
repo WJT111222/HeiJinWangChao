@@ -222,7 +222,13 @@ for (const previous of [release150, release151]) {
     expect(await mutedVersion()).toBe(previous.version);
 
     mock.reply = release151;
-    await page.reload();
+    // 免打扰时首页入口可先于公告请求出现。以本次刷新实际收到的响应为准。
+    const [response] = await Promise.all([
+      page.waitForResponse('**/api/announcement'),
+      page.reload(),
+    ]);
+    expect(response.request().method()).toBe('GET');
+    expect(response.status()).toBe(200);
     const current = page.getByRole('dialog', { name: release151.title, exact: true });
     const open = page.getByRole('button', { name: '王朝公告', exact: true });
     const close = current.getByRole('button', { name: '关闭王朝公告' });
