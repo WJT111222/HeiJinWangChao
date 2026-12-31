@@ -7,6 +7,9 @@ import release140 from '../../announcements/history/1.4.0.json?raw';
 import release141 from '../../announcements/history/1.4.1.json?raw';
 import release142 from '../../announcements/history/1.4.2.json?raw';
 import release145 from '../../announcements/history/1.4.5.json?raw';
+import release150 from '../../announcements/history/1.5.0.json?raw';
+import lock from '../../package-lock.json';
+import { presetSeriesCatalog } from '../presets/families';
 import { version } from '../../package.json';
 import { PRODUCT_VERSION } from '../app/product';
 import { announcement as builtin } from '../ui/notices/announcement';
@@ -27,8 +30,42 @@ describe('announcements/current.json', () => {
     expect(announcement?.updates.slice(1, -1).every(update => /^· (新增|优化)：/u.test(update))).toBe(true);
     expect(announcement?.updates.at(-1)).toMatch(/^【API 消耗说明】/u);
   });
-  it('publishes the V1.5.0 assistant, international start and backup instructions', () => {
-    const current = parseAnnouncement(raw);
+  it('publishes V1.5.1 with the same versions as the product, lockfile and preset selector', () => {
+    const current = parseAnnouncement(raw)!;
+    expect([version, lock.version, lock.packages[''].version, current.version]).toEqual(Array(4).fill('1.5.1'));
+    expect(current.title).toBe('【更新公告】2026-12-31 · 《黑金王朝》V1.5.1 正式更新');
+    expect(current.theme).toBe('一城灯火，万般笔意');
+    const changes = current.updates.join('\n');
+    expect(changes).toContain('设置 → 文学预设');
+    expect(changes).toContain('旧版仍可选，各版调整分开保存');
+    for (const [id, label, previous] of [
+      ['peinture-1228', '1228 sexuelle', 'peinture-1203'],
+      ['huluhulu-125', 'v1.2.5', 'huluhulu-120'],
+      ['creation-corridor-091-3', 'v0.91_3', 'creation-corridor-086'],
+    ]) {
+      const series = presetSeriesCatalog.find(item => item.versions.some(row => row.id === id))!;
+      expect(series.versions).toContainEqual({ id, label });
+      expect(series.versions.map(row => row.id)).toContain(previous);
+      expect(changes).toContain(series.name);
+      expect(changes).toContain(label);
+    }
+    expect(changes).toContain('默认只带入共有开关');
+    expect(changes).toContain('自愈词库');
+    expect(changes).toContain('只读内置文本、三个可编辑的自定义槽');
+    expect(current.message).toMatch(/\n\n王朝未央，来日方长。$/u);
+    expect(current.message).toBe('我曾经很喜欢用各种各样的笔触去描绘我们彼此的生活，尝试着用不同的文风，写出不同的意境与故事。写得含蓄些，便将经年的思念藏进一封通篇只谈天气与近况的书信里，写得热烈些，便让那个写信的人赶在信件抵达之前，风尘仆仆地出现在朝思暮想的那扇门前。我曾赋予我们截然不同的出身与际遇，也曾将我们的故事安放在相隔甚远的年代与国度，乐此不疲地构想着人生的种种可能。直到后来，偶然翻阅起那些散落在岁月里的旧稿，才恍然发觉，原来在这千言万语、百般故事之下，始终藏着同一个小小的私心。我只是嫌这一生太短，便借着手中的一支笔，与你多过了几辈子。\n\n王朝未央，来日方长。');
+    expect(current.message).not.toBe(parseAnnouncement(release150)?.message);
+  });
+  it('explains backup boundaries before opening V1.5.1', () => {
+    const first = parseAnnouncement(raw)!.updates[0];
+    for (const text of ['V1.5.0 的有效存档可以继续游玩', '等生成、结算和写入结束', '到存档馆导出重要存档',
+      '在「历史存档」单独导出要保留的收藏节点', '自定义世界书、天赋模板、预设和设置请另存',
+      '助手配置和会话不随游戏存档导出', '关闭旧标签页再打开新版', '切勿清除站点数据']) {
+      expect(first).toContain(text);
+    }
+  });
+  it('archives the V1.5.0 assistant, international start and backup instructions', () => {
+    const current = parseAnnouncement(release150);
     expect(current?.version).toBe('1.5.0');
     expect(current?.title).toBe('【更新公告】2026-12-21 · 《黑金王朝》V1.5.0 正式更新');
     expect(current?.theme).toBe('浮生相伴，万界启程');

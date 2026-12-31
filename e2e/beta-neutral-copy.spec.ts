@@ -1,26 +1,32 @@
 import { creationStepNames } from './helpers/creation';
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import release150 from '../announcements/current.json' with { type: 'json' };
+import release151 from '../announcements/current.json' with { type: 'json' };
+import release150 from '../announcements/history/1.5.0.json' with { type: 'json' };
 import release145 from '../announcements/history/1.4.5.json' with { type: 'json' };
 import { openWorkflow } from './helpers/gameLayout';
 import { addChannel, backToList, openAiSettings, settingsCategory } from './helpers/aiSettings';
 
-type NoticeOptions = { releaseNotice: typeof release150 };
-const test = base.extend<NoticeOptions>({ releaseNotice: [release150, { option: true }] });
+type NoticeOptions = { releaseNotice: typeof release151 };
+type NoticeMock = { reply: typeof release151 | '请求失败' | '非法响应'; calls: number; posts: number };
+const test = base.extend<NoticeOptions & { mock: NoticeMock }>({
+  releaseNotice: [release151, { option: true }],
+  mock: [async ({ context, releaseNotice }, use) => {
+    const mock: NoticeMock = { reply: releaseNotice, calls: 0, posts: 0 };
+    await context.route('**/*', route => {
+      if (route.request().method() === 'POST') { mock.posts++; return route.abort('blockedbyclient'); }
+      if (!route.request().url().endsWith('/api/announcement')) return route.continue();
+      mock.calls++;
+      if (mock.reply === '请求失败') return route.abort();
+      const json = mock.reply === '非法响应' ? { ...release150, updates: [] } : mock.reply;
+      return route.fulfill({ status: 200, json, headers: { 'X-Announcement-Source': 'kv' } });
+    });
+    await use(mock);
+  }, { auto: true }],
+});
 const approved = readFileSync(new URL('../src/tests/fixtures/disclaimer-v1.md', import.meta.url), 'utf8');
 const privacy = approved.split('### 四、个人信息与数据安全\n\n')[1].split('\n\n### 五、')[0].trim().split('\n\n');
-let posts = 0;
-test.beforeEach(async ({ context, releaseNotice }) => {
-  const cloud = JSON.stringify(releaseNotice);
-  posts = 0;
-  await context.route('**/*', route => {
-    if (route.request().method() === 'POST') { posts++; return route.abort('blockedbyclient'); }
-    if (route.request().url().endsWith('/api/announcement')) return route.fulfill({ status: 200, contentType: 'application/json', body: cloud, headers: { 'X-Announcement-Source': 'kv' } });
-    return route.continue();
-  });
-});
-test.afterEach(() => expect(posts).toBe(0));
+test.afterEach(({ mock }) => expect(mock.posts).toBe(0));
 async function mute(page: Page) {
   await page.addInitScript(() => {
     const now = new Date();
@@ -28,14 +34,25 @@ async function mute(page: Page) {
   });
 }
 
-for (const releaseNotice of [release150, release145]) {
+// 远端与内置正文相同时，单看弹窗区分不了来源。读取本页已请求的公告快照。
+async function checkLoaded(page: Page, mock: NoticeMock, calls: number, source: 'kv' | 'fallback', announcement = release151) {
+  expect(mock.calls).toBe(calls);
+  const loaded = await page.evaluate(async () => {
+    const path = '/src/services/notices/client.ts';
+    return (await import(path)).currentAnnouncementWithSource();
+  });
+  expect(loaded).toEqual({ source, announcement });
+  expect(mock.calls).toBe(calls);
+}
+
+for (const releaseNotice of [release151, release150, release145]) {
   test.describe(`V${releaseNotice.version}`, () => {
     test.use({ releaseNotice });
     test('七章须知与云端公告保留完整隐私提醒、正式版更新及备份提醒', { tag: '@ui-webkit' }, checkReleaseNotice);
   });
 }
 
-async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptions & { page: Page; isMobile: boolean }, info: TestInfo) {
+async function checkReleaseNotice({ page, releaseNotice, isMobile, mock }: NoticeOptions & { page: Page; isMobile: boolean; mock: NoticeMock }, info: TestInfo) {
   await page.goto('/');
   const dialog = page.getByRole('dialog', { name: '黑金王朝 · 游玩须知与免责声明', exact: true });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(7);
@@ -73,7 +90,7 @@ async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptio
     await expect(updateText.filter({ hasText: '文学预设' })).toContainText('自由编辑词条');
     await expect(updateText.filter({ hasText: 'Google Vertex AI' })).toContainText('Express 模式');
     await expect(updateText.filter({ hasText: 'V1.4.2 无法再打开升级后的库' })).toContainText('另一个空白浏览器配置');
-  } else {
+  } else if (releaseNotice.version === '1.5.0') {
     await expect(updateText.first()).toContainText('【更新须知】V1.4.5 的有效存档可以继续游玩。');
     await expect(updateText.first()).toContainText('自定义世界书、天赋模板、预设和设置请另存。');
     await expect(updateText.filter({ hasText: '在首页或游戏里点开「浮生」' })).toContainText('展开来源');
@@ -88,6 +105,21 @@ async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptio
     await expect(updateText.filter({ hasText: '存档内容由 V16 升至 V17，主存档库由 18 升至 22' })).toContainText('V1.4.5 无法再打开升级后的库');
     await expect(updateText.filter({ hasText: '另一个空白浏览器配置' })).toContainText('导入升级前的备份');
     await expect(updateText.last()).toContainText('不使用助手，正常回合不会增加助手请求。');
+  } else {
+    expect(releaseNotice.version).toBe('1.5.1');
+    expect(releaseNotice.title).toBe('【更新公告】2026-12-31 · 《黑金王朝》V1.5.1 正式更新');
+    expect(releaseNotice.theme).toBe('一城灯火，万般笔意');
+    await expect(updateText.first()).toContainText('【更新须知】V1.5.0 的有效存档可以继续游玩。');
+    await expect(updateText.first()).toContainText('更新前请等生成、结算和写入结束');
+    await expect(updateText.first()).toContainText('自定义世界书、天赋模板、预设和设置请另存。助手配置和会话不随游戏存档导出。');
+    await expect(updateText.first()).toContainText('切勿清除站点数据');
+    await expect(updateText.filter({ hasText: '设置 → 文学预设' })).toContainText('旧版仍可选，各版调整分开保存');
+    await expect(updateText.filter({ hasText: '我即浪潮 · 1228 sexuelle' })).toContainText('选「意识流」会联动第一人称和黑箱心声');
+    await expect(updateText.filter({ hasText: '默认只带入共有开关' })).toContainText('同时导入共有正文');
+    await expect(updateText.filter({ hasText: '呼噜呼噜 v1.2.5' })).toContainText('「顺毛急救」重写当前草稿');
+    await expect(updateText.filter({ hasText: '创世回廊 v0.91_3' })).toContainText('只读内置文本、三个可编辑的自定义槽');
+    await expect(updateText.filter({ hasText: '{{占位2}}' })).toContainText('直接写「上船」，就不会额外附上整份用户库');
+    await expect(updateText.last()).toContainText('阅读公告和切换预设不会发起模型生成。');
   }
   await expect(notice).not.toContainText('服务商收取');
   await expect(notice).not.toContainText('收费的第三方');
@@ -101,17 +133,40 @@ async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptio
   expect(await message.textContent()).toBe(releaseNotice.message);
   expect(await message.textContent()).toMatch(releaseNotice.version === '1.4.5'
     ? /平静。\n\n王朝未央，来日方长。$/u
-    : /沿着走过无数次的街道慢慢回家。\n\n王朝未央，来日方长。$/u);
+    : releaseNotice.version === '1.5.0'
+      ? /沿着走过无数次的街道慢慢回家。\n\n王朝未央，来日方长。$/u
+      : /我只是嫌这一生太短，便借着手中的一支笔，与你多过了几辈子。\n\n王朝未央，来日方长。$/u);
   await expect(message).toHaveCSS('white-space', 'pre-line');
   await expect(notice).not.toContainText('进城那天，车票只写了你的名字。');
   if (isMobile) {
-    // 短视口无法同时容纳整段寄语和印章，先确认文末可达，再把完整段落滚回可视区。
+    // 先确认印章可达，再核对寄语。
     await notice.getByLabel('公告内容', { exact: true }).evaluate(content =>
       content.scrollTo({ top: content.scrollHeight, behavior: 'instant' }));
     await expect(notice.locator('.notice-stamp')).toBeInViewport({ ratio: 1 });
     await message.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   } else await message.scrollIntoViewIfNeeded();
-  await expect(message).toBeInViewport({ ratio: 1 });
+  if (isMobile && releaseNotice.version === '1.5.1') {
+    // 长寄语在小屏上可能超过一屏。逐行核对首尾两屏，不能遗漏中间行。
+    const reading = await message.evaluate(el => {
+      const pane = el.closest('.notice-content')!;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const visibleLines = (block: 'start' | 'end') => {
+        el.scrollIntoView({ block, behavior: 'instant' });
+        const box = pane.getBoundingClientRect();
+        return Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0)
+          .map(r => r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right);
+      };
+      const first = visibleLines('start'), last = visibleLines('end');
+      return { first, last, fits: el.getBoundingClientRect().height <= pane.clientHeight };
+    });
+    expect(reading.first.length).toBeGreaterThan(0);
+    expect(reading.last).toHaveLength(reading.first.length);
+    expect(reading.first[0]).toBe(true);
+    expect(reading.last.at(-1)).toBe(true);
+    expect(reading.first.every((visible, index) => visible || reading.last[index])).toBe(true);
+    if (reading.fits) await expect(message).toBeInViewport({ ratio: 1 });
+  } else await expect(message).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('announcement.png'), animations: 'disabled', scale: 'css' });
   const close = notice.getByRole('button', { name: '关闭王朝公告' });
   await close.click();
@@ -121,6 +176,81 @@ async function checkReleaseNotice({ page, releaseNotice, isMobile }: NoticeOptio
   expect(await message.textContent()).toBe(releaseNotice.message);
   await close.click();
   await expect(notice).toBeHidden();
+  await checkLoaded(page, mock, 1, 'kv', releaseNotice);
+}
+
+for (const failure of ['请求失败', '非法响应'] as const) {
+  test(`公告${failure}时回退到内置 V1.5.1，手动重开沿用本页公告`, { tag: '@ui-webkit' }, async ({ page, mock, isMobile }) => {
+    mock.reply = failure;
+    await page.goto('/');
+    await page.getByRole('button', { name: '关闭免责声明' }).click();
+    const notice = page.getByRole('dialog', { name: release151.title, exact: true });
+    await expect(notice).toBeVisible();
+    await checkLoaded(page, mock, 1, 'fallback');
+    const updates = notice.getByRole('listitem');
+    await expect(isMobile ? updates.locator('p') : updates).toHaveText(release151.updates);
+    const close = notice.getByRole('button', { name: '关闭王朝公告' });
+    // 手机自动公告从底部主按钮进入，手动重开后再用页眉关闭。
+    const enter = isMobile ? notice.getByRole('button', { name: '开始游玩', exact: true }) : close;
+    await enter.click();
+    await expect(notice).toBeHidden();
+    await page.getByRole('button', { name: '王朝公告', exact: true }).click();
+    await expect(notice.locator('.notice-message')).toHaveText(release151.message);
+    await close.click();
+    await expect(notice).toBeHidden();
+    expect(mock.calls).toBe(1);
+  });
+}
+
+for (const previous of [release150, release151]) {
+  const upgrade = previous === release150;
+  const reminder = upgrade ? '只弹新版公告' : '不再自动弹出';
+  test(`V${previous.version} 免打扰后当日刷新到 V1.5.1 ${reminder}，可反复手动查看`, { tag: '@ui-webkit' }, async ({ page, mock }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T04:00:00Z'));
+    mock.reply = previous;
+    await page.goto('/');
+    const disclaimer = page.getByRole('button', { name: '关闭免责声明' });
+    await disclaimer.click();
+    const first = page.getByRole('dialog', { name: previous.title, exact: true });
+    await expect(first).toBeVisible();
+    await checkLoaded(page, mock, 1, 'kv', previous);
+    const checkbox = page.getByRole('checkbox', { name: '今日不再弹出' });
+    await checkbox.check();
+    await first.getByRole('button', { name: '关闭王朝公告' }).click();
+    await expect(first).toBeHidden();
+    const mutedVersion = () => page.evaluate(() => localStorage.getItem('heijin.notices.hidden-version.v1'));
+    expect(await mutedVersion()).toBe(previous.version);
+
+    mock.reply = release151;
+    // 免打扰时首页入口可先于公告请求出现。以本次刷新实际收到的响应为准。
+    const [response] = await Promise.all([
+      page.waitForResponse('**/api/announcement'),
+      page.reload(),
+    ]);
+    expect(response.request().method()).toBe('GET');
+    expect(response.status()).toBe(200);
+    const current = page.getByRole('dialog', { name: release151.title, exact: true });
+    const open = page.getByRole('button', { name: '王朝公告', exact: true });
+    const close = current.getByRole('button', { name: '关闭王朝公告' });
+    if (upgrade) {
+      await expect(current).toBeVisible();
+      await expect(disclaimer).toHaveCount(0);
+      await expect(checkbox).not.toBeChecked();
+      await close.click();
+    }
+    await expect(open).toBeVisible();
+    await checkLoaded(page, mock, 2, 'kv');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (let i = 0; i < 2; i++) {
+      await open.click();
+      await expect(current.locator('.notice-theme')).toHaveText(release151.theme);
+      await expect(checkbox).toBeChecked({ checked: !upgrade });
+      await close.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(await mutedVersion()).toBe(previous.version);
+    expect(mock.calls).toBe(2);
+  });
 }
 
 test('六站创角与模型设置：中性费用提示、技术字段及密钥安全仍完整', async ({ page }, info) => {
