@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PackageOverride } from '../package';
 import slots from './slots.json';
+import latest from './manifest-091-3.json';
 
 export const corridorScript = '9ad30461-cce9-40d1-8789-7322dd39b28f';
 export const corridorButton = '⚙ 创世回廊';
@@ -19,7 +20,15 @@ const preferences = z.object({
   userInputSlots: texts,
 }).partial();
 
-export function corridorPreferences(raw?: Record<string, unknown>) {
+// Both releases embed the same libraries. The original adapter used textarea
+// line endings. Preserve that writing witness, including in unfinished drafts.
+function defaults(library: string[], version?: string) {
+  const values = texts.parse(library);
+  if (version === latest.version) values[0] = values[0].replaceAll('\n', '\r\n');
+  return values;
+}
+
+export function corridorPreferences(raw?: Record<string, unknown>, version?: string) {
   const parsed = preferences.safeParse(raw ?? {});
   return {
     toolTransport: false,
@@ -28,12 +37,20 @@ export function corridorPreferences(raw?: Record<string, unknown>) {
     textLibraryUserInputEnabled: true,
     systemPromptSlot: 0,
     userInputSlot: 0,
-    systemPromptSlots: texts.parse(slots.header),
-    userInputSlots: texts.parse(slots.action),
+    systemPromptSlots: defaults(slots.header, version),
+    userInputSlots: defaults(slots.action, version),
     ...(parsed.success ? parsed.data : {}),
   };
 }
 export type CorridorPreferences = ReturnType<typeof corridorPreferences>;
 export function corridorEdits(edit: PackageOverride) {
-  return corridorPreferences(edit.scriptVariables?.[corridorScript]);
+  const saved = edit.scriptVariables?.[corridorScript];
+  const prefs = corridorPreferences(saved, edit.version);
+  // Only the displayed and sent text uses the built-ins. The v4 writing witness
+  // still reads the original preferences, including any earlier slot-zero edits.
+  if (edit.version === latest.version) {
+    if (saved?.systemPromptSlots) prefs.systemPromptSlots[0] = defaults(slots.header, edit.version)[0];
+    if (saved?.userInputSlots) prefs.userInputSlots[0] = defaults(slots.action, edit.version)[0];
+  }
+  return prefs;
 }

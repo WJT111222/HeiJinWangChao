@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import huluhulu from './manifest.json';
+import { huluIds } from './versions';
 import { readPresetSettings } from '../settings';
 import { assistantView } from '../tavern/hostState';
 import { storyInspections } from '../../services/ai/storyInspection';
@@ -8,9 +8,9 @@ import { storyInspections } from '../../services/ai/storyInspection';
 export function HuluThinking({ saveId, turnId, writingId }: { saveId: string; turnId: string; writingId?: string }) {
   useSyncExternalStore(assistantView.subscribe, assistantView.snapshot);
   const records = useSyncExternalStore(storyInspections.subscribe, storyInspections.getSnapshot);
-  if (writingId !== huluhulu.id) return null;
+  if (!writingId || !huluIds.includes(writingId)) return null;
   let enabled: boolean;
-  try { enabled = readPresetSettings().packages[huluhulu.id]?.entries['show-thinking']?.enabled === true; }
+  try { enabled = readPresetSettings().packages[writingId]?.entries['show-thinking']?.enabled === true; }
   catch { return null; }
   if (!enabled) return null;
   const record = records.find(row => row.saveId === saveId && row.turnId === turnId && row.status === 'saved');

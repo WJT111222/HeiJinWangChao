@@ -15,7 +15,7 @@ import { isPeinture } from '../../presets/peintureSettings';
 import { nativeOutputTool, nativeReferenceRecords } from '../../presets/nativeDelivery';
 import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernRequest, type StoryContext } from '../../presets/tavern/hostState';
 import { presetResponseText } from '../../presets/tavern/responsePostprocess';
-import corridor from '../../presets/corridor/manifest.json';
+import { isCorridor } from '../../presets/corridor/versions';
 import { corridorTool } from '../../presets/corridor/config';
 import { corridorPartial } from '../../presets/corridor/response';
 import { promptReady, tavernGeneration, type GenerationType } from '../../presets/tavern/events';
@@ -265,7 +265,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
     playerWorldbook,
     presetSampling: prompt.preset?.sampling,
     nativeDeliveryReference,
-    storyDeliveryTool: writingId === corridor.id ? corridorTool : writingId && isPeinture(writingId) ? nativeOutputTool : undefined,
+    storyDeliveryTool: isCorridor(writingId) ? corridorTool : writingId && isPeinture(writingId) ? nativeOutputTool : undefined,
     // Only Story may evaluate a complete limit response; other stages remain strict.
     validateStoryOutputLimit: captured.stage === 'story',
     recoverInterruptedStory: captured.stage === 'story' && writing?.source === 'native' && !continuation,
@@ -338,7 +338,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   modelText = response.text;
   responseReasoning = response.nativeReasoning;
   if (captured.stage === 'story') {
-    const prose = merged(continuation && writingId === corridor.id ? corridorPartial(response.text) : response.text);
+    const prose = merged(continuation && isCorridor(writingId) ? corridorPartial(response.text) : response.text);
     formalText = writingId ? presetResponseText(writingId, prose, captured.settings.prompts.actionOptions) : prose;
   }
   sealed = true;
@@ -487,7 +487,7 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       // 兼容渠道会把推理写成开头的 <think>…</think>：与正式解析一致先去掉，推理不进入可续写的正文。
       const raw = buffered ?? (unverifiedTool ? '' : addition ?? received);
       const prose = splitLeadingThink(raw).content;
-      const content = writingId === corridor.id ? corridorPartial(prose).trimStart() : prose;
+      const content = isCorridor(writingId) ? corridorPartial(prose).trimStart() : prose;
       storyFailureText.set(failure, { writing, produced: raw.trim() !== '',
         text: !continuation ? content : content.trim() ? merged(content) : continuation.partial });
     }

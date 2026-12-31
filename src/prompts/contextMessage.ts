@@ -7,11 +7,11 @@ const quotedContextFields = new Set([
   'PURE_LOVE_CONTEXT', 'PROTAGONIST_TALENT', 'CITY_WORLDVIEW', 'CITY_PLAN', 'PHONE_CHAT', 'PHONE_STORY', 'PHONE_INBOX', 'PHONE_MOMENTS', 'PLAYER_MOMENTS',
 ]);
 
-function wireJson(context: Record<string, unknown>) {
+function wireJson(context: Record<string, unknown>, actionMarkers?: RegExp) {
   const json = JSON.stringify(context);
   if (
     !json.includes('{{') ||
-    !Object.keys(context).some(key => quotedContextFields.has(key) || key === 'ENTITY_CANDIDATE')
+    (!actionMarkers && !Object.keys(context).some(key => quotedContextFields.has(key) || key === 'ENTITY_CANDIDATE'))
   )
     return json;
 
@@ -19,7 +19,13 @@ function wireJson(context: Record<string, unknown>) {
   for (const [key, value] of Object.entries(context)) {
     let field = JSON.stringify(value);
     if (field === undefined) continue;
-    if (quotedContextFields.has(key)) {
+    if (key === 'PLAYER_ACTION' && actionMarkers && typeof value === 'string') {
+      // Match before JSON encoding, so tabs and line breaks still count as whitespace.
+      for (const marker of new Set(value.match(actionMarkers))) {
+        const encoded = JSON.stringify(marker).slice(1, -1);
+        field = field.replaceAll(encoded, () => quoteBraces(encoded));
+      }
+    } else if (quotedContextFields.has(key)) {
       field = quoteBraces(field);
     } else if (key === 'ENTITY_CANDIDATE' && Array.isArray(value)) {
       field =
@@ -38,9 +44,9 @@ function wireJson(context: Record<string, unknown>) {
   return '{' + fields.join(',') + '}';
 }
 
-export function contextMessage(context: Record<string, unknown>, tag = 'GAME_CONTEXT') {
+export function contextMessage(context: Record<string, unknown>, tag = 'GAME_CONTEXT', actionMarkers?: RegExp) {
   // 容器作为 user 数据，转义尖括号避免角色卡通过闭合标签伪造容器。
-  const json = wireJson(context).replace(
+  const json = wireJson(context, actionMarkers).replace(
     /[<>&]/g,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );

@@ -24,11 +24,15 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
   ] },
   { id: 'hulu', name: '呼噜呼噜', seal: '噜', author: '凛冬咚咚咚-MIDDLE',
     settingsLabel: '呼噜呼噜设置', settingsDescription: '在「呼噜呼噜设置」里编辑条目、缝合槽和采样参数。', versions: [
+    { id: 'huluhulu-125', label: 'v1.2.5' },
     { id: 'huluhulu-120', label: 'v1.2.0' },
   ] },
   { id: 'corridor', name: '创世回廊', seal: '廊', author: '灰鸠「低电量版」（bolt072）',
     settingsLabel: '创世回廊设置', settingsDescription: '编辑正文条目和采样参数，打开创世回廊调整文本槽与反截断方式。',
-    versions: [{ id: 'creation-corridor-086', label: 'v0.86-2' }] },
+    versions: [
+      { id: 'creation-corridor-091-3', label: 'v0.91_3' },
+      { id: 'creation-corridor-086', label: 'v0.86-2' },
+    ] },
 ];
 
 /** Groups the given presets by series, keeping catalog order; unknown presets become single-version series. */

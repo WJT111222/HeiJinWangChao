@@ -46,15 +46,16 @@ export function enterTavernChat(saveId: string, instance?: string) {
 }
 let pageContext: (() => StoryContext | undefined) | undefined;
 let preparePageRefresh: (() => void | (() => void)) | undefined;
-export interface PresetRetryLease { epoch: number; saveId: string; saveInstance?: string; turnId: string }
+export interface PresetRetryLease { epoch: number; presetId?: string; saveId: string; saveInstance?: string; turnId: string }
 export function invalidatePresetRetry() { retryEpoch++; }
-export function capturePresetRetryLease(): PresetRetryLease | undefined {
+export function capturePresetRetryLease(presetId = pageMode ?? undefined): PresetRetryLease | undefined {
   const input = request?.input;
   if (!input?.draft) return undefined;
-  return { epoch: retryEpoch, saveId: input.state.saveId, saveInstance: input.saveInstance, turnId: input.draft.turnId };
+  return { epoch: retryEpoch, presetId, saveId: input.state.saveId, saveInstance: input.saveInstance, turnId: input.draft.turnId };
 }
 export function isPresetRetryLeaseCurrent(lease: PresetRetryLease | undefined) {
   const page = pageContext?.();
+  if (lease?.presetId && (hostNeedsRefresh(lease.presetId) || storyMode(readPresetSettings()) !== lease.presetId)) return false;
   return !!lease && lease.epoch === retryEpoch && page?.state.saveId === lease.saveId
     && page.saveInstance === lease.saveInstance && page.draft?.turnId === lease.turnId;
 }
@@ -74,11 +75,12 @@ type GenerationSettings = { function_calling: boolean; squash_system_messages: b
 // An independent theater realm supplies only the author and the current literary turn.
 // No mainline draft, journal or page bindings are reachable through this context.
 export interface TheaterChat { id: string; author: string; task: string }
-let request: { input?: StoryContext; chat?: TheaterChat; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
+let runtimePresetId: string | undefined;
+let request: { presetId?: string; input?: StoryContext; chat?: TheaterChat; protocol: Protocol; type: GenerationType; settings: GenerationSettings; variables: PackageOverride['scriptVariables'] } | undefined;
 export const currentStoryContext = () => request?.input ?? pageContext?.();
 export const currentTavernRequest = () => request;
 export async function withTheaterChat<T>(chat: TheaterChat, protocol: Protocol, overrides: PackageOverride | undefined, work: () => Promise<T>) {
-  request = { chat, protocol, type: 'normal',
+  request = { presetId: runtimePresetId, chat, protocol, type: 'normal',
     settings: { function_calling: false, squash_system_messages: false, ...baseSettings, ...overrides?.assistant },
     variables: overrides?.scriptVariables };
   try { return await work(); } finally { request = undefined; }
@@ -88,7 +90,7 @@ export async function withTavernRequest<T>(input: StoryContext, protocol: Protoc
   if (request) throw new AiError('configuration', undefined, { fieldPath: 'tavern.busy' });
   const page = pageContext?.();
   const saveInstance = page?.state.saveId === input.state.saveId ? page.saveInstance : undefined;
-  request = { input: { ...input, saveInstance }, protocol, type, settings: Object.freeze({ ...baseSettings, ...overrides?.assistant }), variables: overrides?.scriptVariables };
+  request = { presetId: runtimePresetId, input: { ...input, saveInstance }, protocol, type, settings: Object.freeze({ ...baseSettings, ...overrides?.assistant }), variables: overrides?.scriptVariables };
   try { return await work(); } finally { request = undefined; }
 }
 let baseSettings: GenerationSettings | undefined;
@@ -118,7 +120,8 @@ export function storeEditorOverride(id: string, expected: PackageOverride | unde
   if (active) syncSaved?.(next);
   return reload;
 }
-export function registerRuntimeSettings(flush: () => boolean, apply: (override: PackageOverride) => void, defaults: GenerationSettings, sync: (override?: PackageOverride) => void) {
+export function registerRuntimeSettings(flush: () => boolean, apply: (override: PackageOverride) => void, defaults: GenerationSettings, sync: (override?: PackageOverride) => void, presetId?: string) {
+  runtimePresetId = presetId;
   syncSaved = sync;
   savePending = flush; snapshotChanges = apply; baseSettings = defaults;
 }
@@ -151,6 +154,7 @@ function applyMode(id: string | null, resetCorrupt: boolean, expectedMode?: stri
     if (native) enableNativeDelivery(settings);
     else delete settings.packages[nativeDeliveryId];
     savePresetSettings({ ...settings, enabled: !!id && !native, selected: native ? null : id });
+    if (id !== pageMode) invalidatePresetRetry();
   } catch (error) {
     rollbackInput?.();
     throw error;

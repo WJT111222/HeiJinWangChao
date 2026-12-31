@@ -2,7 +2,7 @@ import type { AiMessage } from '../services/ai/protocols';
 import { historyForSending } from './history';
 import { presetMacros } from './macros';
 import type { LoadedPreset, PackageOverride, PromptEntry } from './package';
-import { corridorMessageSlots } from './corridor/request';
+import { corridorMessageSlots, legacyCorridorSlots } from './corridor/request';
 
 export const materialSlots = ['charDescription', 'charPersonality', 'dialogueExamples', 'enhanceDefinitions',
   'personaDescription', 'scenario', 'worldInfoBefore', 'worldInfoAfter'] as const;
@@ -37,12 +37,20 @@ export interface StoryMaterials {
 }
 
 export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, random?: () => number, overrides?: PackageOverride) {
+  const assembled = assemblePresetBody(preset, materials, random, overrides);
+  corridorMessageSlots(preset, assembled.messages, overrides, random);
+  return assembled;
+}
+
+// The main game also has host messages before and after this body. Finish
+// the text libraries once on the whole request, including its first system row.
+export function assemblePresetBody(preset: LoadedPreset, materials: StoryMaterials, random?: () => number, overrides?: PackageOverride) {
   const lastUserMessage = [...materials.history].reverse().find(message => message.role === 'user')?.content ?? '';
   const macros = presetMacros(materials.user, materials.char, random, lastUserMessage);
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
   let history = historyForSending(materials.history, preset, materials.summaries);
-  const header = corridorMessageSlots(preset, history, overrides);
+  const header = legacyCorridorSlots(preset, history, overrides);
   for (const entry of preset.entries) {
     if (!entry.enabled) continue;
     const input = literaryEntry(entry);

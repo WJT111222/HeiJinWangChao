@@ -65,10 +65,12 @@ SOFTWARE.
 
 ## 呼噜呼噜和创世回廊
 
+- [呼噜呼噜 v1.2.5](src/presets/huluhulu/manifest-125.json) · 凛冬咚咚咚-MIDDLE。
 - [呼噜呼噜 v1.2.0](src/presets/huluhulu/manifest.json) · 凛冬咚咚咚-MIDDLE。
+- [创世回廊 v0.91_3](src/presets/corridor/manifest-091-3.json) · 灰鸠「低电量版」（bolt072）。
 - [创世回廊 v0.86-2](src/presets/corridor/manifest.json) · 灰鸠「低电量版」（bolt072）。
 
-项目负责人已确认以上两版均获相应作者授权。预设原件、提示词、脚本、正则与附带素材保留相应权利人的权利。
+项目负责人已确认呼噜呼噜 v1.2.0 和创世回廊 v0.86-2 均获相应作者授权。预设原件、提示词、脚本、正则与附带素材保留相应权利人的权利。
 
 ## 酒馆助手运行库
 
