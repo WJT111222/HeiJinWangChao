@@ -1,18 +1,19 @@
 import { allEntityIds } from '../commands';
 import type { GameState } from '../state';
+import { hasSystemCapability } from './capabilities';
 import { isProtagonistOnly } from './publicity';
 import { createSystemConfig } from './templates';
 
 export { isProtagonistOnly as isSystemDoll } from './publicity';
 
 export function systemDollId(state: Pick<GameState, 'system'>) {
-  return state.system?.templateId === 'doll' ? state.system.specialFeatures.doll?.npcId : undefined;
+  return hasSystemCapability(state.system?.templateId, 'privateCompanion') ? state.system.specialFeatures.doll?.npcId : undefined;
 }
 
 /** Allocate the actor during creation, before the first model request. The save owns its identity. */
 export function initializeSystemDoll(state: GameState) {
   const system = state.system;
-  if (system?.templateId !== 'doll') return;
+  if (!hasSystemCapability(system?.templateId, 'privateCompanion')) return;
   const defaults = createSystemConfig('doll').specialFeatures.doll!;
   const doll = system.specialFeatures.doll ??= defaults;
   if (doll.npcId && isProtagonistOnly(state.npc[doll.npcId])) return;

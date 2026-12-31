@@ -1,5 +1,6 @@
 import type { JsonRepairOptions } from '../validation/jsonSyntax';
 import { z } from 'zod';
+import { hasSystemCapability } from '../../domain/systemFlow/capabilities';
 import { SystemDraftConfigSchema, type SystemConfig } from '../../domain/systemFlow/schema';
 import { customStatIds, newCustomStat } from '../../domain/systemFlow/configEditing';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
@@ -42,10 +43,10 @@ function applyStatEdits(config: SystemConfig, patches: z.infer<typeof statPatch>
   const stats = config.stats.map(stat => {
     const patch = patches.find(row => row.id === stat.id);
     if (!patch) return stat;
-    if (config.templateId === 'custom' && stat.id !== 'points') return editCustomStat(stat, patch);
+    if (hasSystemCapability(config.templateId, 'customStats') && stat.id !== 'points') return editCustomStat(stat, patch);
     return { ...stat, value: patch.value ?? stat.value };
   });
-  if (config.templateId === 'custom') {
+  if (hasSystemCapability(config.templateId, 'customStats')) {
     for (const id of customStatIds) {
       const patch = patches.find(row => row.id === id);
       if (patch && !stats.some(stat => stat.id === id)) stats.push(editCustomStat(newCustomStat(id), patch));
@@ -68,7 +69,7 @@ export function applySystemCompletion(text: string, config: SystemConfig, repair
   const next = SystemDraftConfigSchema.safeParse({
     ...config, ...words, stats: stats ? applyStatEdits(config, stats) : config.stats,
     pointSources: sources ?? config.pointSources,
-    specialFeatures: config.templateId === 'doll' && doll && specialFeatures?.doll
+    specialFeatures: hasSystemCapability(config.templateId, 'privateCompanion') && doll && specialFeatures?.doll
       ? { ...config.specialFeatures, doll: { ...doll, ...specialFeatures.doll } } : config.specialFeatures,
     taskRules: { ...config.taskRules, ...taskRules },
     rewardCaps: { ...config.rewardCaps, ...rewardCaps },

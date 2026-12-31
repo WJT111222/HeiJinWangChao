@@ -1,3 +1,4 @@
+import { hasSystemCapability } from '../domain/systemFlow/capabilities';
 import { z } from 'zod';
 import { BookPost, bookCity, bookRefreshScope, bookSources, type BookSource } from '../domain/blackbook';
 import type { GameState } from '../domain/state';
@@ -11,7 +12,7 @@ import type { StageGuard } from './stageGuard';
 
 const refreshCount = 3;
 async function publicBookRules(state: GameState) {
-  if (state.system?.templateId !== 'doll') return [];
+  if (!hasSystemCapability(state.system?.templateId, 'privateCompanion')) return [];
   const content = await readEffectivePrompt('phone.doll_blackbook');
   return content.trim() ? [{ role: 'system' as const, content }] : [];
 }

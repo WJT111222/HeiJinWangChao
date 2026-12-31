@@ -1,3 +1,4 @@
+import { hasSystemCapability } from '../../domain/systemFlow/capabilities';
 import { createSystemConfig } from '../../domain/systemFlow/templates';
 import { systemLimits, systemTemplateIds, type SystemConfig } from '../../domain/systemFlow/schema';
 import { SystemSourceEditor } from './SystemSourceEditor';
@@ -23,7 +24,7 @@ export function CreationSystemPicker({ config, onChange, idea, onIdea, onComplet
   const rules = config?.taskRules;
   const task = (patch: Partial<SystemConfig['taskRules']>) => rules && update({ taskRules: { ...rules, ...patch } });
   const caps = (patch: Partial<SystemConfig['rewardCaps']>) => config && update({ rewardCaps: { ...config.rewardCaps, ...patch } });
-  const doll = config?.templateId === 'doll' ? config.specialFeatures.doll : undefined;
+  const doll = hasSystemCapability(config?.templateId, 'privateCompanion') ? config.specialFeatures.doll : undefined;
   const editDoll = (patch: Partial<NonNullable<typeof doll>>) => doll && update({ specialFeatures: { ...config!.specialFeatures, doll: { ...doll, ...patch } } });
   return <fieldset disabled={disabled} className={`creation-mode creation-system system-hud system-${config?.templateId ?? 'custom'}`}>
     <legend>系统（可选）</legend>
