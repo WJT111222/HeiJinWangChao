@@ -35,6 +35,13 @@ function library(name: 'SYSTEM_PROMPT' | 'USER_INPUT'): string {
   return JSON.parse(line.trim().slice(prefix.length, -1));
 }
 
+it('回廊注册序列化分别保留 086 的历史字节和 091 的现有字节', async () => {
+  const legacy = await resolveStoryPreset({ definition: original });
+  const current = await resolveStoryPreset({ definition });
+  expect(sha(legacy.raw)).toBe('ce9c8ad3b69bc1cada2dac30d4ee4cd397b662e138d860d16f70c4248593306b');
+  expect(sha(current.raw)).toBe('b75b32da6eac6d11f7e700c99cc598c22e98ee2dc1da2ff486c6e82947948a2c');
+});
+
 it('091 原件、顺序表、移出项和有效开关逐条对齐，未列入的 25 项只在编辑区补齐', async () => {
   expect(sha(source)).toBe(definition.sourceSha256);
   expect(Buffer.byteLength(source)).toBe(998873);

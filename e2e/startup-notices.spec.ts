@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import releaseNotice from '../announcements/current.json' with { type: 'json' };
+import { readClosing } from './noticeReadability';
 
 const key = 'heijin.notices.hidden-on.v1';
 const disclaimerTitle = '黑金王朝 · 游玩须知与免责声明';
@@ -88,7 +89,26 @@ test('授权说明可读，下载的协议、第三方声明和曲目署名与�
   await finishNotices(page);
 });
 
-test('首次访问按序展示完整内容；关闭后导航不重播，未勾选刷新会恢复', async ({ page }) => {
+async function checkClosing(page: Page, text: string, mobile: boolean) {
+  const notice = announcement(page);
+  const content = notice.getByLabel('公告内容');
+  const message = content.locator('.notice-message');
+  await expect(message).toHaveJSProperty('textContent', text);
+  await expect(notice.getByRole('button', { name: '关闭王朝公告' })).toBeEnabled();
+  if (await content.evaluate(node => node.scrollHeight > node.clientHeight)) {
+    await content.press('End');
+    await expect.poll(() => content.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(() => content.evaluate(node =>
+      Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop))).toBeLessThanOrEqual(1);
+  }
+  if (mobile) await expect(content.locator('.notice-sign .notice-stamp')).toBeInViewport({ ratio: 1 });
+  const result = await message.evaluate(readClosing);
+  expect(result.endVisible, '滚到底时应看见结语末行').toBe(true);
+  expect(result.missing, '结语中未完整显示的行').toEqual([]);
+  if (result.fits) await expect(message).toBeInViewport({ ratio: 1 });
+}
+
+test('首次访问按序展示完整内容；关闭后导航不重播，未勾选刷新会恢复', async ({ page, isMobile }) => {
   const externalRequests: string[] = [];
   page.on('request', request => { if (request.url().startsWith('https://')) externalRequests.push(request.url()); });
   await page.route('**/api/announcement', route => route.fulfill({ status: 503 }));
@@ -106,12 +126,7 @@ test('首次访问按序展示完整内容；关闭后导航不重播，未勾�
   await expect(paragraphs).toHaveCount(releaseNotice.updates.length);
   expect(await paragraphs.allTextContents()).toEqual(releaseNotice.updates);
   await expect(paragraphs.first()).toBeInViewport();
-  const message = content.getByText(releaseNotice.message, { exact: true });
-  if (await content.evaluate(node => node.scrollHeight > node.clientHeight)) {
-    await content.press('End');
-    await expect.poll(() => content.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-  }
-  await expect(message).toBeInViewport({ ratio: 1 });
+  await checkClosing(page, releaseNotice.message, isMobile);
   await announcement(page).getByRole('button', { name: '关闭王朝公告' }).click();
   await page.getByRole('button', { name: /开始新游戏/ }).click();
   await expect(page.getByRole('heading', { name: '玩法', level: 2 })).toBeVisible();
@@ -403,6 +418,14 @@ test.describe('同一天发布新公告', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   const mutedVersion = (page: Page) => page.evaluate(() => localStorage.getItem('heijin.notices.hidden-version.v1'));
+
+  test('最长公告的结语逐屏完整可读', async ({ page, isMobile }) => {
+    const message = '长公告逐行阅读验证。'.repeat(200);
+    await serve(page, () => ({ source: 'kv', body: JSON.stringify({ ...releaseNotice, version: '长公告', message }) }));
+    await page.goto('/');
+    await disclaimer(page).getByRole('button', { name: '关闭免责声明' }).click();
+    await checkClosing(page, message, isMobile);
+  });
 
   test('KV 新版本：只弹新公告不弹须知；勾选后刷新不再弹；次日照常', async ({ page }) => {
     let current: Reply = kv('甲');

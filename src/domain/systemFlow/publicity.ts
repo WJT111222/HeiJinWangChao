@@ -1,3 +1,4 @@
+import { hasSystemCapability } from './capabilities';
 import type { ActorRef } from '../common';
 import type { GameState } from '../state';
 
@@ -10,6 +11,6 @@ export function refersToProtagonistOnly(state: Pick<GameState, 'npc'>, refs: rea
 }
 
 export function privateNpcMemory(state: GameState, ownerId: string, memory: { affectedEntityRefs: readonly ActorRef[] }) {
-  return state.system?.templateId === 'doll' && !isProtagonistOnly(state.npc[ownerId])
+  return hasSystemCapability(state.system?.templateId, 'privateCompanion') && !isProtagonistOnly(state.npc[ownerId])
     && refersToProtagonistOnly(state, memory.affectedEntityRefs);
 }

@@ -1,3 +1,4 @@
+import { hasSystemCapability } from './systemFlow/capabilities';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import type { DomainCommand } from './commands';
 import type { GameState } from './state';
@@ -10,7 +11,7 @@ export class SceneLocationError extends DataError {
 }
 
 export function followProtagonist(state: GameState) {
-  if (state.system?.templateId !== 'doll') return;
+  if (!hasSystemCapability(state.system?.templateId, 'privateCompanion')) return;
   for (const person of Object.values(state.npc)) {
     if (isProtagonistOnly(person)) {
       person.locationId = state.protagonist.locationId;

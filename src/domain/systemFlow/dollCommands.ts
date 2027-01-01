@@ -4,6 +4,7 @@ import type { TurnDraft } from '../drafts';
 import type { GameState } from '../state';
 import type { SkippedUpdate } from '../updateSettlement';
 import { describeDomainUpdate, updateFields } from '../updateDetails';
+import { hasSystemCapability } from './capabilities';
 import { isProtagonistOnly, privateNpcMemory, refersToProtagonistOnly } from './publicity';
 
 type Phase = 'entities' | 'variables' | 'world';
@@ -12,7 +13,7 @@ type WorldResult = NonNullable<TurnDraft['world']>['result'];
 
 export function dollCommand(state: GameState, command: DomainCommand, phase: Phase,
   sceneLocation: string | null = state.protagonist.locationId): DomainCommand | undefined {
-  if (state.system?.templateId !== 'doll') return command;
+  if (!hasSystemCapability(state.system?.templateId, 'privateCompanion')) return command;
   const privateId = (id: string) => isProtagonistOnly(state.npc[id]);
   const protectedTarget = 'npcId' in command && privateId(command.npcId);
   if (protectedTarget && (phase === 'world' || command.type === 'RegisterContact' || command.type === 'RecordPhoneMessage')) return;
@@ -43,7 +44,7 @@ export function dollCommand(state: GameState, command: DomainCommand, phase: Pha
 
 export function dollVariableResult(state: GameState, result: VariableCandidate['result'], phase: 'entities' | 'variables',
   sceneLocation: string | null = state.protagonist.locationId) {
-  if (state.system?.templateId !== 'doll') return result;
+  if (!hasSystemCapability(state.system?.templateId, 'privateCompanion')) return result;
   const previous = result.settlement?.skipped ?? [];
   const rejected = new Set<string>();
   const accepted = result.commands.map(command => dollCommand(state, command, phase, sceneLocation));
@@ -123,7 +124,7 @@ function dollWorldResult(state: GameState, result: WorldResult) {
 
 /** Recheck persisted candidate envelopes without mutating their provenance or granting a downstream write. */
 export function effectiveDollDraft(state: GameState, draft: TurnDraft): TurnDraft {
-  if (state.system?.templateId !== 'doll') return draft;
+  if (!hasSystemCapability(state.system?.templateId, 'privateCompanion')) return draft;
   let next = draft;
   if (draft.entities) {
     const result = dollVariableResult(state, draft.entities.result, 'entities', draft.useVariableStage ? null : undefined);

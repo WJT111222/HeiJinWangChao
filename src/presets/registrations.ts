@@ -45,8 +45,8 @@ export const registrations: PresetRegistration[] = [
     read: async () => adaptHuluPreset((await import('./huluhulu/v1.2.5.json?raw')).default, huluhulu125.id) },
   { definition: corridor, console: 'corridor', readsPresetVariables: false,
     scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables) : null,
-    read: async () => adaptCorridorPreset((await import('./corridor/v0.86-2.json?raw')).default) },
+    read: async () => adaptCorridorPreset((await import('./corridor/v0.86-2.json?raw')).default, corridor.id) },
   { definition: corridor091, console: 'corridor', readsPresetVariables: false,
     scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables, corridor091.version) : null,
-    read: async () => adaptCorridorPreset((await import('./corridor/v0.91_3.json?raw')).default) },
+    read: async () => adaptCorridorPreset((await import('./corridor/v0.91_3.json?raw')).default, corridor091.id) },
 ];

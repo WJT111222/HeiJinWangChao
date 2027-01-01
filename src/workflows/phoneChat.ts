@@ -1,4 +1,5 @@
 import { modelJsonOptions } from '../services/ai/modelJsonOptions';
+import { hasSystemCapability } from '../domain/systemFlow/capabilities';
 import { isProtagonistOnly, refersToProtagonistOnly } from '../domain/systemFlow/publicity';
 import { fingerprint } from '../domain/commands';
 import { requireData } from '../domain/common';
@@ -64,7 +65,7 @@ export async function privateChatMessages(
     .map((m) => ({ sender: m.sender, text: m.text, at: m.at, status: m.chatOutcome ?? m.status }));
   const rules = await Promise.all(
     [
-      ...(state.system?.templateId === 'doll' ? ['phone.doll_chat'] : []),
+      ...(hasSystemCapability(state.system?.templateId, 'privateCompanion') ? ['phone.doll_chat'] : []),
       'writing.intimacy_boundaries',
       ...(difficulty === 'relaxed' ? [] : ['writing.difficulty_' + difficulty]),
     ].map(id => readEffectivePrompt(id)),

@@ -4,6 +4,7 @@ import { keepRecordedTimes } from './events/recordedTimes';
 import { appendHistory } from './history/recording';
 import { isInitialCompanion } from './npc/initialCompanions';
 import { RegisterContactInputSchema, setNpcPhoneContact } from './npc/contacts';
+import { hasSystemCapability } from './systemFlow/capabilities';
 import { dollCommand } from './systemFlow/dollCommands';
 import { isProtagonistOnly } from './systemFlow/publicity';
 import { systemCommandSchemas } from './systemFlow/schema';
@@ -289,7 +290,7 @@ export function applySystemDelivery(state: GameState, command: SystemDeliveryCom
 function apply(s: GameState, c: DomainCommand, turnId: string, acknowledgedReceipts: ReadonlySet<string>,
   pendingSceneClock = false, worldStart?: string, systemBase?: GameState, sceneLocation = s.protagonist.locationId,
   rejectPregnancy?: Parameters<typeof applyHarem>[4]) {
-  if (s.system?.templateId === 'doll') {
+  if (hasSystemCapability(s.system?.templateId, 'privateCompanion')) {
     const allowed = dollCommand(s, c, 'variables', pendingSceneClock ? null : sceneLocation);
     requireData(allowed, 'STAGE_PERMISSION', '仅主角可见的人物不能写入他人认知或独立更改所在位置');
     c = allowed;
