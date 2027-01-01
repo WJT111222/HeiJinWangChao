@@ -1,9 +1,10 @@
+import { hasSystemCapability } from '../../domain/systemFlow/capabilities';
 import type { SystemConfig } from '../../domain/systemFlow/schema';
 import { customStatIds, newCustomStat } from '../../domain/systemFlow/configEditing';
 import { SystemNumberField } from './SystemNumberField';
 
 export function SystemStatEditor({ config, update }: { config: SystemConfig; update: (fields: Partial<SystemConfig>) => void }) {
-  const custom = config.templateId === 'custom';
+  const custom = hasSystemCapability(config.templateId, 'customStats');
   const available = customStatIds.find(id => !config.stats.some(s => s.id === id));
   function remove(id: string) {
     update({ stats: config.stats.filter(s => s.id !== id),

@@ -1,3 +1,4 @@
+import { hasSystemCapability } from '../domain/systemFlow/capabilities';
 import { systemFlowTextOperations } from '../domain/systemFlow/protocol';
 import { systemFlags } from '../domain/systemFlow/rules';
 import { systemDeliveryFormat, systemPriceRanges } from '../domain/systemFlow/schema';
@@ -19,7 +20,7 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
   const system = state.system!; // selected exclusively by the system-bound manifest activation
   const { name, personality, restrictions, stats, pointSources, taskRules, rewardCaps } = system;
   const activeTasks = system.tasks.filter(task => task.status === 'active');
-  const doll = system.templateId === 'doll' ? system.specialFeatures.doll : undefined;
+  const doll = hasSystemCapability(system.templateId, 'privateCompanion') ? system.specialFeatures.doll : undefined;
   const person = doll?.npcId ? state.npc[doll.npcId] : undefined;
   const data = { name, personality, restrictions, stats, activeTasks, ...(doll ? { doll: {
     npcId: doll.npcId, name: person?.name ?? doll.name, appearance: person?.appearance ?? doll.appearance,
@@ -39,7 +40,7 @@ export function systemFlowBlock(input: ComposeInput, rule: string): string {
     const entries = Object.entries(textPaths).flatMap(([path, value]) => {
       if (path === 'proposeTask' && !canIssue || path === 'updateTask' && !activeTasks.length || path === 'restockShop' && !needsStock ||
           path === 'adjustStat' && !stats.some(stat => stat.id !== 'points')) return [];
-      const schema = path === 'proposeTask' && system.templateId === 'red'
+      const schema = path === 'proposeTask' && hasSystemCapability(system.templateId, 'adultWomenOnlyTasks')
         ? taskPayload('npcId,participantNpcIds?,') : value;
       return [`set system.${path} = ${schema}`];
     });

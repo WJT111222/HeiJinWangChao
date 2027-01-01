@@ -8,6 +8,7 @@ import { pendingOpeningClock } from '../openingTime';
 import type { GameState } from '../state';
 import { hash53 } from '../worldbook/triggerSupport';
 import { checkRedParticipants, settleAttentionDecay } from './autonomous';
+import { hasSystemCapability } from './capabilities';
 import { addSystemRecord as addRecord, systemPoints } from './records';
 import { SystemTaskSchema } from './schema';
 import type { SystemCommand, SystemDelivery, SystemProduct, SystemReward, SystemState, SystemTask } from './schema';
@@ -192,7 +193,7 @@ export function restockSystemShop(state: GameState, products: readonly SystemPro
 }
 
 export function attentionConversion(system: SystemState) {
-  if (system.templateId !== 'clown') return undefined;
+  if (!hasSystemCapability(system.templateId, 'attentionConversion')) return undefined;
   const rate = system.pointSources.find(source => source.kind === 'stat' && source.statId === 'attention' && source.consume);
   const stat = system.stats.find(s => s.id === 'attention');
   if (!stat || rate?.kind !== 'stat') return undefined;

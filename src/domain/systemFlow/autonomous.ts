@@ -4,6 +4,7 @@ import { preflightClock } from '../localTime';
 import type { DomainCommand } from '../commands';
 import { pendingOpeningClock } from '../openingTime';
 import type { GameState } from '../state';
+import { hasSystemCapability } from './capabilities';
 import { addSystemRecord, systemPoints } from './records';
 import type { SystemState, SystemTask } from './schema';
 
@@ -12,7 +13,7 @@ export function isAdultWoman(npc?: { age?: number; gender?: string }) {
 }
 
 export function checkRedParticipants(state: GameState, task: Pick<SystemTask, 'npcId' | 'participantNpcIds'>) {
-  if (state.system?.templateId !== 'red') return;
+  if (!hasSystemCapability(state.system?.templateId, 'adultWomenOnlyTasks')) return;
   const ids = [task.npcId, ...(task.participantNpcIds ?? [])];
   requireData(ids.every(id => id && Object.hasOwn(state.npc, id) && isAdultWoman(state.npc[id])),
     'SYSTEM_TASK_TARGET', '红颜任务的目标和参与者须引用已明确成年的女性人物');
@@ -33,7 +34,7 @@ function elapsed(start: string, end: string, hours: number, zone?: string) {
 
 export function settleAttentionDecay(state: GameState, start: string, turnId: string) {
   const system = state.system;
-  if (system?.templateId !== 'clown' || start === pendingOpeningClock || state.openingTimePending) return;
+  if (!hasSystemCapability(system?.templateId, 'attentionDecay') || start === pendingOpeningClock || state.openingTimePending) return;
   const stat = system.stats.find(s => s.id === 'attention');
   if (!stat) return;
   const progress = system.sourceProgress ??= {};
@@ -71,8 +72,8 @@ export function settleSystemSources(state: GameState, before: GameState, turnId:
     const progress = system.sourceProgress ??= {};
     const claimed = progress.affinity ??= {};
     for (const npc of Object.values(state.npc)) {
-      if (system.templateId === 'doll' && npc.id !== system.specialFeatures.doll?.npcId) continue;
-      if (system.templateId === 'red' && !isAdultWoman(npc)) continue;
+      if (hasSystemCapability(system.templateId, 'companionOnlyAffinity') && npc.id !== system.specialFeatures.doll?.npcId) continue;
+      if (hasSystemCapability(system.templateId, 'adultWomenOnlyAffinity') && !isAdultWoman(npc)) continue;
       if (isInitialCompanion(state, npc.id) && !npc.affinityConfirmed) continue;
       const paid = Object.hasOwn(claimed, npc.id) ? claimed[npc.id] : [];
       for (const level of levels) {

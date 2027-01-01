@@ -4,6 +4,7 @@ import type { KeyboardEvent } from 'react';
 import type { GameState } from '../../domain/state';
 import { formatAmount } from '../../domain/economy/money';
 import { pendingOpeningClock } from '../../domain/openingTime';
+import { hasSystemCapability } from '../../domain/systemFlow/capabilities';
 import { systemDollId } from '../../domain/systemFlow/doll';
 import { attentionConversion, systemPoints } from '../../domain/systemFlow/rules';
 import { stageResponses } from '../../services/ai/stageResponses';
@@ -68,7 +69,7 @@ export function SystemTurnNotice({ records, system, dollName }: { records?: Syst
     <ul>{records.map(record => <li key={record.id} data-event={record.source === 'conversion' ? 'redeemed' : record.kind}>
       <span className="system-event-tag">{record.source === 'conversion' ? '兑换' : eventTag[record.kind]}</span>
       <span>{record.text}</span></li>)}</ul>
-    {system.templateId === 'doll' && dollName && <p className="system-signature">—— {dollName}</p>}
+    {hasSystemCapability(system.templateId, 'privateCompanion') && dollName && <p className="system-signature">—— {dollName}</p>}
   </section>;
 }
 
@@ -129,7 +130,7 @@ export function SystemFlowPanel({ system, state, shop, busy, sceneEnabled, onClo
   const automaticRules = [
     system.pointSources.some(source => source.kind === 'affinity') && '好感档位奖励',
     system.pointSources.some(source => source.kind === 'periodic') && '定时发放',
-    system.templateId === 'clown' && '关注度衰减',
+    hasSystemCapability(system.templateId, 'attentionDecay') && '关注度衰减',
   ].filter(Boolean).join('、');
   function changeTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const keys: Record<string, number> = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 };

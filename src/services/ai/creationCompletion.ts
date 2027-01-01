@@ -2,6 +2,7 @@ import type { OfficialEdition } from '../../domain/worldbook/mainWorldbook';
 import { modelJsonOptions } from './modelJsonOptions';
 import type { JsonRepairOptions } from '../validation/jsonSyntax';
 import { carryFailureDiagnostic } from './failureDiagnostic';
+import { hasSystemCapability } from '../../domain/systemFlow/capabilities';
 import { customStatIds } from '../../domain/systemFlow/configEditing';
 import { CustomTalentFieldsSchema, talentFieldLimits, type CustomTalentFields } from '../../domain/protagonist/customTalent';
 import { systemLimits, type SystemConfig } from '../../domain/systemFlow/schema';
@@ -96,7 +97,7 @@ export async function completeCreation(
   if (options.signal.aborted) throw new AiError('cancelled');
   const payload = kind === 'city' ? {...fields, foundation} : { person, ...fields, foundation,
     ...(input.kind === 'talent' ? { limits: talentFieldLimits } : {}),
-    ...(input.kind === 'system' ? { limits: systemLimits, ...(input.config.templateId === 'custom' ? { customStatIds } : {}) } : {}),
+    ...(input.kind === 'system' ? { limits: systemLimits, ...(hasSystemCapability(input.config.templateId, 'customStats') ? { customStatIds } : {}) } : {}),
     ...(kind === 'worldview' ? { initialScale: input.initialScale ?? {}, scaleCountingRule } : {}) };
   const messages = [
     ...(prompt.trim() ? [{ role: 'system' as const, content: prompt }] : []),
