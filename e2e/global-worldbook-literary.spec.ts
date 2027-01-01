@@ -1,7 +1,7 @@
 import { expect, test } from './helpers/test';
 
 const presets = ['peinture-1118', 'peinture-1124', 'peinture-1203', 'peinture-1228', 'meowssiah', 'meowssiah-219',
-  'huluhulu-120', 'huluhulu-125', 'creation-corridor-086', 'creation-corridor-091-3'];
+  'huluhulu-120', 'huluhulu-125', 'creation-corridor-086', 'creation-corridor-091-3', 'xia-jin-liang-yuan-41-beta'];
 
 const scenes = {
   v2: { worldClock: '2026-12-20T23:40:00-08:00', timeZone: 'America/Los_Angeles', utcOffset: '-08:00',
@@ -98,7 +98,11 @@ for (const travel of [false, true]) for (const preset of presets) {
     expect(result.selected).toBe(preset);
     expect(result.registered).toEqual(presets);
     expect(result.samples).toHaveLength(10);
-    if (preset.startsWith('meowssiah')) {
+    if (preset === 'xia-jin-liang-yuan-41-beta') {
+      expect(result.scripts).toEqual([]);
+      expect(result.samples.every(row => row.tools === 0)).toBe(true);
+      expect(result.before).toEqual(Array(result.samples.length).fill(false));
+    } else if (preset.startsWith('meowssiah')) {
       // Both Oracle editions run in their isolated literary session, outside Tavern events.
       expect(result.before).toEqual([]);
       expect(result.samples.every(row => row.tools > 0)).toBe(true);

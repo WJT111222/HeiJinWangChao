@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeXiajinOverride, xiajinExcludedIds, xiajinId } from './xiajinLiangyuan/config';
 
 const messageRole = z.enum(['system', 'user', 'assistant']);
 const entry = z.looseObject({
@@ -114,6 +115,7 @@ function applyScriptPreferences(nodes: Record<string, unknown>[], edits: Package
 }
 
 function buildPreset(raw: string, definition: PresetDefinition, data: PresetData, overrides?: PackageOverride) {
+  if (definition.id === xiajinId && overrides) overrides = normalizeXiajinOverride(overrides);
   const tables = data.prompt_order.filter((table) => table.character_id === 100001);
   if (tables.length !== 1) throw new Error('预设需要唯一的 100001 顺序表');
   const byId = new Map(data.prompts.map((item) => [item.identifier, item]));
@@ -152,7 +154,22 @@ function buildPreset(raw: string, definition: PresetDefinition, data: PresetData
   return { definition, raw, data, scripts, entries, sampling };
 }
 export function loadPreset(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {
-  return buildPreset(raw, definition, resource.parse(JSON.parse(raw)), overrides);
+  const source = JSON.parse(raw) as PresetData;
+  if (definition.id === xiajinId) {
+    // Keep external packages and raw exports subject to the same exclusions as the built-in.
+    const available = (item: { identifier: string }) => !xiajinExcludedIds.includes(item.identifier);
+    if (source.prompts.some(p => !available(p)) || source.extensions?.tavern_helper
+      || source.prompt_order.some(table => table.order.some(row => !available(row)))) {
+      source.prompts = source.prompts.filter(available);
+      for (const table of source.prompt_order) table.order = table.order.filter(available);
+      delete source.extensions?.tavern_helper;
+      raw = JSON.stringify(source);
+    }
+  }
+  const data = resource.parse(source);
+  // The package's tool preference is metadata. This version has no executable tools.
+  if (definition.id === xiajinId) data.function_calling = false;
+  return buildPreset(raw, definition, data, overrides);
 }
 export type LoadedPreset = ReturnType<typeof loadPreset>;
 
@@ -188,7 +205,8 @@ export function syncPromptView(target: PresetData, view: LoadedPreset) {
 /** 保留输入 JSON 的未识别字段与缺省形状。原件导出直接取 raw。 */
 export function exportWithOverrides(raw: string, definition: PresetDefinition, overrides?: PackageOverride) {
   const view = loadPreset(raw, definition, overrides);
-  const output = JSON.parse(raw) as PresetData;
+  if (definition.id === xiajinId && overrides) overrides = normalizeXiajinOverride(overrides);
+  const output = JSON.parse(view.raw) as PresetData;
   Object.assign(output, overrides?.sampling);
   if (overrides?.entryOrder) syncPromptView(output, view);
   else {

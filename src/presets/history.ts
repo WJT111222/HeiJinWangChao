@@ -2,6 +2,8 @@ import type { LoadedPreset } from './package';
 import type { AiMessage } from '../services/ai/protocols';
 import { isCorridor } from './corridor/versions';
 import { corridorHistory } from './corridor/regex';
+import { xiajinId } from './xiajinLiangyuan/config';
+import { xiajinHistory } from './xiajinLiangyuan/regex';
 
 type HistoryTransform = (messages: AiMessage[], preset: LoadedPreset) => AiMessage[];
 const transforms = new Map<string, HistoryTransform>();
@@ -35,6 +37,7 @@ export function historyForSending(messages: AiMessage[], preset: LoadedPreset, s
   // A preset may project continuity into the outgoing copy. Saved journal pages stay untouched.
   const transform = transforms.get(preset.definition.id);
   const outbound = transform ? transform(structuredClone(messages), preset) : messages;
+  if (preset.definition.id === xiajinId) return xiajinHistory(outbound, preset);
   if (isCorridor(preset.definition.id)) return corridorHistory(outbound, preset, summaries);
   const rules = (preset.data.extensions?.regex_scripts ?? [])
     .filter((rule) => !rule.disabled && rule.promptOnly && rule.placement.includes(2))

@@ -1,5 +1,7 @@
 import { isCorridor } from '../corridor/versions';
 import { corridorResponse } from '../corridor/response';
+import { xiajinId } from '../xiajinLiangyuan/config';
+import { xiajinResponse } from '../xiajinLiangyuan/response';
 
 const transforms = new Map<string, (text: string) => string>();
 
@@ -9,5 +11,8 @@ export function setPresetResponseTransform(id: string, transform?: (text: string
 }
 
 export function presetResponseText(id: string, text: string, actionOptions?: boolean) {
-  return transforms.get(id)?.(text) ?? (isCorridor(id) ? corridorResponse(text, actionOptions) : text);
+  const transformed = transforms.get(id)?.(text);
+  if (transformed !== undefined) return transformed;
+  if (id === xiajinId) return xiajinResponse(text, actionOptions);
+  return isCorridor(id) ? corridorResponse(text, actionOptions) : text;
 }

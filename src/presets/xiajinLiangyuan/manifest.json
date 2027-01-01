@@ -1,0 +1,16 @@
+{
+  "id": "xia-jin-liang-yuan-41-beta",
+  "title": "夏瑾/梁元 v4.1 Beta",
+  "author": "Mj.",
+  "version": "4.1-beta-1214-heijin.1",
+  "sourceVersion": "1214 Beta",
+  "sourceTitle": "【夏瑾/梁元】Mj二创版",
+  "credits": { "architecture": ["haruki", "Apoieo", "月粉"], "options": ["眠そうな雨"] },
+  "recommended": ["DeepSeek", "GLM"],
+  "sourceBytes": 232108,
+  "sourceSha256": "7b82091ddc31c94656c1cac467acf53d5a36e7e4f2cd227fb0cf731f23d22eb2",
+  "resourceSha256": "2a75b5acc442c48d994315ea3ca5f491fefa1d83ad7b22579094757747ae1e09",
+  "adaptation": "移除两个指定的 prefix 条目及其顺序引用，保留 68 项资源与 66 项顺序。未排序的两项仅作元数据。",
+  "limitations": "仅按主正则列表运行，界面美化由王朝安全展示。无助手脚本，不执行交互代码或外部上报。预填充使用配套模板，模型能力和调用权限沿用玩家渠道。",
+  "lockedOff": []
+}

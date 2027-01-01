@@ -166,12 +166,14 @@ export class StoryStage {
       let stream = new StoryStream(streamTags);
       // 续写：先把已写部分放进显示流；续写开头缓冲到能确定拼接方式，去掉重复后再显示。
       let narrative = continuation ? stream.push(partial) : '';
-      let preview = continuation ? new ContinuationPreview(partial) : undefined;
+      const beginPreview = () => continuation
+        ? streamTags?.continuationPreview?.(partial) ?? new ContinuationPreview(partial) : undefined;
+      let preview = beginPreview();
       let showingProvisional = false;
       const resetReader = () => {
         stream = new StoryStream(streamTags);
         narrative = continuation ? stream.push(partial) : '';
-        preview = continuation ? new ContinuationPreview(partial) : undefined;
+        preview = beginPreview();
       };
       const pushDelta = (delta: string) => {
         const shown = preview ? preview.push(delta) : delta;
@@ -299,7 +301,7 @@ export class StoryStage {
         }
         saving = true;
         attempt.saving();
-        input.onProgress?.({ phase: 'saving', readingPhase: streaming ? 'body' : 'waiting', narrative: streaming ? story.narrative : '' });
+        input.onProgress?.({ phase: 'saving', readingPhase: streaming ? 'body' : 'waiting', narrative: streaming ? (streamTags?.reading?.(story.narrative) ?? story.narrative) : '' });
         // 网络从不放入 IDB 事务；整份草稿用现有乐观锁原子替换。
         const saved = selection
           ? await this.repository.saveRecoveredStory!(draft,story,selection,attempt.signal,lease,response.storyWriting,note?.id)

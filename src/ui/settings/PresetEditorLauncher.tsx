@@ -6,6 +6,7 @@ import { builtInPresets, captureStoryPreset, presetConsole } from '../../presets
 const PeintureSettings = lazy(() => import('./PeintureSettings'));
 const OracleConsole = lazy(() => import('./meowssiah/OracleConsole'));
 const LiteraryPresetEditor = lazy(() => import('./LiteraryPresetEditor'));
+const XiajinSettings = lazy(() => import('./XiajinSettings'));
 const CorridorSettings = lazy(() => import('./CorridorSettings'));
 
 export function PresetEditorLauncher({ state }: { state?: GameState }) {
@@ -34,6 +35,7 @@ export function PresetEditorLauncher({ state }: { state?: GameState }) {
       case 'wave': return <PeintureSettings {...props} state={state} showClock={event === 'heijin:open-preset-clock'}/>;
       case 'oracle': return <OracleConsole {...props} key={definition.id + state?.saveId} saveId={state?.saveId}/>;
       case 'corridor': return <CorridorSettings {...props} openControls={corridorPanel}/>;
+      case 'xiajin': return <XiajinSettings {...props} key={definition.id}/>;
       case 'hulu': return <LiteraryPresetEditor {...props} key={definition.id} grouped eyebrow="HULUHULU" subtitle={definition.title.replace('呼噜呼噜', '内置正文预设')}/>;
       default: return <LiteraryPresetEditor {...props}/>;
     }

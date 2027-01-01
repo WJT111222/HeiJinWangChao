@@ -14,13 +14,14 @@ import corridor from './corridor/manifest.json';
 import corridor091 from './corridor/manifest-091-3.json';
 import { adaptCorridorPreset } from './corridor/compat';
 import { corridorPreferences, corridorScript } from './corridor/config';
+import xiajin from './xiajinLiangyuan/manifest.json';
 import type { PresetDefinition } from './package';
 
 export interface PresetRegistration<T extends PresetDefinition = PresetDefinition & { title: string; author: string }> {
   definition: T;
   read: () => Promise<string>;
   // Only dedicated consoles opt in. All registrations include the shared entry editor.
-  console?: 'wave' | 'oracle' | 'hulu' | 'corridor';
+  console?: 'wave' | 'oracle' | 'hulu' | 'corridor' | 'xiajin';
   // Return null for UI-only scripts. Other presets can consume their full settings by default.
   scriptInputs?: (id: string, variables: Record<string, unknown>) => unknown;
   readsPresetVariables?: boolean;
@@ -49,4 +50,6 @@ export const registrations: PresetRegistration[] = [
   { definition: corridor091, console: 'corridor', readsPresetVariables: false,
     scriptInputs: (id, variables) => id === corridorScript ? corridorPreferences(variables, corridor091.version) : null,
     read: async () => adaptCorridorPreset((await import('./corridor/v0.91_3.json?raw')).default, corridor091.id) },
+  { definition: xiajin, console: 'xiajin', readsPresetVariables: false,
+    read: async () => (await import('./xiajinLiangyuan/v4.1-beta.json?raw')).default },
 ];
