@@ -195,3 +195,13 @@ it('普通多段重复句不参与续写去重，临时提纲和状态栏不进�
   expect(stream.push(raw)).toBe(text);
   expect(parse(raw)).toMatchObject({ planning: '公开标签', story: { narrative: text } });
 });
+
+it.each(['票价 3 < 5 元。', '潮高 6 > 5 米。', '旧价3<5，新价8>6。'])('无标签正文保留比较符 %s', text => {
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  let seen = '';
+  for (const delta of text + tail) seen = stream.push(delta);
+  expect(seen).toBe(text);
+  expect(parse(text + tail).story.narrative).toBe(text);
+  expect(xiajinPartial(text)).toBe('<正文>' + text);
+  expect(presetResponseText(manifest.id, '<unknown>' + text + tail)).toBe('<unknown>' + text + tail);
+});

@@ -51,10 +51,14 @@ export function xiajinContinuation(text: string) {
   return separate(text, true).text;
 }
 
+// Match the stream reader's literal '<' before whitespace or a digit.
+// A real tag boundary still belongs to the envelope parser.
+const plainPrefix = /^(<thinking>.*?<\/thinking>)?((?:[^<]|<(?=[\d\s]))+)(?=<短期记忆>|$)/s;
+
 export function xiajinPartial(input: string) {
   const { text } = separate(input);
-  const plain = /^(<thinking>.*?<\/thinking>)?([^<>]+)$/s.exec(text);
-  return plain && isPlain(plain[2]) ? (plain[1] ?? '') + '<正文>' + plain[2] : text;
+  const plain = plainPrefix.exec(text);
+  return plain && plain[0].length === text.length && isPlain(plain[2]) ? (plain[1] ?? '') + '<正文>' + plain[2] : text;
 }
 
 export function xiajinStatus(text: string) {
@@ -66,8 +70,8 @@ export function xiajinResponse(input: string, actions = false) {
   let text = response.text;
   // Plain prose still requires the normal host summary and final validation.
   // Leave incomplete tagged bodies to the existing transport-aware recovery.
-  const plain = /^(<thinking>.*?<\/thinking>)?([^<>]+)(?=<短期记忆>)/s.exec(text);
-  if (plain && isPlain(plain[2])) {
+  const plain = plainPrefix.exec(text);
+  if (plain && plain[0].length < text.length && isPlain(plain[2])) {
     text = (plain[1] ?? '') + '<正文>' + plain[2] + '</正文>' + text.slice(plain[0].length);
   }
   if (!actions) return text.replace(/<行动选项>.*?<\/行动选项>/gs, '');
