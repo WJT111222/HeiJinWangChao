@@ -1,5 +1,6 @@
 import { selectVariableDomains } from './variableDomains';
 import { selectWorldDomains } from './worldDomains';
+import { workflowStages } from '../domain/workflowStages';
 import { projectTurn } from '../domain/turnProjection';
 import { usesSpreset } from '../presets/spreset/definition';
 import { captureAssistantSelection } from '../presets/library';
@@ -17,7 +18,7 @@ import { isGeminiCompatible, type AiConfig, type AiStage } from '../services/ai/
 import { cotSupported, resolveModelRoute } from '../services/ai/snapshot';
 import { safeAiError } from '../services/ai/errors';
 
-export const inspectionStages: AiStage[] = ['story', 'entities', 'variables', 'world'];
+export const inspectionStages: AiStage[] = [...workflowStages];
 export function previewRoute(config: AiConfig, stage: AiStage) {
   try {
     const { channel, model } = resolveModelRoute(config, stage);

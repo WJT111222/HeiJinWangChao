@@ -1,3 +1,4 @@
+import { workflowStages } from '../domain/workflowStages';
 import { officialEditionSchema, officialResources } from '../domain/worldbook/mainWorldbook';
 import { STORY_STYLE_IDS } from '../ui/settings/storyStyles';
 import { z } from 'zod';
@@ -223,7 +224,7 @@ export const PromptManifestSchema = z
         );
       }
     }
-    for (const stage of ['story', 'entities', 'variables', 'world'] as const) {
+    for (const stage of workflowStages) {
       for (const mode of ['opening', 'regular'] as const) {
         const main = modules.filter(
           (m) => m.category === 'stage' && m.applicableStages.includes(stage) && m.modes.includes(mode),
