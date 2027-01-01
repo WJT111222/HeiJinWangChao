@@ -1,6 +1,7 @@
 import type { GenerationReceipt } from './generationReceipt';
 import type { LegacyContinuationConsent } from '../../workflows/legacyContinuation';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { workflowStages } from '../../domain/workflowStages';
 import type { TurnDraft } from '../../domain/drafts';
 import { browserAiInputs } from '../../services/ai/credentials';
 import type { CompanionProfile } from '../../services/local/companionProfile';
@@ -87,7 +88,7 @@ export function useTurnGeneration(
           if (token.current === id) {
             // Only a newly saved ready stage retires its earlier diagnostic errors.
             // A ready candidate by itself must not hide a later failed preflight.
-            for (const stage of ['story', 'entities', 'variables', 'world'] as const)
+            for (const stage of workflowStages)
               if (next.stageStatus[stage] === 'ready' && observed.stageStatus[stage] !== 'ready')
                 onRuntimeEvent?.(stage, 'completed', undefined, expected.turnId);
             observed = next;

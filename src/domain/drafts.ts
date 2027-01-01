@@ -1,3 +1,4 @@
+import { candidateStageNames, workflowStages } from './workflowStages';
 import { MomentPending } from './momentActions';
 import { ChatPending, ChatFreeze, sameChatFreeze } from './phoneChat';
 import { hasVisibleNarrative } from './storyContent';
@@ -32,11 +33,11 @@ const candidateBase = {
   requestRevision: CountSchema.default(0),
   validation: z.enum(['preview', 'validated']),
 };
-const StageSchema = z.enum(['entities', 'variables', 'world']);
+const StageSchema = z.enum(candidateStageNames);
 const RequestedStagesSchema = z.array(StageSchema).refine((stages) => new Set(stages).size === stages.length, '补算阶段重复');
 export type DraftStage = z.infer<typeof StageSchema>;
 export const candidateStages = StageSchema.options;
-export const workflowStages = ['story', ...candidateStages] as const;
+export { workflowStages };
 export const stageSwitch = { entities: 'useEntityStage', variables: 'useVariableStage', world: 'useWorldStage' } as const;
 const candidateStatus = z.enum(['pending', 'preview', 'ready', 'failed', 'skipped']);
 const candidateFields = {
@@ -64,7 +65,7 @@ const draftSchema = z.strictObject({
   }),
   legacyNotificationRecovery: LegacyNotificationRecoverySchema.optional(),
   failures: z.array(z.strictObject({
-    stage: z.enum(['story', 'entities', 'variables', 'world']), attempt: CountSchema,
+    stage: z.enum(workflowStages), attempt: CountSchema,
     storyRevision: CountSchema, errorCode: TextSchema, retryable: z.boolean(), cityScale: z.unknown().optional(), // 兼容移除开局规模验收前已保存的失败详情。
   })),
   // 正文被截断时已收到的原始输出（已隐藏凭证），供玩家点「续写正文」从断点接着写。可选字段：旧草稿没有它照常可用。

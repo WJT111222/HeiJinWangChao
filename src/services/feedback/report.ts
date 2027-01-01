@@ -1,4 +1,5 @@
 import { safeConfigDiagnostic } from '../ai/configDiagnostic';
+import { workflowStages } from '../../domain/workflowStages';
 import { isEntityDependencyReason } from '../../domain/entityDependencyError';
 import { PRODUCT_VERSION } from '../../app/product';
 import { runtimeLogResponseId, type RuntimeLogEntry } from '../../ui/game/runtimeLog';
@@ -34,7 +35,7 @@ export class FeedbackCorrelation {
       if (response?.text) linkStoredOutput(entry, response);
       return;
     }
-    if (!turnId || !entry.scope || !['story', 'entities', 'variables', 'world'].includes(entry.stage)) return;
+    if (!turnId || !entry.scope || !workflowStages.some(stage => stage === entry.stage)) return;
     const key = `${entry.scope.turnRef}:${entry.stage}`;
     const records = stageResponses.getSnapshot().filter(record =>
       record.saveId === saveId && record.turnId === turnId && record.stage === entry.stage);
