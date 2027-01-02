@@ -1065,3 +1065,32 @@ test('小黑书错误日志区分网络、HTTP、空响应、超时与话题帖�
   await postLogs.last().getByText('诊断详情').click();
   await expect(postLogs.last()).toContainText('"code": "post_count"');
 });
+
+test('小黑书展开失败时，浮生提醒消失前仍可返回列表和游戏', async ({ page, context }) => {
+  await seedChat(page, 'day', true);
+  await context.route('https://phone-fixture.invalid/**', route => route.fulfill({ json: bookReply('[]') }));
+  await page.goto('/#game/phone-fixture');
+  await page.reload();
+  await page.locator('[data-phone-entry]:visible').click();
+  const phone = page.getByRole('dialog', { name: '林舟的手机 · 游戏内' });
+  await phone.getByRole('button', { name: /小黑书 · 与你有关/ }).click();
+  await expect(phone.getByRole('alert')).toContainText('展开失败');
+  const notice = page.locator('.fault-notice');
+  await expect(notice).toBeVisible();
+  const back = phone.getByRole('button', { name: '返回上一页' });
+  const exit = phone.getByRole('button', { name: '返回游戏' });
+  for (const button of [back, exit]) {
+    await expect(button).toBeEnabled();
+    expect(await button.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return [0.25, 0.5, 0.75].every(x =>
+        element.contains(document.elementFromPoint(box.left + box.width * x, box.top + box.height / 2)));
+    })).toBe(true);
+  }
+  await back.click();
+  await expect(phone.getByRole('button', { name: '返回手机主屏' })).toBeVisible();
+  await expect(notice).toBeVisible();
+  await exit.click();
+  await expect(phone).toBeHidden();
+  await expect(notice.getByRole('button', { name: '查看原因' })).toBeVisible();
+});
