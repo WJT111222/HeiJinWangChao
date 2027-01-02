@@ -6,6 +6,27 @@ const planning = ['thinking', 'planning', 'think', '｜begin▁of▁thinking｜'
 const body = ['正文', 'content'];
 const hidden = ['suggestions', 'disclaimer', '状态栏', 'script', 'style', 'iframe',
   ...[...'一二三四五六'].map(n => '第' + n + '个选项')];
+const structuralNames = new Set([...planning, ...body, ...hidden, 'reader-response']);
+
+// The same '<' can precede a right operand or a tag. A delta ending in
+// '<C' is ambiguous until the next character, unlike a finished prose span.
+export function isXiajinComparison(left: string, pending: string, complete: boolean) {
+  if (/^<[\d\s=]/.test(pending)) return true;
+  if (!/\w$/.test(left)) return false;
+  const operand = /^<([a-z_]\w*)/i.exec(pending);
+  if (!operand || structuralNames.has(operand[1].toLowerCase())) return false;
+  const rest = pending.slice(operand[0].length);
+  if (!rest) return complete;
+  if (!/^\s/.test(rest)) return !/^[:/>-]/.test(rest);
+
+  // A later '>' can belong to the next comparison. Require a left operand
+  // there, and do not treat an attribute assignment as a comparison.
+  const boundary = rest.search(/[<>]/);
+  if (boundary < 0) return complete;
+  if (rest[boundary] === '<') return true;
+  const clause = rest.slice(0, boundary);
+  return !clause.includes('=') && /\w\s*$/.test(clause);
+}
 
 // Retain incomplete markup until the next delta. Parse side channels only
 // at complete boundaries. Never run an option regex on a partial answer.
@@ -58,16 +79,12 @@ class XiajinStream {
         this.bodyStarted = true;
         continue;
       }
-      // Punctuation after a right operand disambiguates A<B，... before a
-      // later '>' arrives. Keep possible tag names and attributes buffered.
-      const token = /^<([^<>]*)([<>])/.exec(this.pending);
-      const comparison = /\w$/.test(this.prose) && /^<[a-z]/i.test(this.pending)
-        && (token?.[2] === '<' || /^<\w+(?=[^\w\s:/>-])/.test(this.pending));
-      if (/^<[\d\s=]/.test(this.pending) || comparison) {
+      if (isXiajinComparison(this.prose, this.pending, false)) {
         this.prose += '<';
         this.pending = this.pending.slice(1);
         continue;
       }
+      const token = /^<([^<>]*)([<>])/.exec(this.pending);
       if (!token) break;
       // A broken tag such as </con before the next field is not prose.
       if (token[2] === '<') { this.ended = true; break; }

@@ -303,3 +303,52 @@ it('P2-02 比较符后遇到残缺正文闭合时不展示半个标签', () => {
   stream.push('<content>A<B</con');
   expect(stream.push(lessonTail)).toBe(expected);
 });
+
+it.each([
+  '黑板上写着 A<B<C', 'A<C', 'A<B<C', 'A<CO', 'A<CON', 'A<C 且 B>D', '3<5<8',
+  '已知 A<B 且 C>D，求解。', 'A<B 且 C>D', 'A<B && C>D', 'A<=B 且 C>=D',
+  'A<B，C>D', 'A < B 且 C > D', '3<5，8>6', 'left<right and total>limit',
+])('R2 正式正文与流式比较表达式 %s', text => {
+  const body = '<content>' + text + '</content>';
+  const raw = body + lessonTail;
+  expect(parse(raw).story.narrative).toBe(text);
+  const whole = new StoryStream(presetStreamTags(manifest.id));
+  expect(whole.push(raw)).toBe(text);
+  expect(xiajinContinuation(body)).toBe('<正文>' + text + '</正文>');
+  expect(xiajinPartial('<content>' + text)).toBe('<正文>' + text);
+  expect(xiajinPartial(text)).toBe('<正文>' + text);
+  expect(parse(text + lessonTail).story.narrative).toBe(text);
+  for (const chunks of [raw.split(/(?=[<>])|(?<=[<>])/), [...raw]]) {
+    const stream = new StoryStream(presetStreamTags(manifest.id));
+    let prior = '';
+    for (const chunk of chunks) {
+      const shown = stream.push(chunk);
+      expect(shown.startsWith(prior) && text.startsWith(shown)).toBe(true);
+      prior = shown;
+    }
+    expect(prior).toBe(text);
+  }
+});
+
+it.each(['planning', 'thinking'])('R2 比较与辅助标签相邻，%s 和建议保持隔离', tag => {
+  const raw = '<' + tag + '>提纲 A<C</' + tag + '><content>A<B<C<状态栏>不展示</状态栏>'
+    + '，X<Y && Z>W。</content>' + suggestions + lessonTail;
+  const expected = 'A<B<C，X<Y && Z>W。';
+  expect(parse(raw, true)).toMatchObject({
+    planning: '提纲 A<C',
+    story: { narrative: expected, summary: '老师正在讲课。', variableGuide: [], actionOptions: ['看海', '下船', '等人'] },
+  });
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  for (const char of raw) expect(expected.startsWith(stream.push(char))).toBe(true);
+  expect(stream.push('不可见')).toBe(expected);
+});
+
+it.each(['</c', '</con', '</conten', '</content'])('R2 真实残缺闭合 %s 不误删比较项', close => {
+  const input = '<content>A<CO' + close;
+  expect(xiajinPartial(input)).toBe('<正文>A<CO');
+  expect(xiajinContinuation(input)).toBe('<正文>A<CO');
+  expect(parse(input + lessonTail).story.narrative).toBe('A<CO');
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  for (const char of input + lessonTail) stream.push(char);
+  expect(stream.push('')).toBe('A<CO');
+});

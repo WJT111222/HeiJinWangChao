@@ -1,6 +1,7 @@
 import { storyActionOptionRange } from '../../domain/storyContent';
 import { unwrapCodeFence } from '../../services/validation/codeFence';
 import { manuscript, xiajinMetadata } from './regex';
+import { isXiajinComparison } from './streaming';
 
 const planningOpen = /^\s*<(thinking|planning|think|｜begin▁of▁thinking｜)>/i;
 const planningClose = /<\/(?:thinking|planning|think)>|<｜end▁of▁thinking｜>/i;
@@ -16,7 +17,9 @@ function normalizeBody(text: string) {
     .replace(/<(?:正文>\s*<content|content>\s*<正文)>/gi, '<正文>')
     .replace(/<\/(?:正文>\s*<\/content|content>\s*<\/正文)>/gi, '</正文>')
     .replace(/<(\/?)content\s*>/gi, '<$1正文>')
-    .replace(/<\/?(?:c|co|con|cont|conte|conten|content)(?=\s*(?:<|$))/gi, '');
+    .replace(/<\/?(?:c|co|con|cont|conte|conten|content)(?=\s*(?:<|$))/gi,
+      (fragment: string, offset: number, source: string) =>
+        isXiajinComparison(source.slice(0, offset), fragment, true) ? fragment : '');
 }
 
 function separate(input: string, { continuation = false, actions = true } = {}) {
@@ -61,13 +64,20 @@ export function xiajinContinuation(text: string) {
   return separate(text, { continuation: true }).text;
 }
 
-// Match the stream reader's literal '<' before whitespace or a digit.
-// A real tag boundary still belongs to the envelope parser.
-const plainPrefix = /^(<thinking>.*?<\/thinking>)?((?:[^<]|<(?=[\d\s]))+)(?=<短期记忆>|$)/s;
+// Untagged prose may contain comparisons, but never consume a structural tag.
+function plainPrefix(text: string) {
+  const match = /^(<thinking>.*?<\/thinking>)?(.+?)(?=<短期记忆>|$)/s.exec(text);
+  if (!match) return null;
+  const prose = match[2];
+  for (let i = prose.indexOf('<'); i !== -1; i = prose.indexOf('<', i + 1)) {
+    if (!isXiajinComparison(prose.slice(0, i), prose.slice(i), true)) return null;
+  }
+  return match;
+}
 
 export function xiajinPartial(input: string) {
   const { text } = separate(input);
-  const plain = plainPrefix.exec(text);
+  const plain = plainPrefix(text);
   return plain && plain[0].length === text.length && isPlain(plain[2]) ? (plain[1] ?? '') + '<正文>' + plain[2] : text;
 }
 
@@ -80,7 +90,7 @@ export function xiajinResponse(input: string, actions = false) {
   let text = response.text;
   // Plain prose still requires the normal host summary and final validation.
   // Leave incomplete tagged bodies to the existing transport-aware recovery.
-  const plain = plainPrefix.exec(text);
+  const plain = plainPrefix(text);
   if (plain && plain[0].length < text.length && isPlain(plain[2])) {
     text = (plain[1] ?? '') + '<正文>' + plain[2] + '</正文>' + text.slice(plain[0].length);
   }
