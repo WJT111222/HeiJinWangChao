@@ -33,6 +33,9 @@ export const presetSeriesCatalog: readonly PresetSeries[] = [
       { id: 'creation-corridor-091-3', label: 'v0.91_3' },
       { id: 'creation-corridor-086', label: 'v0.86-2' },
     ] },
+  { id: 'xia-jin-liang-yuan', name: '夏瑾/梁元', seal: '夏', author: 'Mj.',
+    settingsLabel: '夏瑾/梁元设置', settingsDescription: '推荐 DeepSeek / GLM。可调整字数、人称、文风、预填充模板和采样参数。',
+    versions: [{ id: 'xia-jin-liang-yuan-41-beta', label: 'v4.1 Beta' }] },
 ];
 
 /** Groups the given presets by series, keeping catalog order; unknown presets become single-version series. */

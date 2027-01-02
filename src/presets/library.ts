@@ -1,3 +1,4 @@
+import { xiajinId } from './xiajinLiangyuan/config';
 import { oracleId } from './meowssiah/definition';
 import { checkOracle, oracleEdits } from './meowssiah/config';
 import { oracle219Id } from './meowssiah219/definition';
@@ -71,7 +72,7 @@ function configurationText(loaded: LoadedPreset, preset: NonNullable<PresetSelec
     const input = literaryEntry(entry);
     if (version === 3 || input.kind !== 'text') return input;
     // Encode each static template separately to retain the macro parser's full supported depth.
-    return { ...input, text: JSON.stringify(parsePresetTemplate(input.text)) };
+    return { ...input, text: JSON.stringify(parsePresetTemplate(input.text, undefined, preset.definition.id === xiajinId)) };
   });
   const registration = registrationFor(preset.definition.id)!;
   const scripts = scriptOrder(loaded.scripts).filter(script => script.enabled).flatMap(script => {
@@ -80,7 +81,7 @@ function configurationText(loaded: LoadedPreset, preset: NonNullable<PresetSelec
     return variables === null ? [] : [{ id: script.id, module: script.module, content: script.content, variables }];
   });
   return canonicalJson({ entries, scripts,
-    ...(isOracleId(preset.definition.id) && { sampling: loaded.sampling }),
+    ...((isOracleId(preset.definition.id) || preset.definition.id === xiajinId) && { sampling: loaded.sampling }),
     variables: registration.readsPresetVariables === false ? undefined : preset.overrides?.variables ?? {} });
 }
 
@@ -125,7 +126,8 @@ export function captureAssistantSelection(): AssistantSelection {
 export async function resolveStoryPreset(selected: NonNullable<PresetSelection>) {
   const item = registrationFor(selected.definition.id);
   if (!item) throw new Error('所选内置预设不存在');
-  if ((isOracleId(item.definition.id) || import.meta.env.DEV && item.definition.id === prototype.id) && item.definition.version !== selected.definition.version)
+  if ((isOracleId(item.definition.id) || item.definition.id === xiajinId
+    || import.meta.env.DEV && item.definition.id === prototype.id) && item.definition.version !== selected.definition.version)
     throw new Error('文学预设版本不匹配');
   const pack = loadPreset(await item.read(), item.definition, selected.overrides && isOracleId(selected.definition.id)
     ? selected.definition.id === oracle219Id ? oracle219Edits(selected.overrides) : oracleEdits(selected.overrides)

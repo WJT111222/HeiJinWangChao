@@ -2,6 +2,7 @@ import { oracleId, upgradeOraclePreferences } from './meowssiah/definition';
 import { oracle219Id, upgradeOracle219Preferences } from './meowssiah219/definition';
 import { z } from 'zod';
 import { packageOverride } from './package';
+import { normalizeXiajinOverride, xiajinId } from './xiajinLiangyuan/config';
 import controls from './resources/peinture-controls.json';
 
 export const presetSettingsKey = 'heijin.story-presets.v1';
@@ -21,6 +22,7 @@ export function readPresetSettings(
   const raw = storage?.getItem(presetSettingsKey);
   if (raw == null) return defaults();
   const settings = schema.parse(JSON.parse(raw));
+  normalizeXiajinSettings(settings);
   const oracle = settings.packages[oracleId];
   // The previous C3 edition has the same editable IDs. Upgrade preferences only;
   // a frozen draft retains its original version and still requires the normal ownership check.
@@ -29,11 +31,16 @@ export function readPresetSettings(
   if (oracle219) settings.packages[oracle219Id] = upgradeOracle219Preferences(oracle219);
   return settings;
 }
+function normalizeXiajinSettings(settings: PresetSettings) {
+  const saved = settings.packages[xiajinId];
+  if (saved) settings.packages[xiajinId] = normalizeXiajinOverride(saved);
+}
 export function savePresetSettings(
   settings: PresetSettings,
   storage: Pick<Storage, 'setItem'> = globalThis.localStorage,
 ) {
   const checked = schema.parse(settings);
+  normalizeXiajinSettings(checked);
   if (checked.enabled && !checked.selected) throw new Error('尚未选择内置预设');
   if (checked.enabled) delete checked.packages[nativeDeliveryId];
   storage.setItem(presetSettingsKey, JSON.stringify(checked));

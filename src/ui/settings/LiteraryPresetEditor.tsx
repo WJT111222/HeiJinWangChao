@@ -9,7 +9,8 @@ import { applyPresetOverrides } from '../../presets/package';
 import { scriptOrder } from '../../presets/scriptOrder';
 import { samplingFields } from '../../presets/peintureSettings';
 import { assistantView, readEditorOverride, storeEditorOverride } from '../../presets/tavern/hostState';
-import { ScriptButtons, ScriptStatusRows } from './TavernAssistant';
+import { readPresetSettings } from '../../presets/settings';
+import { listenForMode, ScriptButtons, ScriptStatusRows } from './TavernAssistant';
 import './hulu-settings.css';
 import type { ReactNode } from 'react';
 
@@ -27,12 +28,15 @@ interface EditorProps {
   title?: string;
   eyebrow?: string;
   subtitle?: string;
+  className?: string;
+  syncChanges?: boolean;
+  children?: (preset: LoadedPreset, edit: PackageOverride, update: (next: PackageOverride) => void) => ReactNode;
   reset?: (edit: PackageOverride) => PackageOverride;
   extra?: (edit: PackageOverride, update: (next: PackageOverride) => void) => ReactNode;
 }
 
 export default function LiteraryPresetEditor({ definition, close, title, eyebrow = '文学预设',
-  subtitle = definition.version, grouped = false, showEntries = false, reset, extra }: EditorProps) {
+  subtitle = definition.version, grouped = false, showEntries = false, reset, extra, className, children, syncChanges }: EditorProps) {
   const [preset, setPreset] = useState<LoadedPreset>();
   const [base, setBase] = useState<PackageOverride>();
   const [edit, setEdit] = useState<PackageOverride>(() => empty(definition));
@@ -67,6 +71,27 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
     return () => { active = false; };
   }, [definition]);
 
+  useEffect(() => {
+    if (!syncChanges || !preset) return;
+    return listenForMode(() => {
+      try {
+        const saved = readPresetSettings().packages[definition.id];
+        if (isEqual(saved, base)) return;
+        if (dirty || saving) {
+          setMessage('另一页面已更新配置。已保留本页草稿，重新打开可读取最新设置。');
+          return;
+        }
+        const next = saved ?? empty(definition);
+        applyPresetOverrides(preset, next);
+        setBase(saved);
+        setEdit(structuredClone(next));
+        setMessage('已同步另一页面的设置。');
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : String(error));
+      }
+    });
+  }, [syncChanges, preset, definition, base, dirty, saving]);
+
   function update(next: PackageOverride) {
     setEdit(next);
     setMessage('');
@@ -97,7 +122,7 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
     .filter(group => group.entries.length > 0);
 
   return <Dialog paperPalette title={title ?? definition.title + (grouped ? '设置' : ' · 词条与排序')} eyebrow={eyebrow} subtitle={subtitle} tone="paper"
-    className={grouped ? 'hulu-panel' : 'hulu-panel literary-panel'} mobileVariant="sheet" sheetFull fitVisualViewport
+    className={['hulu-panel', !grouped && 'literary-panel', className].filter(Boolean).join(' ')} mobileVariant="sheet" sheetFull fitVisualViewport
     onClose={() => { if (!dirty || window.confirm('放弃本次未保存的调整？')) close(); }}>
     <div className="hulu-settings">
       {grouped && <p>编辑本预设的条目与脚本。模型渠道和输出预算使用黑金王朝的连接设置。</p>}
@@ -107,7 +132,7 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
         {grouped && <div className="hulu-toolbar">
           <button type="button" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? '返回分组编辑' : '词条与排序'}</button>
         </div>}
-        {ordering ? <LiteraryEntries preset={preset} edit={edit} change={update}/> : <>
+        {children ? children(preset, edit, update) : ordering ? <LiteraryEntries preset={preset} edit={edit} change={update}/> : <>
         <div className="hulu-toolbar">
           <label>查找条目 <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <span>已启用 {view?.entries.filter(entry => entry.enabled && !entry.identifier.startsWith('sep-')).length} 项</span>
@@ -129,15 +154,7 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
         </>}
         {grouped && <section className="hulu-options">
           <h3>采样设置</h3>
-          <div className="hulu-sampling">{samplingFields.map(field => <label key={field.key}>{field.label}
-            <input type="number" step="0.01" min={field.min} max={field.max}
-              value={edit.sampling?.[field.key] ?? preset.sampling[field.key] ?? ''}
-              onChange={event => {
-                const n = event.target.valueAsNumber;
-                if (Number.isFinite(n) && n >= field.min && n <= field.max)
-                  update({ ...edit, sampling: { ...edit.sampling, [field.key]: n } });
-              }} />
-          </label>)}</div>
+          <PresetSampling preset={preset} edit={edit} update={update}/>
           <h3>预设脚本</h3>
           {scripts.map(script => <label className="hulu-toggle" key={script.id}>
             <input type="checkbox" checked={script.enabled} onChange={event => update({ ...edit,
@@ -148,10 +165,26 @@ export default function LiteraryPresetEditor({ definition, close, title, eyebrow
           <ScriptStatusRows rows={rows} />
         </section>}
         <div className="hulu-actions">
-          {grouped && <button type="button" onClick={() => update(reset?.(edit) ?? empty(definition))}>恢复预设默认</button>}
+          {(grouped || children) && <button type="button" onClick={() => update(reset?.(edit) ?? empty(definition))}>恢复预设默认</button>}
           <button type="button" className="primary" disabled={!dirty || saving} onClick={() => void save()}>保存调整</button>
         </div>
       </>}
     </div>
   </Dialog>;
+}
+
+export function PresetSampling({ preset, edit, update }: {
+  preset: LoadedPreset;
+  edit: PackageOverride;
+  update(next: PackageOverride): void;
+}) {
+  return <div className="hulu-sampling">{samplingFields.map(field => <label key={field.key}>{field.label}
+    <input type="number" step="0.01" min={field.min} max={field.max}
+      value={edit.sampling?.[field.key] ?? preset.sampling[field.key] ?? ''}
+      onChange={event => {
+        const n = event.target.valueAsNumber;
+        if (Number.isFinite(n) && n >= field.min && n <= field.max)
+          update({ ...edit, sampling: { ...edit.sampling, [field.key]: n } });
+      }} />
+  </label>)}</div>;
 }

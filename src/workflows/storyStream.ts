@@ -5,6 +5,10 @@ export interface StoryStreamTags {
   inline?: readonly string[];
   /** Preset metadata blocks kept out of the reading preview. */
   hidden?: readonly string[];
+  /** Optional formats with untagged prose and their own incremental reader. */
+  reader?: () => Pick<StoryStream, 'push' | 'bodyStarted' | 'planning'>;
+  reading?: (prose: string) => string;
+  continuationPreview?: (partial: string) => { push(delta: string): string };
 }
 
 // 临时结构投影，不替代最终严格解析。任何 delta/UTF-8 边界均不公开规划或尾部 JSON。
@@ -19,7 +23,10 @@ export class StoryStream {
   private inlineStack: string[] = [];
   planning = '';
   bodyStarted = false;
-  constructor(private readonly tags: StoryStreamTags = { planning: ['thinking'], body: ['正文'] }) {}
+  private readonly reader?: Pick<StoryStream, 'push' | 'bodyStarted' | 'planning'>;
+  constructor(private readonly tags: StoryStreamTags = { planning: ['thinking'], body: ['正文'] }) {
+    this.reader = tags.reader?.();
+  }
 
   private inlineTag(): 'consumed' | 'pending' | 'unknown' {
     const candidates = (this.tags.inline ?? []).flatMap(tag => [`<${tag}`, `</${tag}`]);
@@ -40,6 +47,12 @@ export class StoryStream {
   }
 
   push(delta: string): string {
+    if (this.reader) {
+      const value = this.reader.push(delta);
+      this.planning = this.reader.planning;
+      this.bodyStarted = this.reader.bodyStarted;
+      return value;
+    }
     if (this.phase === 'closed') return this.narrative;
     this.pending += delta;
     const hidden = (this.tags.hidden ?? []).map(tag => `<${tag}>`);

@@ -1,5 +1,6 @@
 import type { AiMessage } from '../services/ai/protocols';
 import { historyForSending } from './history';
+import { xiajinId } from './xiajinLiangyuan/config';
 import { presetMacros } from './macros';
 import type { LoadedPreset, PackageOverride, PromptEntry } from './package';
 import { corridorMessageSlots, legacyCorridorSlots } from './corridor/request';
@@ -46,7 +47,7 @@ export function assemblePreset(preset: LoadedPreset, materials: StoryMaterials, 
 // the text libraries once on the whole request, including its first system row.
 export function assemblePresetBody(preset: LoadedPreset, materials: StoryMaterials, random?: () => number, overrides?: PackageOverride) {
   const lastUserMessage = [...materials.history].reverse().find(message => message.role === 'user')?.content ?? '';
-  const macros = presetMacros(materials.user, materials.char, random, lastUserMessage);
+  const macros = presetMacros(materials.user, materials.char, random, lastUserMessage, preset.definition.id === xiajinId);
   const sequence: (AiMessage | 'history')[] = [];
   const absolute: { depth: number; order: number; role: AiMessage['role']; content: string }[] = [];
   let history = historyForSending(materials.history, preset, materials.summaries);

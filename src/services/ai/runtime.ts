@@ -17,6 +17,8 @@ import { captureAssistantPreferences, ensureNativeDeliveryHost, withTavernReques
 import { presetResponseText } from '../../presets/tavern/responsePostprocess';
 import { isCorridor } from '../../presets/corridor/versions';
 import { corridorTool } from '../../presets/corridor/config';
+import { xiajinId } from '../../presets/xiajinLiangyuan/config';
+import { xiajinContinuation, xiajinPartial } from '../../presets/xiajinLiangyuan/response';
 import { corridorPartial } from '../../presets/corridor/response';
 import { promptReady, tavernGeneration, type GenerationType } from '../../presets/tavern/events';
 import { nativeDeliveryId } from '../../presets/settings';
@@ -338,7 +340,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
   modelText = response.text;
   responseReasoning = response.nativeReasoning;
   if (captured.stage === 'story') {
-    const prose = merged(continuation && isCorridor(writingId) ? corridorPartial(response.text) : response.text);
+    const partial = writingId === xiajinId ? xiajinContinuation : isCorridor(writingId) ? corridorPartial : undefined;
+    const prose = merged(continuation && partial ? partial(response.text) : response.text);
     formalText = writingId ? presetResponseText(writingId, prose, captured.settings.prompts.actionOptions) : prose;
   }
   sealed = true;
@@ -487,7 +490,8 @@ async function executePrepared(captured: ComposeInput & { stage: AiStage }, snap
       // 兼容渠道会把推理写成开头的 <think>…</think>：与正式解析一致先去掉，推理不进入可续写的正文。
       const raw = buffered ?? (unverifiedTool ? '' : addition ?? received);
       const prose = splitLeadingThink(raw).content;
-      const content = isCorridor(writingId) ? corridorPartial(prose).trimStart() : prose;
+      const content = writingId === xiajinId ? xiajinPartial(prose).trimStart()
+        : isCorridor(writingId) ? corridorPartial(prose).trimStart() : prose;
       storyFailureText.set(failure, { writing, produced: raw.trim() !== '',
         text: !continuation ? content : content.trim() ? merged(content) : continuation.partial });
     }

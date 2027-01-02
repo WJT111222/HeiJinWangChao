@@ -1,0 +1,37 @@
+.xiajin-panel .hulu-settings { min-height: 0; }
+.xiajin-pages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.xiajin-pages button {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  padding: .5rem .1rem;
+  min-height: 2.65rem;
+}
+.xiajin-pages button[aria-pressed=true] {
+  color: var(--head);
+  font-weight: 700;
+  border-color: var(--gold);
+  box-shadow: inset 0 -3px var(--gold);
+}
+.xiajin-options {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .25rem .4rem;
+}
+.xiajin-options p { margin: .75rem 0; line-height: 1.65; font-size: .9rem; }
+.xiajin-fields {
+  display: grid;
+  gap: .85rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+}
+.xiajin-fields label { display: grid; gap: .35rem; align-content: start; }
+.xiajin-options :is(label, input, select) { min-width: 0; }
+.xiajin-options :is(input, select) { width: 100%; box-sizing: border-box; min-height: 2.65rem; }
+.xiajin-panel.mobile-sheet .hulu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

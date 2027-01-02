@@ -1,3 +1,6 @@
+import { xiajinStreamTags } from './xiajinLiangyuan/streaming';
+import { xiajinId } from './xiajinLiangyuan/config';
+import { xiajinPartial } from './xiajinLiangyuan/response';
 import type { TheaterRecord } from '../domain/theater/record';
 import type { AiClient, AiResponse, RequestOptions } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
@@ -98,9 +101,15 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
   // A tool preview can replace earlier text. Keep the interrupted plain-text
   // reader separate from both the preview and the final onDelta delivery.
   let toolPreview = false;
+  let reader = id === xiajinId ? xiajinStreamTags.reader?.() : undefined;
+  function preview(delta: string, replace?: boolean) {
+    if (reader && replace) reader = xiajinStreamTags.reader?.();
+    if (reader) options.onLiteraryPreview?.(reader.push(delta), true);
+    else options.onLiteraryPreview?.(delta, replace);
+  }
   const base: RequestOptions = { ...options, presetSampling: preset.sampling, singleTransport: true, recordInspection: false,
-    onLiteraryPreview(delta, replace) { toolPreview = true; options.onLiteraryPreview?.(delta, replace); },
-    onDelta(delta) { if (!toolPreview) options.onLiteraryPreview?.(delta); },
+    onLiteraryPreview(delta, replace) { toolPreview = true; preview(delta, replace); },
+    onDelta(delta) { if (!toolPreview) preview(delta); },
   };
   let readRestored: (() => string) | undefined;
   const response = isOracleId(id)
@@ -122,9 +131,9 @@ export async function generateTheaterLiterature(client: AiClient, snapshot: Requ
       storyDeliveryTool: isCorridor(id) ? corridorTool : isPeinture(id) ? nativeOutputTool : undefined,
     })), () => {
       const partial = readRestored?.();
-      if (partial) options.onTheaterPlain?.(() => partial);
+      if (partial) options.onTheaterPlain?.(() => id === xiajinId ? xiajinPartial(partial) : partial);
     });
-  const text = theaterProse(response.text);
+  const text = theaterProse(id === xiajinId ? xiajinPartial(response.text) : response.text);
   if (text && !signal.aborted) options.onDelta?.(text);
   return { ...response, text };
 }
