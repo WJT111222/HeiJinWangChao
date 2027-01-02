@@ -4,9 +4,11 @@ import { manuscript, xiajinMetadata } from './regex';
 
 const planningOpen = /^\s*<(thinking|planning|think|｜begin▁of▁thinking｜)>/i;
 const planningClose = /<\/(?:thinking|planning|think)>|<｜end▁of▁thinking｜>/i;
-const sideBlock = /<(suggestions|disclaimer|状态栏|第[一二三四五六]个选项|script|style|iframe)(?:\s[^<>]*)?>.*?(?:<\/\1\s*>|(?=<\/?(?:content|正文)>|$))/gis;
+const sideBlock = /<(suggestions|disclaimer|状态栏|第[一二三四五六]个选项|script|style|iframe)(?:\s[^<>]*)?>.*?(?:<\/\1\s*>|(?=<\/?(?:content|正文|短期记忆|变量规划)>|$))/gis;
 const sideClose = /<\/(?:suggestions|disclaimer|状态栏|第[一二三四五六]个选项)>/gi;
-const nativeField = /<(短期记忆|变量规划|行动选项)>.*?(?:<\/\1>|$)/gs;
+const nativeField = /<(?<field>短期记忆|变量规划|行动选项)>.*?(?:<\/\k<field>>|$)/s;
+// Consume each side block as a whole so tags quoted inside it are not host fields.
+const responseBlocks = new RegExp(sideBlock.source + '|' + nativeField.source, 'gis');
 const isPlain = (text: string) => text.trim() && !/^\s*(?:[{[]|```)/.test(text);
 
 function normalizeBody(text: string) {
@@ -17,16 +19,17 @@ function normalizeBody(text: string) {
     .replace(/<\/?(?:c|co|con|cont|conte|conten|content)(?=\s*(?:<|$))/gi, '');
 }
 
-function separate(input: string, continuation = false) {
+function separate(input: string, { continuation = false, actions = true } = {}) {
   // Treat the prelude as opaque: the writer can quote example body tags.
   const opening = planningOpen.exec(input);
   const rest = opening ? input.slice(opening[0].length) : input;
   const close = opening && planningClose.exec(rest);
-  if (opening && !close) return { text: '<thinking>' + rest, status: '', options: [] };
+  if (opening && !close) return { text: '<thinking>' + rest, status: '', options: [], hasNativeActions: false };
   const planning = close ? '<thinking>' + rest.slice(0, close.index) + '</thinking>' : '';
   let source = (close ? rest.slice(close.index + close[0].length) : rest).trimStart();
   if (source.startsWith(manuscript)) source = source.slice(manuscript.length);
   let text = planning, status = '', from = 0;
+  let hasNativeActions = false;
   let options: string[] = [];
   function segment(part: string) {
     if (!part || continuation) return normalizeBody(part);
@@ -37,18 +40,25 @@ function separate(input: string, continuation = false) {
   }
   // Stop a malformed side block at the next host boundary. Never rewrite
   // literal examples in a summary, an action or the variable guide JSON.
-  for (const field of source.matchAll(nativeField)) {
-    text += segment(source.slice(from, field.index)) + field[0];
+  for (const field of source.matchAll(responseBlocks)) {
+    if (!field.groups?.field) continue;
+    text += segment(source.slice(from, field.index));
     from = field.index + field[0].length;
+    if (field.groups.field === '行动选项') {
+      // Leave an interrupted list intact for the host's recovery and validation.
+      if (!actions && field[0].endsWith('</行动选项>')) continue;
+      hasNativeActions = true;
+    }
+    text += field[0];
   }
   text += segment(source.slice(from));
-  return { text, options, status };
+  return { text, options, status, hasNativeActions };
 }
 
 // Normalize only the envelope for deduplication. Extract suggestions and
 // status once from the merged reply, not from a continuation fragment.
 export function xiajinContinuation(text: string) {
-  return separate(text, true).text;
+  return separate(text, { continuation: true }).text;
 }
 
 // Match the stream reader's literal '<' before whitespace or a digit.
@@ -66,7 +76,7 @@ export function xiajinStatus(text: string) {
 }
 
 export function xiajinResponse(input: string, actions = false) {
-  const response = separate(unwrapCodeFence(input));
+  const response = separate(unwrapCodeFence(input), { actions });
   let text = response.text;
   // Plain prose still requires the normal host summary and final validation.
   // Leave incomplete tagged bodies to the existing transport-aware recovery.
@@ -74,10 +84,9 @@ export function xiajinResponse(input: string, actions = false) {
   if (plain && plain[0].length < text.length && isPlain(plain[2])) {
     text = (plain[1] ?? '') + '<正文>' + plain[2] + '</正文>' + text.slice(plain[0].length);
   }
-  if (!actions) return text.replace(/<行动选项>.*?<\/行动选项>/gs, '');
   // A native action list wins. Never emit a second list or issue another
   // request, even when both optional formats were returned.
-  if (text.includes('<行动选项>') || !/<\/(?:短期记忆|变量规划)>\s*$/.test(text)) return text;
+  if (!actions || response.hasNativeActions || !/<\/(?:短期记忆|变量规划)>\s*$/.test(text)) return text;
   const options = [...new Set(response.options)].slice(0, storyActionOptionRange.max);
   return options.length ? text + '\n<行动选项>' + options.join('\n') + '</行动选项>' : text;
 }

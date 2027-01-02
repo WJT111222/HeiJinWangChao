@@ -58,15 +58,21 @@ class XiajinStream {
         this.bodyStarted = true;
         continue;
       }
-      if (/^<[\d\s]/.test(this.pending)) {
+      // Punctuation after a right operand disambiguates A<B，... before a
+      // later '>' arrives. Keep possible tag names and attributes buffered.
+      const token = /^<([^<>]*)([<>])/.exec(this.pending);
+      const comparison = /\w$/.test(this.prose) && /^<[a-z]/i.test(this.pending)
+        && (token?.[2] === '<' || /^<\w+(?=[^\w\s:/>-])/.test(this.pending));
+      if (/^<[\d\s=]/.test(this.pending) || comparison) {
         this.prose += '<';
         this.pending = this.pending.slice(1);
         continue;
       }
-      const end = this.pending.indexOf('>');
-      if (end < 0) break;
-      const tag = this.pending.slice(1, end).trim().split(/\s/, 1)[0].toLowerCase();
-      this.pending = this.pending.slice(end + 1);
+      if (!token) break;
+      // A broken tag such as </con before the next field is not prose.
+      if (token[2] === '<') { this.ended = true; break; }
+      const tag = token[1].trim().split(/\s/, 1)[0].toLowerCase();
+      this.pending = this.pending.slice(token[0].length);
       if (planning.includes(tag) || hidden.includes(tag)) {
         this.inPlanning = planning.includes(tag);
         this.skipUntil = tag === '｜begin▁of▁thinking｜' ? '<｜end▁of▁thinking｜>' : '</' + tag + '>';

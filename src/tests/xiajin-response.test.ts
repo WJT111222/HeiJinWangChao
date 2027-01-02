@@ -205,3 +205,101 @@ it.each(['票价 3 < 5 元。', '潮高 6 > 5 米。', '旧价3<5，新价8>6。
   expect(xiajinPartial(text)).toBe('<正文>' + text);
   expect(presetResponseText(manifest.id, '<unknown>' + text + tail)).toBe('<unknown>' + text + tail);
 });
+
+const suggestions = '<suggestions>\n1. 看海\n2. 下船\n3. 等人\n</suggestions>';
+const response = '<content>船靠岸了。</content>\n' + suggestions + '\n' + tail;
+const nativeActions = '<行动选项>原生一\n原生二\n原生三</行动选项>';
+
+it.each([
+  ['planning', '格式示例为“<行动选项>”。'],
+  ['planning', '格式示例为“<行动选项>示例</行动选项>”。'],
+  ['thinking', '引用<行动选项>。'],
+])('P2-01 %s 内的 %s 不占用正式行动选项', (tag, example) => {
+  const result = parse('<' + tag + '>' + example + '</' + tag + '>\n' + response, true);
+  expect(result.planning).toBe(example);
+  expect(result.story.actionOptions).toEqual(['看海', '下船', '等人']);
+});
+
+it('P2-01 状态栏里的标签示例不会截断辅助块或抢占建议', () => {
+  const raw = '<状态栏>示例<行动选项>占位</行动选项>保密</状态栏>' + response;
+  expect(parse(raw, true).story).toMatchObject({ narrative: '船靠岸了。', actionOptions: ['看海', '下船', '等人'] });
+});
+
+it('P2-01 正式原生列表优先，关闭时仅移除正式列表', () => {
+  const example = '引用<行动选项>，或<行动选项>示例</行动选项>。';
+  const raw = '<planning>' + example + '</planning>' + response + nativeActions;
+  expect(parse(raw, true).story.actionOptions).toEqual(['原生一', '原生二', '原生三']);
+  expect(presetResponseText(manifest.id, raw, true).split('</变量规划>')[1]).toBe(nativeActions);
+  const disabled = parse(raw, false);
+  expect(disabled.planning).toBe(example);
+  expect(disabled.story.actionOptions).toBeUndefined();
+  expect(presetResponseText(manifest.id, raw, false).trimEnd()).toMatch(/<\/变量规划>$/);
+});
+
+it('P2-01 正常建议照常转换，缺摘要或中断的原生列表仍交给宿主校验', () => {
+  expect(parse(response, true).story.actionOptions).toEqual(['看海', '下船', '等人']);
+  expect(() => parse('<content>靠岸。</content>' + suggestions, true)).toThrow();
+  const unfinished = response + '<行动选项>未完';
+  expect(presetResponseText(manifest.id, unfinished, true)).toMatch(/<行动选项>未完$/);
+  expect(() => parse(unfinished, true, false)).toThrow();
+});
+
+const lesson = '黑板上写着 A<B，老师继续讲课。';
+const lessonTail = '<短期记忆>老师正在讲课。</短期记忆><变量规划>[]</变量规划>';
+it.each([
+  ['整段', [lesson]],
+  ['小于号后分块', ['黑板上写着 A<', 'B，老师继续讲课。']],
+  ['字母后分块', ['黑板上写着 A<B', '，老师继续讲课。']],
+  ['等号和大于号', ['A<', '=B，A', '>B。']],
+  ['同一句内多个比较', ['A<', 'B、A', '>B、A<=B。']],
+  ['数字', ['3<', '5，6 > 5。']],
+  ['紧跟正文闭合', ['A<B']],
+] as const)('P2-02 %s，完整解析与分块预览一致', (_, chunks) => {
+  const raw = '<content>' + chunks.join('') + '</content>' + lessonTail;
+  const narrative = parse(raw).story.narrative;
+  expect(narrative).toBe(chunks.join(''));
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  const deltas = chunks.length === 1 ? [raw] : ['<content>', ...chunks, '</con', 'tent>', lessonTail];
+  let previous = '';
+  for (const delta of deltas) {
+    const shown = stream.push(delta);
+    expect(shown.startsWith(previous) && narrative.startsWith(shown)).toBe(true);
+    previous = shown;
+  }
+  expect(previous).toBe(narrative);
+  expect(stream.push('尾部不可见')).toBe(narrative);
+});
+
+it('P2-02 比较后逐字送入真实辅助标签，正文不闪回、不重复、不泄漏', () => {
+  const raw = '<planning>提纲</planning><content>A<B<状态栏>隐藏</状态栏>继续。</content>' + suggestions + lessonTail;
+  const expected = parse(raw, true).story.narrative;
+  expect(expected).toBe('A<B继续。');
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  let previous = '';
+  for (const char of raw) {
+    const shown = stream.push(char);
+    expect(shown.startsWith(previous) && expected.startsWith(shown)).toBe(true);
+    previous = shown;
+  }
+  expect(stream.planning).toBe('提纲');
+  expect(previous).toBe(expected);
+});
+
+it('P2-02 后续正文无需等到闭合标签才显示，跨块思考和宿主字段保持隔离', () => {
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  stream.push('<thin');
+  stream.push('king>隐藏</thinking><content>黑板上写着 A<B');
+  expect(stream.push('，老师继续讲课。')).toBe(lesson);
+  expect(stream.push('</con')).toBe(lesson);
+  expect(stream.push('tent><短期')).toBe(lesson);
+  expect(stream.push('记忆>不可见</短期记忆><变量规划>[]</变量规划>')).toBe(lesson);
+});
+
+it('P2-02 比较符后遇到残缺正文闭合时不展示半个标签', () => {
+  const raw = '<content>A<B</con' + lessonTail;
+  const expected = parse(raw).story.narrative;
+  expect(expected).toBe('A<B');
+  const stream = new StoryStream(presetStreamTags(manifest.id));
+  stream.push('<content>A<B</con');
+  expect(stream.push(lessonTail)).toBe(expected);
+});
