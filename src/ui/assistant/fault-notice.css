@@ -66,6 +66,20 @@
   .fault-notice :is(footer, .fault-body) button { min-height: 44px; font-size: 13px; }
 }
 
+/* 桌面手机与提醒都可操作。为右侧栏、手机和两道 12px 间距留位，窄桌面左栏宽 220px。 */
+.app-shell-game:has(.game-phone.ph-desktop[open]) > .fault-notice {
+  --phone-space: calc(max(76px, 5.4rem) + min(380px, 40vw) + 24px);
+  inset: max(84px, env(safe-area-inset-top)) var(--phone-space) auto auto;
+  max-width: calc(100vw - var(--phone-space) - 220px - 12px);
+  max-height: 55dvh;
+}
+@media (max-width: 1023px) {
+  .app-shell-game:has(.game-phone.ph-desktop[open]) > .fault-notice footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* 读档失败时，顶部提示、可滚动的恢复操作和浮生卡片各占一段。 */
 .app-shell-game > .app-error.feedback ~ main.page {
   margin-block: min(12rem, 38dvh) 0;
