@@ -18,6 +18,7 @@ import { recentPhoneHistory } from '../prompts/phoneContext';
 import { responseCredentialCheck } from '../services/ai/credentials';
 import { AiClient } from '../services/ai/client';
 import { AiError } from '../services/ai/errors';
+import { hasSystemCapability } from '../domain/systemFlow/capabilities';
 import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import { modelJsonCandidates } from '../services/validation/embeddedJson';
 import { requestSnapshot } from '../services/ai/snapshot';
@@ -175,7 +176,7 @@ export async function sendGroupChat(
       }
     }
     const difficulty = storyDifficulty(settings.prompts);
-    const identity = state.system?.templateId === 'doll' ? await readEffectivePrompt('phone.doll_chat') : '';
+    const identity = hasSystemCapability(state.system?.templateId, 'privateCompanion') ? await readEffectivePrompt('phone.doll_chat') : '';
     const rules = await Promise.all(
       [
         'writing.intimacy_boundaries',

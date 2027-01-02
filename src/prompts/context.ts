@@ -8,6 +8,7 @@ import { partitionMomentActions } from '../domain/momentActions';
 import { frozenChatContext, phoneContext } from './phoneContext';
 import { projectStoredEntities } from '../domain/entityCandidate';
 import { historyCatalogReason } from './historyCatalog';
+import { hasSystemCapability } from '../domain/systemFlow/capabilities';
 import { isProtagonistOnly } from '../domain/systemFlow/publicity';
 import { isAdultWoman } from '../domain/systemFlow/autonomous';
 import { systemFlags } from '../domain/systemFlow/rules';
@@ -242,7 +243,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> & { SAV
       ? withVariableContext(stage, 'context.entities', () => projectStoredEntities(state, draft)) : state;
     return {
       ...cityContext(entities, stage === 'entities' ? 'formal' : 'structural'),
-      ...(stage === 'variables' && state.system?.templateId === 'red' && !historicalPerspective(state, draft!)
+      ...(stage === 'variables' && hasSystemCapability(state.system?.templateId, 'adultWomenOnlyTasks') && !historicalPerspective(state, draft!)
         && systemFlags(state.system, original.worldClock).canIssue ? {
         SYSTEM_TASK_TARGET_IDS: Object.values(entities.npc).filter(isAdultWoman).map(npc => npc.id),
       } : {}),
@@ -309,7 +310,7 @@ export function contextFor(input: ComposeInput): Record<string, unknown> & { SAV
     }
     const temporary = projection?.state ?? state;
     const entityCommands = projection?.entities?.commands;
-    const worldEntityCommands = temporary.system?.templateId === 'doll' && entityCommands
+    const worldEntityCommands = hasSystemCapability(temporary.system?.templateId, 'privateCompanion') && entityCommands
       ? entityCommands.filter(command => !('npcId' in command && isProtagonistOnly(temporary.npc[command.npcId])))
       : entityCommands;
     const historical = historicalPerspective(state, draft!);
